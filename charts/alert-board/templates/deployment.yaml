@@ -63,6 +63,39 @@ spec:
               value: {{ .Values.logLevel | quote }}
             - name: API_SHUTDOWN_DRAIN_DELAY
               value: {{ printf "%ds" (int .Values.shutdownDrainSeconds) | quote }}
+            {{- include "alert-board.databaseEnv" . | nindent 12 }}
+            - name: API_PUBLIC_URL
+              value: {{ include "alert-board.publicUrl" . | quote }}
+            - name: API_APP_URL
+              value: {{ include "alert-board.appUrl" . | quote }}
+            {{- with .Values.allowedHosts }}
+            - name: API_ALLOWED_HOSTS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            - name: API_OIDC_ISSUER
+              value: {{ required "set oidcIssuer" .Values.oidcIssuer | quote }}
+            - name: API_OIDC_CLIENT_ID
+              value: {{ required "set oidcClientId" .Values.oidcClientId | quote }}
+            - name: API_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set oidcClientSecretName" .Values.oidcClientSecretName | quote }}
+                  key: {{ .Values.oidcClientSecretKey | quote }}
+            - name: API_ALLOWED_EMAILS
+              value: {{ join "," (required "set allowedEmails" .Values.allowedEmails) | quote }}
+            - name: API_SECRETS_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set encryptionKeySecretName" .Values.encryptionKeySecretName | quote }}
+                  key: {{ .Values.encryptionKeySecretKey | quote }}
+            {{- with .Values.sessionTtl }}
+            - name: API_SESSION_TTL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.trustedProxyHeader }}
+            - name: API_TRUSTED_PROXY_HEADER
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

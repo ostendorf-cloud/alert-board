@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: web app, migration and the settings of the server
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: installs the web app with the address of the API
+    template: templates/web.yaml
+    documentIndex: 0
+    asserts:
+      - equal: { path: metadata.name, value: wk-alert-board-web }
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/alert-board-web:9.9.9" }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+
+  - it: links the imprint and the privacy policy only when set
+    template: templates/web.yaml
+    documentIndex: 0
+    set: { imprintUrl: "https://example.com/imprint" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL }, any: true }
+
+  - it: can leave the web app out
+    template: templates/web.yaml
+    set: { webEnabled: false }
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: migrates before an install and an upgrade
+    template: templates/job-migrate.yaml
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: "pre-install,pre-upgrade" }
+      - equal: { path: 'spec.template.spec.containers[0].args', value: [migrate] }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_DATABASE_URL, valueFrom: { secretKeyRef: { name: alert-board-database, key: url } } }
+
+  - it: takes the secrets from existing Secrets
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_OIDC_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: alert-board-oidc, key: clientSecret } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_SECRETS_ENCRYPTION_KEY, valueFrom: { secretKeyRef: { name: alert-board-key, key: key } } }
+
+  - it: takes the addresses from the hosts
+    template: templates/deployment.yaml
+    set: { publicUrl: "", appUrl: "", ingressHost: api.example.com, webIngressHost: app.example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_PUBLIC_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_APP_URL, value: "https://app.example.com" } }
+
+  - it: creates an ingress for the web app
+    template: templates/ingress.yaml
+    set: { ingressEnabled: true, ingressHost: api.example.com, webIngressHost: app.example.com }
+    asserts:
+      - hasDocuments: { count: 2 }
+      - equal: { path: 'spec.rules[0].host', value: app.example.com }
+        documentIndex: 1

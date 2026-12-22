@@ -33,3 +33,38 @@ spec:
                 port:
                   name: http
 {{- end }}
+{{- if and .Values.ingressEnabled .Values.webEnabled .Values.webIngressHost }}
+{{- $web := dict "root" . "component" "web" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "alert-board.componentName" $web }}
+  labels:
+    {{- include "alert-board.labels" $web | nindent 4 }}
+  {{- with include "alert-board.annotations" (dict "root" . "extra" .Values.ingressAnnotations) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingressClassName }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.webIngressTlsSecret }}
+  tls:
+    - hosts:
+        - {{ $.Values.webIngressHost | quote }}
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.webIngressHost | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "alert-board.componentName" $web }}
+                port:
+                  name: http
+{{- end }}

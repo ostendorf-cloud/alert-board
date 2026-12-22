@@ -6,16 +6,26 @@
 
 {{ template "chart.homepageLine" . }}
 
-The chart installs the API server as one Deployment with a Service. Both probes are on, the container is hardened by default, and the chart can create an Ingress or a Gateway API HTTPRoute, a ServiceAccount and a NetworkPolicy.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client. The documentation and the landing page have images of their own and are not part of the chart.
+
+Create the three Secrets first. The values name them, and the chart never holds their content:
+
+```sh
+kubectl --namespace my-namespace create secret generic alert-board-database \
+  --from-literal=url='postgres://alertboard:PASSWORD@db.example.com:5432/alertboard?sslmode=verify-full'
+kubectl --namespace my-namespace create secret generic alert-board-oidc --from-literal=clientSecret=CLIENT_SECRET
+kubectl --namespace my-namespace create secret generic alert-board-key --from-literal=key="$(openssl rand -base64 32)"
+```
 
 Install it from the OCI registry once a release has published it, or from the checkout:
 
 ```sh
-helm install my-release charts/alert-board --namespace my-namespace --create-namespace
+helm install my-release charts/alert-board --namespace my-namespace \
+  --values my-values.yaml
 helm test my-release --namespace my-namespace
 ```
 
-The server answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
+The file `ci/minimal-values.yaml` shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
 
 The value `extraEnv` takes the `OTEL_*` variables of OpenTelemetry, for example `OTEL_EXPORTER_OTLP_ENDPOINT` to send the metrics over OTLP.
 

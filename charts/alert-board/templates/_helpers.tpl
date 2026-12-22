@@ -116,3 +116,33 @@ readOnlyRootFilesystem: true
 {{ toYaml .Values.securityContext }}
 {{- end -}}
 {{- end }}
+
+{{/* The name of the resources of a component besides the API. Argument: dict "root" . "component" "web" */}}
+{{- define "alert-board.componentName" -}}
+{{- printf "%s-%s" (include "alert-board.fullname" .root | trunc (sub 62 (len .component) | int) | trimSuffix "-") .component }}
+{{- end }}
+
+{{- define "alert-board.publicUrl" -}}
+{{- if .Values.publicUrl -}}
+{{- .Values.publicUrl -}}
+{{- else -}}
+https://{{ required "set publicUrl or ingressHost" .Values.ingressHost }}
+{{- end -}}
+{{- end }}
+
+{{- define "alert-board.appUrl" -}}
+{{- if .Values.appUrl -}}
+{{- .Values.appUrl -}}
+{{- else -}}
+https://{{ required "set appUrl or webIngressHost" .Values.webIngressHost }}
+{{- end -}}
+{{- end }}
+
+{{/* The database, which the server and the migration read. */}}
+{{- define "alert-board.databaseEnv" -}}
+- name: API_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "set databaseUrlSecretName" .Values.databaseUrlSecretName | quote }}
+      key: {{ .Values.databaseUrlSecretKey | quote }}
+{{- end }}

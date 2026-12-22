@@ -167,7 +167,7 @@ tasks:
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
-      - task: image:api
+      - "{{.COMPOSE}} --profile app build api web oidc-stub"
       - python scripts/chart_install.py "{{.COMPOSE}}"
 
   check:chart-kubeconform:
@@ -230,7 +230,7 @@ tasks:
       - task: image:docs
 
   check:image-run:
-    desc: Builds the API image, starts it read-only, without capabilities and without network, then with published ports, calls the probes, the operation and the metrics, and sends SIGTERM. Needs a container engine
+    desc: Builds the API image, starts it read-only and without capabilities against a PostgreSQL of its own, calls the probes, the API and the metrics, and sends SIGTERM. Needs a container engine
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
@@ -311,21 +311,38 @@ tasks:
       - python scripts/install_helm_plugin.py
 
   dev:
-    desc: Run the API on the host with reload on 127.0.0.1:8080, metrics on 127.0.0.1:9090. The web app has its own task, dev:web
+    desc: Run the API on the host with reload on 127.0.0.1:8080, with PostgreSQL and the sign-in stub from Compose. The web app has its own task, dev:web
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     env:
       API_LISTEN_ADDR: 127.0.0.1:8080
       API_METRICS_ADDR: 127.0.0.1:9090
       API_LOG_LEVEL: debug
+      API_DATABASE_URL: postgres://alertboard:alertboard@127.0.0.1:5432/alertboard?sslmode=disable
+      API_PUBLIC_URL: http://localhost:8080
+      API_APP_URL: http://localhost:3000
+      API_ALLOWED_HOSTS: 127.0.0.1
+      API_OIDC_ISSUER: http://localhost:8090
+      API_OIDC_CLIENT_ID: alert-board-local
+      API_OIDC_CLIENT_SECRET: alert-board-local-secret
+      API_ALLOWED_EMAILS: user@example.com
+      # 32 zero bytes, for this machine only.
+      API_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      # The stub names itself as the server on the host reaches it.
+      STUB_ISSUER: http://localhost:8090
     cmds:
+      - "{{.COMPOSE}} up --detach --wait postgres oidc-stub"
+      - go run ./cmd/alert-board migrate
       - air
 
   up:
-    desc: Build the API image and run it through Compose on 127.0.0.1:8080, metrics on 127.0.0.1:9090
+    desc: Build the images and run the whole application through Compose, the web app on http://localhost:3000
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    env:
+      VERSION: '{{.VERSION | default "dev"}}'
     cmds:
-      - task: image:api
-      - "{{.COMPOSE}} --profile app up --detach"
+      - "{{.COMPOSE}} --profile app up --build --detach"
 
   down:
     desc: Stop the Compose services

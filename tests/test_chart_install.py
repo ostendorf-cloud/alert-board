@@ -37,7 +37,9 @@ class Recorder:
         self.commands.append(list(command))
         if "--raw" in command:
             # An answer that holds the text every address is checked for.
-            return 0, " ".join(text for _, text in chart_install.ADDRESSES)
+            return 0, " ".join(text for _, _, text in chart_install.ADDRESSES)
+        if "curl" in command:
+            return 0, "http://oidc-stub.test/authorize?state=x"
         if "cat" in command:
             return 0, "server: https://127.0.0.1:6443"
         return 0, self.phase
@@ -129,8 +131,8 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 1)
-        self.assertLess(imports[0], install)
+        self.assertEqual(len(imports), 5)
+        self.assertLess(max(imports), install)
 
     def test_installs_with_the_flags_that_roll_back_a_failure(self) -> None:
         run = Recorder()
@@ -200,10 +202,8 @@ class AddressesTest(unittest.TestCase):
         run.go()
         loads = [c for c in run.flat() if "get --raw" in c]
         self.assertEqual(len(loads), len(chart_install.ADDRESSES))
-        for path, _ in chart_install.ADDRESSES:
-            self.assertTrue(
-                any(f"services/{chart_install.RELEASE}:http/proxy{path}" in c for c in loads), path
-            )
+        for service, path, _ in chart_install.ADDRESSES:
+            self.assertTrue(any(f"services/{service}:http/proxy{path}" in c for c in loads), path)
 
     def test_a_page_without_the_text_fails_the_check(self) -> None:
         class Silent(Recorder):

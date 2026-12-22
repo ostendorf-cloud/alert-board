@@ -6,12 +6,13 @@ with kube-router, the controller of production, and a new pod waits about two se
 kube-router lets it through a policy. The default network of kind (kindnet) enforces no policy at
 all, so a start-up that fails in that gap passes on kind and fails in production.
 
-The check loads the image that `task image` built and installs the chart with the NetworkPolicy and
-the Ingress on. The policy lets only the pods of the own namespace reach the API. The install runs
+The check loads the images that the task built, starts a PostgreSQL and the sign-in stub from
+`ci/backing-fixture.yaml`, creates the Secrets and installs the chart with the NetworkPolicy and
+the Ingresses on. The policy lets only the pods of the own namespace reach the API. The install runs
 with `--wait` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4). The check then
 proves the policy: a pod of the same namespace reaches the API and a pod of another namespace does
-not. It runs `helm test`, loads the probes and the one operation of the API through the Service
-and upgrades twice, with a changed log level and with the container hardening switched off
+not. It runs `helm test`, loads the probes of the API and the settings of the web app through the
+Services, starts a sign-in, which proves that the API reaches its provider, and upgrades twice, with a changed log level and with the container hardening switched off
 (`ci/hardening-off.yaml`). `helm test` runs after each upgrade. A test that did not run, or did not
 pass, fails the check. The cluster is deleted at the end, also after a failure. A failure prints the
 pods, the events and the logs of the API.
@@ -50,6 +51,25 @@ K3S_IMAGE = (
 BUILT_IMAGE = "alert-board-api:local"
 IMAGE = f"localhost/{BUILT_IMAGE}"
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
+WEB_IMAGE = "localhost/alert-board-web:local"
+STUB_IMAGE = "localhost/alert-board-oidc-stub:local"
+# The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
+POSTGRES_SOURCE = (
+    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
+    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+)
+POSTGRES_IMAGE = "localhost/alert-board-ci-postgres:local"
+CURL_SOURCE = (
+    "docker.io/curlimages/curl:8.24.0@sha256:"
+    "7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+)
+CURL_IMAGE = "localhost/alert-board-ci-curl:local"
+# Made up values of the throwaway installation.
+SECRETS = {
+    "alert-board-database": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
+    "alert-board-oidc": "clientSecret=alert-board-local-secret",
+    "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+}
 
 Runner = Callable[[Sequence[str]], int]
 Capture = Callable[[Sequence[str]], tuple[int, str]]
@@ -73,11 +93,11 @@ class Step:
     replace: tuple[str, str] | None = None
 
 
-# The path below the Service and the text the answer must hold.
+# The Service, the path below it and the text the answer must hold.
 ADDRESSES = (
-    ("/healthz", "ok"),
-    ("/readyz", "ready"),
-    ("/api/v1/hello?name=Ada", "Hello, Ada!"),
+    (RELEASE, "/healthz", "ok"),
+    (RELEASE, "/readyz", "ready"),
+    (f"{RELEASE}-web", "/config.json", "http://localhost:8080"),
 )
 
 
@@ -118,6 +138,19 @@ def install_arguments() -> list[str]:
         "networkPolicyEnabled": "true",
         "ingressEnabled": "true",
         "ingressHost": "example.test",
+        "webImageRepository": WEB_IMAGE.rsplit(":", 1)[0],
+        "webImageTag": "local",
+        "webImagePullPolicy": "Never",
+        "webIngressHost": "app.example.test",
+        # The stub has no TLS, which the server accepts with a public address on loopback only.
+        "publicUrl": "http://localhost:8080",
+        "appUrl": "http://localhost:3000",
+        "oidcIssuer": "http://oidc-stub:8090",
+        "oidcClientId": "alert-board-local",
+        "allowedEmails[0]": "user@example.com",
+        "databaseUrlSecretName": "alert-board-database",
+        "oidcClientSecretName": "alert-board-oidc",
+        "encryptionKeySecretName": "alert-board-key",
     }
     arguments: list[str] = []
     for key, value in values.items():
@@ -151,11 +184,42 @@ def probe_command(kubeconfig: str, name: str, namespace: str) -> list[str]:
     ]  # fmt: skip
 
 
+def image_steps(engine: str, name: str, archive_dir: str, image: str) -> list[Step]:
+    """Loads one image of the host into the cluster."""
+    file = image.split("/")[-1].split(":")[0] + ".tar"
+    archive = str(Path(archive_dir) / file)
+    return [
+        Step(f"save {image}", save_command(engine, image, archive, platform.machine())),
+        Step(f"copy {image}", [engine, "cp", archive, f"{name}:/tmp/{file}"]),
+        Step(
+            f"import {image}",
+            [engine, "exec", name, "ctr", "--namespace", "k8s.io", "images", "import",
+             f"/tmp/{file}"],
+        ),
+    ]  # fmt: skip
+
+
 def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
-    """The cluster, the image and the namespace."""
+    """The cluster, the images, the namespace, the Secrets, the database and the stub."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
-    archive = str(Path(archive_dir) / "api.tar")
+    namespaced = [*kubectl, "--namespace", NAMESPACE]
+    images: list[Step] = [
+        Step(f"tag {IMAGE}", [engine, "tag", BUILT_IMAGE, IMAGE]),
+        Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
+        Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
+        Step("pull curl", [engine, "pull", CURL_SOURCE]),
+        Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
+    ]
+    for image in (IMAGE, WEB_IMAGE, STUB_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
+        images += image_steps(engine, name, archive_dir, image)
+    secrets = [
+        Step(
+            f"create the Secret {secret}",
+            [*namespaced, "create", "secret", "generic", secret, f"--from-literal={literal}"],
+        )
+        for secret, literal in SECRETS.items()
+    ]
     return [
         Step("start the cluster", cluster_command(engine, name, port)),
         Step(
@@ -170,32 +234,43 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             [*kubectl, "wait", "--for=condition=Ready", "node", "--all", "--timeout=10s"],
             retries=30,
         ),
-        Step(f"tag {IMAGE}", [engine, "tag", BUILT_IMAGE, IMAGE]),
-        Step(f"save {IMAGE}", save_command(engine, IMAGE, archive, platform.machine())),
-        Step(f"copy {IMAGE}", [engine, "cp", archive, f"{name}:/tmp/api.tar"]),
-        Step(
-            f"import {IMAGE}",
-            [
-                engine,
-                "exec",
-                name,
-                "ctr",
-                "--namespace",
-                "k8s.io",
-                "images",
-                "import",
-                "/tmp/api.tar",
-            ],
-        ),  # fmt: skip
+        *images,
         Step("create the namespace", [*kubectl, "create", "namespace", NAMESPACE]),
-    ]
+        *secrets,
+        Step(
+            "start the database and the stub",
+            [*namespaced, "apply", "--filename", str(CHART / "ci" / "backing-fixture.yaml")],
+        ),
+        Step(
+            "wait for the database and the stub",
+            [*namespaced, "wait", "--for=condition=Ready", "pod/postgres", "pod/oidc-stub",
+             "--timeout=180s"],
+        ),
+    ]  # fmt: skip
+
+
+def sign_in_step(kubeconfig: str) -> Step:
+    """Starts a sign-in from a pod of the namespace. The API answers with the address of the
+    stub only when it could read the configuration of the provider."""
+    return Step(
+        "start a sign-in",
+        [
+            "kubectl", "--kubeconfig", kubeconfig, "run", "sign-in", "--namespace", NAMESPACE,
+            "--rm", "--stdin", "--restart=Never", "--image", CURL_IMAGE,
+            "--image-pull-policy=Never", "--command", "--", "curl", "--silent", "--show-error",
+            "--retry", "10", "--retry-all-errors", "--header", "Host: localhost",
+            "--output", "/dev/null", "--write-out", "%{redirect_url}",
+            f"http://{RELEASE}:8080/v1/auth/login",
+        ],
+        contains="http://oidc-stub.test/authorize",
+    )  # fmt: skip
 
 
 def address_steps(kubeconfig: str) -> list[Step]:
-    """Loads the probes and the operation through the Service and looks for text in the answers."""
+    """Loads the probes and the settings of the web app through the Services."""
     steps_: list[Step] = []
-    for path, text in ADDRESSES:
-        raw = f"/api/v1/namespaces/{NAMESPACE}/services/{RELEASE}:http/proxy{path}"
+    for service, path, text in ADDRESSES:
+        raw = f"/api/v1/namespaces/{NAMESPACE}/services/{service}:http/proxy{path}"
         steps_.append(
             Step(
                 f"load {path}",
@@ -251,6 +326,7 @@ def helm_steps(kubeconfig: str) -> list[Step]:
         Step("run the chart tests", chart_test),
         Step("see the chart test pod pass", test_pod, "Succeeded"),
         *address_steps(kubeconfig),
+        sign_in_step(kubeconfig),
         Step("upgrade with a changed log level", [*upgrade, "--set", "logLevel=debug"]),
         Step("run the chart tests after the upgrade", chart_test),
         Step("see the chart test pod pass after the upgrade", test_pod, "Succeeded"),

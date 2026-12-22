@@ -1,5 +1,25 @@
 # SPDX-License-Identifier: Elastic-2.0
 # Every option on.
+publicUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+oidcIssuer: "https://id.example.com"
+oidcClientId: "alert-board"
+allowedEmails:
+  - user@example.com
+databaseUrlSecretName: "alert-board-database"
+oidcClientSecretName: "alert-board-oidc"
+encryptionKeySecretName: "alert-board-key"
+allowedHosts: [alert-board-api.example.com]
+sessionTtl: "24h"
+trustedProxyHeader: "CF-Connecting-IP"
+webReplicaCount: 2
+webResources:
+  limits:
+    memory: 64Mi
+webIngressHost: "app.example.com"
+webIngressTlsSecret: "app-tls"
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
 imagePullSecrets:
   - name: registry-pull
 additionalLabels:

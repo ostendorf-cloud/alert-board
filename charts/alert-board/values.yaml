@@ -11,6 +11,39 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
+# The settings of the server. The addresses, the sign-in and the three Secrets are required.
+
+# -- Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`.
+publicUrl: ""
+# -- Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`.
+appUrl: ""
+# -- Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`).
+allowedHosts: []
+# -- Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required.
+oidcIssuer: ""
+# -- Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`.
+oidcClientId: ""
+# -- E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required.
+allowedEmails: []
+# -- Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required.
+databaseUrlSecretName: ""
+# -- Key in that Secret.
+databaseUrlSecretKey: "url"
+# -- Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required.
+oidcClientSecretName: ""
+# -- Key in that Secret.
+oidcClientSecretKey: "clientSecret"
+# -- Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required.
+encryptionKeySecretName: ""
+# -- Key in that Secret.
+encryptionKeySecretKey: "key"
+# -- Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days.
+sessionTtl: ""
+# -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection.
+trustedProxyHeader: ""
+# -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
+migrationDeadlineSeconds: 240
+
 # -- Repository of the API image.
 imageRepository: "ghcr.io/ostendorf-cloud/alert-board-api"
 # -- Tag of the API image. Empty means the `appVersion` of the chart.
@@ -20,7 +53,7 @@ imageDigest: ""
 # -- Pull policy of the API image.
 imagePullPolicy: "IfNotPresent"
 
-# -- Number of pods. The server keeps no state, so more than one is fine.
+# -- Number of API pods. The state is in the database, so more than one is fine.
 replicaCount: 1
 # -- Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`).
 logLevel: "info"
@@ -97,3 +130,32 @@ networkPolicyEnabled: false
 networkPolicyIngressFrom: []
 # -- Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
 networkPolicyMetricsFrom: []
+
+# The web app, a static site that calls the API from the browser.
+
+# -- Install the web app.
+webEnabled: true
+# -- Repository of the web app image.
+webImageRepository: "ghcr.io/ostendorf-cloud/alert-board-web"
+# -- Tag of the web app image. Empty means the `appVersion` of the chart.
+webImageTag: ""
+# -- Digest of the web app image. It replaces the tag.
+webImageDigest: ""
+# -- Pull policy of the web app image.
+webImagePullPolicy: "IfNotPresent"
+# -- Number of web app pods.
+webReplicaCount: 1
+# -- Resources of the web app container.
+webResources: {}
+# -- Port of the Service of the web app.
+webServicePort: 8080
+# -- A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+webBehindTlsProxy: true
+# -- Host of the web app Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none.
+webIngressHost: ""
+# -- Name of the TLS Secret of the web app host. Empty adds no TLS block.
+webIngressTlsSecret: ""
+# -- Address of the imprint, which the web app links. Empty means no link.
+imprintUrl: ""
+# -- Address of the privacy policy, which the web app links. Empty means no link.
+privacyUrl: ""

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: the settings an install needs
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: fails without a database Secret
+    set:
+      publicUrl: "https://api.example.com"
+      appUrl: "https://app.example.com"
+    asserts:
+      - failedTemplate: { errorMessage: "set databaseUrlSecretName" }

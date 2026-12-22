@@ -15,7 +15,13 @@
     "compose.yaml",
     ".dockerignore",
     "scripts/chart_install.py",
-    "build/oidc-stub/**"
+    "build/oidc-stub/**",
+    "apps/web/**",
+    "packages/**",
+    "build/web/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
   ],
   "chart-kubeconform": [
     "charts/**"
