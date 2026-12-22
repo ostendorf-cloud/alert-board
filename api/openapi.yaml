@@ -75,11 +75,13 @@ paths:
         - name: state
           in: query
           required: false
+          description: The value the sign-in start sent to the provider.
           schema: { type: string }
           example: k3n9
         - name: code
           in: query
           required: false
+          description: The one-time code of the provider.
           schema: { type: string }
           example: 9d1f
       responses:
@@ -141,6 +143,7 @@ paths:
         - name: state
           in: query
           required: false
+          description: The value the sign-in start sent to the provider.
           description: Only alerts in this state.
           schema: { $ref: "#/components/schemas/AlertState" }
         - name: severity
@@ -669,31 +672,42 @@ components:
       in: path
       required: true
       description: The organization.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     alert_id:
       name: alert_id
       in: path
       required: true
+      description: The alert.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     source_id:
       name: source_id
       in: path
       required: true
+      description: The source.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     heartbeat_id:
       name: heartbeat_id
       in: path
       required: true
+      description: The Heartbeat.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     channel_id:
       name: channel_id
       in: path
       required: true
+      description: The channel.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     token_id:
       name: token_id
       in: path
       required: true
+      description: The API token.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
     limit:
       name: limit
@@ -719,10 +733,11 @@ components:
       description: An error as in RFC 9457.
       required: [title, status, code]
       properties:
-        title: { type: string }
-        status: { type: integer }
+        title: { type: string, example: Pod is crash looping. }
+        status: { type: integer, example: 404 }
         code:
           type: string
+          example: not_found
           description: The stable name of the error.
           enum:
             - invalid_request
@@ -736,14 +751,14 @@ components:
             - channel_failed
             - unavailable
             - internal
-        detail: { type: string }
+        detail: { type: string, example: "The interval is at least 30 seconds." }
     Me:
       type: object
       required: [id, organizations]
       properties:
-        id: { type: string, format: uuid }
-        email: { type: string }
-        name: { type: string }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        email: { type: string, example: user@example.com }
+        name: { type: string, example: Production cluster }
         organizations:
           type: array
           items: { $ref: "#/components/schemas/Organization" }
@@ -751,9 +766,9 @@ components:
       type: object
       required: [id, name, role]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        role: { type: string, enum: [owner, admin, member] }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Production cluster }
+        role: { type: string, enum: [owner, admin, member], example: owner }
     OrganizationList:
       type: object
       required: [items]
@@ -761,15 +776,17 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Organization" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     Severity:
       type: string
+      example: warning
       description: |
         How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
         `info` is for information, `unknown` means the source gave no severity that alert-board knows.
       enum: [critical, warning, info, unknown]
     AlertState:
       type: string
+      example: open
       description: |
         `open` means the source reports the problem now. `resolved` means the source said it is over
         or a person resolved it. `stale` means the source no longer reports it, which does not show
@@ -777,6 +794,7 @@ components:
       enum: [open, resolved, stale]
     Ending:
       type: string
+      example: resolved
       description: |
         How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
         no longer reported, `removed` because its source or Heartbeat was deleted or paused.
@@ -786,39 +804,41 @@ components:
       description: Who reports the alert.
       required: [kind, id, name]
       properties:
-        kind: { type: string, enum: [alertmanager, uptime_kuma, heartbeat] }
-        id: { type: string, format: uuid, description: The source or the Heartbeat. }
-        name: { type: string }
+        kind: { type: string, enum: [alertmanager, uptime_kuma, heartbeat], example: alertmanager }
+        id: { type: string, format: uuid, description: The source or the Heartbeat., example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Production cluster }
     Alert:
       type: object
       required: [id, source, title, description, severity, state, labels, started_at, last_seen_at, revision]
       properties:
-        id: { type: string, format: uuid }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         source: { $ref: "#/components/schemas/AlertSource" }
-        title: { type: string, description: A short line from the source. }
-        description: { type: string, description: More text from the source. May be empty. }
+        title: { type: string, description: A short line from the source., example: Pod is crash looping. }
+        description: { type: string, description: More text from the source. May be empty., example: "Pod shop/api-7d4 restarted 5 times in 10 minutes." }
         severity: { $ref: "#/components/schemas/Severity" }
         state: { $ref: "#/components/schemas/AlertState" }
         labels:
           type: object
           description: Names and values that the source attached, for example `instance` or `namespace`.
+          example: { namespace: shop, pod: api-7d4 }
           additionalProperties: { type: string }
-        link: { type: string, description: A page of the source about the problem. }
-        started_at: { type: string, format: date-time, description: Since when the current or last episode runs. }
-        ended_at: { type: string, format: date-time, description: When the last episode ended. Absent while open. }
-        last_seen_at: { type: string, format: date-time, description: When the source last reported the alert. }
+        link: { type: string, description: A page of the source about the problem., example: "https://prometheus.example.com/graph" }
+        started_at: { type: string, format: date-time, description: Since when the current or last episode runs., example: "2026-01-01T10:00:00Z" }
+        ended_at: { type: string, format: date-time, description: When the last episode ended. Absent while open., example: "2026-01-01T10:00:00Z" }
+        last_seen_at: { type: string, format: date-time, description: When the source last reported the alert., example: "2026-01-01T10:00:00Z" }
         revision:
           type: integer
           format: int64
+          example: 2
           description: Goes up with every change of state or content, so a reader can tell which state it saw.
     Episode:
       type: object
       description: One time the problem lasted.
       required: [id, started_at]
       properties:
-        id: { type: string, format: uuid }
-        started_at: { type: string, format: date-time }
-        ended_at: { type: string, format: date-time }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        started_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        ended_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
         ending: { $ref: "#/components/schemas/Ending" }
     AlertDetail:
       allOf:
@@ -836,44 +856,46 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Alert" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     SourceKind:
       type: string
+      description: Which program delivers.
+      example: alertmanager
       enum: [alertmanager, uptime_kuma]
     Source:
       type: object
       required: [id, kind, name, notify, stale_after_hours, intake_url, created_at]
       properties:
-        id: { type: string, format: uuid }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { $ref: "#/components/schemas/SourceKind" }
-        name: { type: string }
-        notify: { type: boolean, description: Whether alerts of this source send messages. }
+        name: { type: string, example: Production cluster }
+        notify: { type: boolean, description: Whether alerts of this source send messages., example: false }
         stale_after_hours:
           type: integer
           description: An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale.
-        intake_url: { type: string, description: Where the source delivers. }
-        last_delivery_at: { type: string, format: date-time, description: Absent while the source never delivered. }
-        created_at: { type: string, format: date-time }
+        intake_url: { type: string, description: Where the source delivers., example: "https://api.example.com/v1/intake/alertmanager" }
+        last_delivery_at: { type: string, format: date-time, description: Absent while the source never delivered., example: "2026-01-01T10:00:00Z" }
+        created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     SourceSecret:
       type: object
       required: [source, token]
       properties:
         source: { $ref: "#/components/schemas/Source" }
-        token: { type: string, description: The bearer token of the source. Shown only this once. }
+        token: { type: string, description: The bearer token of the source. Shown only this once., example: abs_example-only-not-a-real-token }
     SourceCreate:
       type: object
       required: [kind, name]
       properties:
         kind: { $ref: "#/components/schemas/SourceKind" }
-        name: { type: string, minLength: 1, maxLength: 80 }
-        notify: { type: boolean, default: false }
-        stale_after_hours: { type: integer, minimum: 1, maximum: 720, default: 24 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        notify: { type: boolean, default: false, example: false }
+        stale_after_hours: { type: integer, minimum: 1, maximum: 720, default: 24, example: 24 }
     SourceUpdate:
       type: object
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        notify: { type: boolean }
-        stale_after_hours: { type: integer, minimum: 1, maximum: 720 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        notify: { type: boolean, example: false }
+        stale_after_hours: { type: integer, minimum: 1, maximum: 720, example: 24 }
     SourceList:
       type: object
       required: [items]
@@ -881,9 +903,10 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Source" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     HeartbeatState:
       type: string
+      example: up
       description: |
         `waiting` for the first ping, `up` while pings arrive in time, `down` when a ping is missing,
         `paused` when a person switched it off.
@@ -892,34 +915,34 @@ components:
       type: object
       required: [id, name, interval_seconds, grace_seconds, state, created_at]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        interval_seconds: { type: integer, description: How often the service pings. }
-        grace_seconds: { type: integer, description: How late a ping may be. }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Production cluster }
+        interval_seconds: { type: integer, description: How often the service pings., example: 300 }
+        grace_seconds: { type: integer, description: How late a ping may be., example: 60 }
         state: { $ref: "#/components/schemas/HeartbeatState" }
-        last_ping_at: { type: string, format: date-time }
-        deadline_at: { type: string, format: date-time, description: The next ping is missed after this time. }
-        created_at: { type: string, format: date-time }
+        last_ping_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        deadline_at: { type: string, format: date-time, description: The next ping is missed after this time., example: "2026-01-01T10:00:00Z" }
+        created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     HeartbeatSecret:
       type: object
       required: [heartbeat, ping_url]
       properties:
         heartbeat: { $ref: "#/components/schemas/Heartbeat" }
-        ping_url: { type: string, description: The address to call. It holds a secret and is shown only this once. }
+        ping_url: { type: string, description: The address to call. It holds a secret and is shown only this once., example: "https://api.example.com/v1/pings/abp_example-only" }
     HeartbeatCreate:
       type: object
       required: [name, interval_seconds, grace_seconds]
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        interval_seconds: { type: integer, minimum: 30, maximum: 2678400 }
-        grace_seconds: { type: integer, minimum: 0, maximum: 604800 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        interval_seconds: { type: integer, minimum: 30, maximum: 2678400, example: 300 }
+        grace_seconds: { type: integer, minimum: 0, maximum: 604800, example: 60 }
     HeartbeatUpdate:
       type: object
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        interval_seconds: { type: integer, minimum: 30, maximum: 2678400 }
-        grace_seconds: { type: integer, minimum: 0, maximum: 604800 }
-        paused: { type: boolean }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        interval_seconds: { type: integer, minimum: 30, maximum: 2678400, example: 300 }
+        grace_seconds: { type: integer, minimum: 0, maximum: 604800, example: 60 }
+        paused: { type: boolean, example: false }
     HeartbeatList:
       type: object
       required: [items]
@@ -927,37 +950,39 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Heartbeat" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     Language:
       type: string
+      description: The language of the messages.
+      example: en-US
       enum: [en-US, de-DE]
     Channel:
       type: object
       required: [id, kind, name, chat_id, language, created_at]
       properties:
-        id: { type: string, format: uuid }
-        kind: { type: string, enum: [telegram] }
-        name: { type: string }
-        chat_id: { type: string }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        kind: { type: string, enum: [telegram], example: telegram }
+        name: { type: string, example: Production cluster }
+        chat_id: { type: string, example: "-1001234567890" }
         language: { $ref: "#/components/schemas/Language" }
-        last_error: { type: string, description: Why the newest message that failed did not arrive. }
-        last_error_at: { type: string, format: date-time }
-        created_at: { type: string, format: date-time }
+        last_error: { type: string, description: Why the newest message that failed did not arrive., example: "Telegram answered 403: bot was blocked" }
+        last_error_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     ChannelCreate:
       type: object
       required: [name, chat_id, language, bot_token]
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        chat_id: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        chat_id: { type: string, minLength: 1, maxLength: 64, example: "-1001234567890" }
         language: { $ref: "#/components/schemas/Language" }
-        bot_token: { type: string, minLength: 1, maxLength: 128 }
+        bot_token: { type: string, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
     ChannelUpdate:
       type: object
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
-        chat_id: { type: string, minLength: 1, maxLength: 64 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        chat_id: { type: string, minLength: 1, maxLength: 64, example: "-1001234567890" }
         language: { $ref: "#/components/schemas/Language" }
-        bot_token: { type: string, minLength: 1, maxLength: 128 }
+        bot_token: { type: string, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
     ChannelList:
       type: object
       required: [items]
@@ -965,27 +990,27 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Channel" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     Token:
       type: object
       required: [id, name, created_at]
       properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        created_at: { type: string, format: date-time }
-        last_used_at: { type: string, format: date-time }
-        revoked_at: { type: string, format: date-time }
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Production cluster }
+        created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        last_used_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        revoked_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     TokenSecret:
       type: object
       required: [token, value]
       properties:
         token: { $ref: "#/components/schemas/Token" }
-        value: { type: string, description: The bearer token. Shown only this once. }
+        value: { type: string, description: The bearer token. Shown only this once., example: abr_example-only-not-a-real-token }
     TokenCreate:
       type: object
       required: [name]
       properties:
-        name: { type: string, minLength: 1, maxLength: 80 }
+        name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
     TokenList:
       type: object
       required: [items]
@@ -993,4 +1018,4 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/Token" }
-        next_cursor: { type: string }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
