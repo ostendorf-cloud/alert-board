@@ -7,15 +7,16 @@ kube-router lets it through a policy. The default network of kind (kindnet) enfo
 all, so a start-up that fails in that gap passes on kind and fails in production.
 
 The check loads the images that the task built, starts a PostgreSQL and the sign-in stub from
-`ci/backing-fixture.yaml`, creates the Secrets and installs the chart with the NetworkPolicy and
-the Ingresses on. The policy lets only the pods of the own namespace reach the API. The install runs
+`ci/backing-fixture.yaml`, creates the Secrets and installs the chart with the NetworkPolicy and the
+Ingresses on. The policy lets only the pods of the own namespace reach the API. The install runs
 with `--wait` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4). The check then
 proves the policy: a pod of the same namespace reaches the API and a pod of another namespace does
 not. It runs `helm test`, loads the probes of the API and the settings of the web app through the
-Services, starts a sign-in, which proves that the API reaches its provider, and upgrades twice, with a changed log level and with the container hardening switched off
-(`ci/hardening-off.yaml`). `helm test` runs after each upgrade. A test that did not run, or did not
-pass, fails the check. The cluster is deleted at the end, also after a failure. A failure prints the
-pods, the events and the logs of the API.
+Services, starts a sign-in, which proves that the API reaches its provider, and upgrades twice, with
+a changed log level and with the container hardening switched off (`ci/hardening-off.yaml`). `helm
+test` runs after each upgrade. A test that did not run, or did not pass, fails the check. The
+cluster is deleted at the end, also after a failure. A failure prints the pods, the events and the
+logs of the API.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
