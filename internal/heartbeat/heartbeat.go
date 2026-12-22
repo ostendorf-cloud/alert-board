@@ -125,23 +125,25 @@ func lock(ctx context.Context, q *sqlcgen.Queries, organizationID, id uuid.UUID)
 	return h, nil
 }
 
-func endAlerts(ctx context.Context, q *sqlcgen.Queries, h Heartbeat, now time.Time) error {
+// endAlerts ends the open alerts of a Heartbeat and counts them.
+func endAlerts(ctx context.Context, q *sqlcgen.Queries, h Heartbeat, now time.Time) (int, error) {
 	rows, err := q.LockOpenAlertsOfHeartbeat(ctx, sqlcgen.LockOpenAlertsOfHeartbeatParams{OrganizationID: h.OrganizationID, HeartbeatID: &h.ID})
 	if err != nil {
-		return fmt.Errorf("find the open alerts: %w", err)
+		return 0, fmt.Errorf("find the open alerts: %w", err)
 	}
 	recorder := alert.NewRecorder(q, h.OrganizationID, now)
 	for _, row := range rows {
 		if err := recorder.End(ctx, row, alert.EndingRemoved, false); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return nil
+	return len(rows), nil
 }
 
-// Update changes, pauses or continues a Heartbeat.
-func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Change) (Heartbeat, error) {
+// Update changes, pauses or continues a Heartbeat. The number is the alerts that a pause ended.
+func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Change) (Heartbeat, int, error) {
 	var row Heartbeat
+	removed := 0
 	err := db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
 		h, err := lock(ctx, q, organizationID, id)
 		if err != nil {
@@ -160,7 +162,7 @@ func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Ch
 		switch {
 		case c.Paused != nil && *c.Paused && h.State != Paused:
 			h.State, h.DeadlineAt = Paused, nil
-			if err := endAlerts(ctx, q, h, s.now()); err != nil {
+			if removed, err = endAlerts(ctx, q, h, s.now()); err != nil {
 				return err
 			}
 		case c.Paused != nil && !*c.Paused && h.State == Paused:
@@ -175,7 +177,7 @@ func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Ch
 		}
 		return events.Publish(ctx, q, organizationID, events.Heartbeats)
 	})
-	return row, err
+	return row, removed, err
 }
 
 // ReplaceToken makes a new ping address and ends the old one.
@@ -193,10 +195,11 @@ func (s *Service) ReplaceToken(ctx context.Context, organizationID, id uuid.UUID
 	return row, value, nil
 }
 
-// Delete ends the ping address and an open alert. The history stays.
-func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) error {
+// Delete ends the ping address and an open alert. The history stays. The number is the ended alerts.
+func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) (int, error) {
 	now := s.now()
-	return db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+	removed := 0
+	err := db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
 		h, err := lock(ctx, q, organizationID, id)
 		if err != nil {
 			return err
@@ -204,11 +207,12 @@ func (s *Service) Delete(ctx context.Context, organizationID, id uuid.UUID) erro
 		if _, err := q.DeleteHeartbeat(ctx, sqlcgen.DeleteHeartbeatParams{OrganizationID: organizationID, ID: id, Now: &now}); err != nil {
 			return fmt.Errorf("delete the Heartbeat: %w", err)
 		}
-		if err := endAlerts(ctx, q, h, now); err != nil {
+		if removed, err = endAlerts(ctx, q, h, now); err != nil {
 			return err
 		}
 		return events.Publish(ctx, q, organizationID, events.Heartbeats)
 	})
+	return removed, err
 }
 
 func report(h Heartbeat, firing bool, at time.Time) alert.Report {

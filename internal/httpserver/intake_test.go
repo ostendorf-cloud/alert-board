@@ -247,6 +247,9 @@ func TestIntakeRefusals(t *testing.T) {
 	want(t, f.deliver(t, src, fixtureFile(t, "alertmanager_firing.json")), http.StatusUnauthorized)
 	want(t, f.deliver(t, replaced, fixtureFile(t, "alertmanager_firing.json")), http.StatusNoContent)
 	want(t, p.send(t, http.MethodDelete, p.path("sources", src.Source.Id.String()), nil), http.StatusNoContent)
+	if !strings.Contains(scrape(t, f), `change="removed"`) {
+		t.Error("the metrics do not count the removed episodes")
+	}
 	want(t, f.deliver(t, replaced, fixtureFile(t, "alertmanager_firing.json")), http.StatusUnauthorized)
 	for _, a := range p.alerts(t, "") {
 		if a.State != gen.AlertStateStale {

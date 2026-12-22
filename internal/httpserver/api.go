@@ -332,13 +332,14 @@ func (a *api) ReplaceSourceToken(ctx context.Context, req gen.ReplaceSourceToken
 
 // DeleteSource implements gen.StrictServerInterface.
 func (a *api) DeleteSource(ctx context.Context, req gen.DeleteSourceRequestObject) (gen.DeleteSourceResponseObject, error) {
-	err := source.Delete(ctx, a.Pool, req.OrganizationId, req.SourceId, a.Now())
+	removed, err := source.Delete(ctx, a.Pool, req.OrganizationId, req.SourceId, a.Now())
 	if errors.Is(err, source.ErrNotFound) {
 		return gen.DeleteSource404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
 	return gen.DeleteSource204Response{}, nil
 }
 
@@ -414,13 +415,14 @@ func (a *api) UpdateHeartbeat(ctx context.Context, req gen.UpdateHeartbeatReques
 		}
 		change.GraceSeconds = ptr(int32(*v)) //nolint:gosec // Checked above.
 	}
-	h, err := a.Heartbeats.Update(ctx, req.OrganizationId, req.HeartbeatId, change)
+	h, removed, err := a.Heartbeats.Update(ctx, req.OrganizationId, req.HeartbeatId, change)
 	if errors.Is(err, heartbeat.ErrNotFound) {
 		return gen.UpdateHeartbeat404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
 	return gen.UpdateHeartbeat200JSONResponse(heartbeatOf(h)), nil
 }
 
@@ -438,13 +440,14 @@ func (a *api) ReplaceHeartbeatToken(ctx context.Context, req gen.ReplaceHeartbea
 
 // DeleteHeartbeat implements gen.StrictServerInterface.
 func (a *api) DeleteHeartbeat(ctx context.Context, req gen.DeleteHeartbeatRequestObject) (gen.DeleteHeartbeatResponseObject, error) {
-	err := a.Heartbeats.Delete(ctx, req.OrganizationId, req.HeartbeatId)
+	removed, err := a.Heartbeats.Delete(ctx, req.OrganizationId, req.HeartbeatId)
 	if errors.Is(err, heartbeat.ErrNotFound) {
 		return gen.DeleteHeartbeat404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
 	return gen.DeleteHeartbeat204Response{}, nil
 }
 

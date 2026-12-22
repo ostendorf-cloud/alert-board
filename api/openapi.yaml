@@ -9,7 +9,8 @@ info:
     An **alert** is one problem that one source reports. It is `open` until the source says it is
     over (`resolved`), a person resolves it by hand (`resolved`), or the source stops repeating it
     (`stale`, which means no longer reported and never means solved). When the same problem comes
-    back, the same alert opens again and gets one more **episode** in its history.
+    back, the same alert opens again and gets one more **episode** in its history. An alert that a
+    person resolved opens again only for a problem that started later.
 
     A **Heartbeat** is a dead man's switch: a service calls an address regularly, and an alert of
     severity `critical` opens when the calls stop.

@@ -28,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
+	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/oidcstub"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
@@ -180,8 +181,12 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) build(allowed ...string) http.Handler {
 	var mu sync.Mutex
 	var n int
+	counters, err := metrics.New(context.Background(), f.telemetry.MeterProvider)
+	if err != nil {
+		panic(err)
+	}
 	return httpserver.New(httpserver.Options{
-		Logger: f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle,
+		Logger: f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
 			mu.Lock()
 			defer mu.Unlock()

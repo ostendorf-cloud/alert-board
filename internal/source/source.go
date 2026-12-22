@@ -95,9 +95,11 @@ func ReplaceToken(ctx context.Context, pool *pgxpool.Pool, organizationID, id uu
 	return Source(row), value, nil
 }
 
-// Delete ends the token and the open alerts of a source. Its history stays.
-func Delete(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, now time.Time) error {
-	return db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+// Delete ends the token and the open alerts of a source. Its history stays. The number is the ended
+// alerts.
+func Delete(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, now time.Time) (int, error) {
+	removed := 0
+	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
 		n, err := q.DeleteSource(ctx, sqlcgen.DeleteSourceParams{OrganizationID: organizationID, ID: id, Now: &now})
 		if err != nil {
 			return fmt.Errorf("delete the source: %w", err)
@@ -115,8 +117,10 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUI
 				return err
 			}
 		}
+		removed = len(rows)
 		return events.Publish(ctx, q, organizationID, events.Heartbeats)
 	})
+	return removed, err
 }
 
 // ByToken finds the source of a delivery.
