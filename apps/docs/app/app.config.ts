@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Everything the theme shows is data. The pages come from the docs folder at the root of the
-// repository, German pages from docs/de, the API reference from api/openapi.yaml. The files of the logo are set in nuxt.config.ts, because
+// repository, German pages from docs/de,
+// the API reference from api/openapi.yaml. The files of the logo are set in nuxt.config.ts, because
 // their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
@@ -25,6 +26,26 @@ export default defineAppConfig({
         label: { 'en-US': 'Getting started', 'de-DE': 'Erste Schritte' },
         to: '/getting-started',
         icon: 'lucide:rocket',
+      },
+      {
+        label: { 'en-US': 'Guides', 'de-DE': 'Anleitungen' },
+        to: '/guides',
+        icon: 'lucide:map',
+      },
+      {
+        label: { 'en-US': 'Concepts', 'de-DE': 'Konzepte' },
+        to: '/concepts',
+        icon: 'lucide:lightbulb',
+      },
+      {
+        label: { 'en-US': 'Reference', 'de-DE': 'Referenz' },
+        to: '/reference',
+        icon: 'lucide:list',
+      },
+      {
+        label: { 'en-US': 'Operations', 'de-DE': 'Betrieb' },
+        to: '/operations',
+        icon: 'lucide:wrench',
       },
     ],
     navigation: [

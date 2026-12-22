@@ -1,10 +1,19 @@
 ---
 title: alert-board
-description: An HTTP API described by an OpenAPI file, with a web app in English and German, this documentation and container images.
+description: One board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that a model can read.
 icon: lucide:house
 ---
 
-alert-board is an HTTP API with a web app. The API has one operation, `GET /api/v1/hello`, which returns a greeting. The web app calls it through a TypeScript client that `task generate:web-client` writes from `api/openapi.yaml`.
+alert-board collects the alerts of several sources on one board. Alertmanager and Uptime Kuma push to it. A Heartbeat opens an alert when a service stops calling. A person reads the board in the web app, and a model reads the same alerts through the API with a token that can only read.
 
-- [Run the service](/getting-started/run-the-service) on your machine and greet a name from the web app.
-- The [API reference](/api) lists every operation of `api/openapi.yaml`.
+- [Run alert-board](/getting-started/run-alert-board) on your machine with Compose.
+- [Install alert-board with Helm](/getting-started/install-with-helm) in a Kubernetes cluster.
+- [Connect Alertmanager](/guides/connect-alertmanager) and [connect Uptime Kuma](/guides/connect-uptime-kuma).
+- [Read the board with a model](/guides/read-the-board-with-a-model). The [API reference](/api) lists every operation.
+
+## Limits
+
+- alert-board sends nothing while it is down. Let [Uptime Kuma watch it](/guides/watch-uptime-kuma) and give that monitor a notification that does not go through alert-board.
+- It does not poll a source and writes nothing back. You silence an alert in its source.
+- It does not evaluate metrics, route alerts, escalate or plan on-call duty. Alertmanager does that before it sends.
+- No container image and no chart is published yet. You build both from the repository.

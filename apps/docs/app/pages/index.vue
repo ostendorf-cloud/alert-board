@@ -6,7 +6,7 @@
 // prerendered page with a meta refresh and a link, which needs no script.
 const localeLink = useDuxtLink()
 
-await navigateTo(localeLink('/getting-started/run-the-service'), { redirectCode: 301 })
+await navigateTo(localeLink('/getting-started/run-alert-board'), { redirectCode: 301 })
 </script>
 
 <template>

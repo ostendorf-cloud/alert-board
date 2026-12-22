@@ -1,10 +1,19 @@
 ---
 title: alert-board
-description: Eine HTTP-API, die eine OpenAPI-Datei beschreibt, mit einer Web-App auf Deutsch und Englisch, dieser Dokumentation und Container-Images.
+description: Ein Board für die Alerts von Alertmanager und Uptime Kuma, mit Heartbeats, Telegram-Nachrichten und einer API, die ein Modell lesen kann.
 icon: lucide:house
 ---
 
-alert-board ist eine HTTP-API mit einer Web-App. Die API hat eine Operation, `GET /api/v1/hello`, die einen Gruß zurückgibt. Die Web-App ruft sie über einen TypeScript-Client auf, den `task generate:web-client` aus `api/openapi.yaml` schreibt.
+alert-board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager und Uptime Kuma schicken sie dorthin. Ein Heartbeat öffnet einen Alert, wenn ein Dienst nicht mehr anruft. Ein Mensch liest das Board in der Web-App, und ein Modell liest dieselben Alerts über die API mit einem Token, der nur lesen darf.
 
-- [Den Dienst starten](/getting-started/run-the-service) auf deinem Rechner und einen Namen aus der Web-App grüßen.
-- Die [API-Referenz](/api) listet jede Operation von `api/openapi.yaml`.
+- [alert-board starten](/getting-started/run-alert-board) auf deinem Rechner mit Compose.
+- [alert-board mit Helm installieren](/getting-started/install-with-helm) in einem Kubernetes-Cluster.
+- [Alertmanager anbinden](/guides/connect-alertmanager) und [Uptime Kuma anbinden](/guides/connect-uptime-kuma).
+- [Das Board mit einem Modell lesen](/guides/read-the-board-with-a-model). Die [API-Referenz](/api) listet jede Operation.
+
+## Grenzen
+
+- alert-board schickt nichts, solange es ausgefallen ist. Lass [Uptime Kuma es überwachen](/guides/watch-uptime-kuma) und gib diesem Monitor eine Benachrichtigung, die nicht über alert-board läuft.
+- Es fragt keine Quelle ab und schreibt nichts zurück. Einen Alert schaltest du in seiner Quelle stumm.
+- Es wertet keine Metriken aus, leitet keine Alerts weiter, eskaliert nicht und plant keine Rufbereitschaft. Das macht Alertmanager, bevor er sendet.
+- Noch ist kein Container-Image und kein Chart veröffentlicht. Beides baust du aus dem Repository.
