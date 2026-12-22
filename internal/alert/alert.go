@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package alert holds the rules of alerts: one alert per source and source key, an episode for
+// every time the problem lasted, and the messages that a change queues.
+package alert
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/alert-board/internal/events"
+)
+
+// The states of an alert.
+const (
+	StateOpen     = "open"
+	StateResolved = "resolved"
+	StateStale    = "stale"
+)
+
+// The ways an episode ends.
+const (
+	EndingResolved = "resolved"
+	EndingManual   = "manual"
+	EndingStale    = "stale"
+	EndingRemoved  = "removed"
+)
+
+// The severities.
+const (
+	SeverityCritical = "critical"
+	SeverityWarning  = "warning"
+	SeverityInfo     = "info"
+	SeverityUnknown  = "unknown"
+)
+
+const (
+	opened   = "opened"
+	resolved = "resolved"
+)
+
+// Report is what a source or the checker of the Heartbeats says about one problem.
+type Report struct {
+	// Exactly one of SourceID and HeartbeatID is set.
+	SourceID    *uuid.UUID
+	HeartbeatID *uuid.UUID
+	// Key names the problem within its source.
+	Key string
+
+	Title       string
+	Description string
+	Severity    string
+	Labels      map[string]string
+	Link        string
+	// GoesStale says that the source repeats the report while the problem lasts.
+	GoesStale bool
+
+	// Firing says whether the problem exists. Otherwise it is over.
+	Firing bool
+	// Started is when the problem began, by the clock of the source.
+	Started time.Time
+	// Ended is when it was over, for a report that is not firing.
+	Ended time.Time
+	// Notify queues a message for every channel when the alert opens or resolves.
+	Notify bool
+}
+
+// Recorder applies reports inside the transaction of the caller.
+type Recorder struct {
+	Q              *sqlcgen.Queries
+	OrganizationID uuid.UUID
+	Now            time.Time
+	// Changed counts what happened, by opened, resolved, stale and removed.
+	Changed map[string]int
+}
+
+// NewRecorder builds a recorder for one transaction.
+func NewRecorder(q *sqlcgen.Queries, organizationID uuid.UUID, now time.Time) *Recorder {
+	return &Recorder{Q: q, OrganizationID: organizationID, Now: now.UTC().Truncate(time.Microsecond), Changed: map[string]int{}}
+}
+
+func newID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
+
+func (r *Recorder) lock(ctx context.Context, report Report) (sqlcgen.Alert, error) {
+	if report.SourceID != nil {
+		return r.Q.LockSourceAlert(ctx, sqlcgen.LockSourceAlertParams{
+			OrganizationID: r.OrganizationID, SourceID: report.SourceID, SourceKey: report.Key,
+		})
+	}
+	return r.Q.LockHeartbeatAlert(ctx, sqlcgen.LockHeartbeatAlertParams{
+		OrganizationID: r.OrganizationID, HeartbeatID: report.HeartbeatID, SourceKey: report.Key,
+	})
+}
+
+// Apply stores one report. A late report that is older than what is stored changes nothing.
+func (r *Recorder) Apply(ctx context.Context, report Report) error {
+	// The database keeps microseconds: a finer time would look newer than its stored copy.
+	report.Started = report.Started.UTC().Truncate(time.Microsecond)
+	report.Ended = report.Ended.UTC().Truncate(time.Microsecond)
+	if report.Labels == nil {
+		report.Labels = map[string]string{}
+	}
+	labels, err := json.Marshal(report.Labels)
+	if err != nil {
+		return fmt.Errorf("encode the labels: %w", err)
+	}
+	row, err := r.lock(ctx, report)
+	if db.IsNoRows(err) {
+		inserted, err := r.create(ctx, report, labels)
+		if err != nil || inserted {
+			return err
+		}
+		// Another transaction created it a moment ago.
+		row, err = r.lock(ctx, report)
+		if err != nil {
+			return fmt.Errorf("find the alert: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("find the alert: %w", err)
+	}
+	episode, err := r.Q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: r.OrganizationID, AlertID: row.ID})
+	if err != nil {
+		return fmt.Errorf("find the last episode: %w", err)
+	}
+	if report.Firing {
+		return r.firing(ctx, report, labels, row, episode)
+	}
+	return r.over(ctx, report, row, episode)
+}
+
+func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bool, error) {
+	id := newID()
+	state := StateOpen
+	if !report.Firing {
+		state = StateResolved
+	}
+	n, err := r.Q.InsertAlert(ctx, sqlcgen.InsertAlertParams{
+		ID: id, OrganizationID: r.OrganizationID, SourceID: report.SourceID, HeartbeatID: report.HeartbeatID,
+		SourceKey: report.Key, Title: report.Title, Description: report.Description, Severity: report.Severity,
+		State: state, Labels: labels, Link: report.Link, GoesStale: report.GoesStale, LastSeenAt: r.Now,
+	})
+	if err != nil {
+		return false, fmt.Errorf("insert the alert: %w", err)
+	}
+	if n == 0 {
+		return false, nil
+	}
+	if report.Firing {
+		return true, r.openEpisode(ctx, report, id)
+	}
+	// The end arrived before the start, or the start was never delivered: it goes into the history.
+	ending := EndingResolved
+	ended := later(report.Ended, report.Started)
+	err = r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
+		ID: newID(), OrganizationID: r.OrganizationID, AlertID: id, StartedAt: report.Started, EndedAt: &ended, Ending: &ending,
+	})
+	if err != nil {
+		return false, fmt.Errorf("insert the episode: %w", err)
+	}
+	return true, r.publish(ctx, report.HeartbeatID)
+}
+
+func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID) error {
+	id := newID()
+	err := r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
+		ID: id, OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: report.Started,
+	})
+	if err != nil {
+		return fmt.Errorf("insert the episode: %w", err)
+	}
+	r.Changed[opened]++
+	if report.Notify {
+		if err := r.enqueue(ctx, id, opened); err != nil {
+			return err
+		}
+	}
+	return r.publish(ctx, report.HeartbeatID)
+}
+
+// reopens says whether a firing report starts a new episode of an ended alert.
+func reopens(report Report, episode sqlcgen.AlertEpisode) bool {
+	switch *episode.Ending {
+	case EndingResolved:
+		return report.Started.After(episode.StartedAt) && !report.Started.Before(*episode.EndedAt)
+	case EndingManual:
+		return report.Started.After(episode.StartedAt)
+	default:
+		// Stale and removed do not say that the problem was over.
+		return true
+	}
+}
+
+func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
+	if report.Started.Before(episode.StartedAt) {
+		return nil
+	}
+	changed := row.Title != report.Title || row.Description != report.Description || row.Severity != report.Severity ||
+		row.Link != report.Link || !sameLabels(row.Labels, report.Labels)
+	reopen := row.State != StateOpen && reopens(report, episode)
+	// A repeat of an episode that is over only moves "last seen".
+	if row.State == StateOpen || reopen {
+		row.Title, row.Description, row.Severity, row.Link, row.Labels = report.Title, report.Description, report.Severity, report.Link, labels
+		row.GoesStale = report.GoesStale
+		if changed || reopen {
+			row.Revision++
+		}
+		row.State = StateOpen
+	}
+	row.LastSeenAt = r.Now
+	if err := r.save(ctx, row); err != nil {
+		return err
+	}
+	if reopen {
+		return r.openEpisode(ctx, report, row.ID)
+	}
+	return r.publish(ctx, row.HeartbeatID)
+}
+
+func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
+	if report.Ended.Before(episode.StartedAt) {
+		return nil
+	}
+	switch row.State {
+	case StateOpen:
+		row.LastSeenAt = r.Now
+		return r.end(ctx, row, episode, EndingResolved, report.Ended, report.Notify)
+	case StateStale:
+		// The source says now that it is over. Nobody was told that it was, so nobody is now.
+		row.LastSeenAt = r.Now
+		return r.end(ctx, row, episode, EndingResolved, report.Ended, false)
+	default:
+		return nil
+	}
+}
+
+// end closes the episode and sets the state of the alert. notify applies to a resolved alert.
+func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.AlertEpisode, ending string, at time.Time, notify bool) error {
+	row.State = StateResolved
+	if ending == EndingStale || ending == EndingRemoved {
+		row.State = StateStale
+	}
+	row.Revision++
+	if err := r.save(ctx, row); err != nil {
+		return err
+	}
+	at = later(at, episode.StartedAt)
+	err := r.Q.EndEpisode(ctx, sqlcgen.EndEpisodeParams{OrganizationID: r.OrganizationID, ID: episode.ID, EndedAt: &at, Ending: &ending})
+	if err != nil {
+		return fmt.Errorf("end the episode: %w", err)
+	}
+	r.Changed[ending]++
+	if notify && row.State == StateResolved {
+		if err := r.enqueue(ctx, episode.ID, resolved); err != nil {
+			return err
+		}
+	}
+	return r.publish(ctx, row.HeartbeatID)
+}
+
+// End ends an open alert that the caller has locked, without a report of a source.
+func (r *Recorder) End(ctx context.Context, row sqlcgen.Alert, ending string, notify bool) error {
+	episode, err := r.Q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: r.OrganizationID, AlertID: row.ID})
+	if err != nil {
+		return fmt.Errorf("find the last episode: %w", err)
+	}
+	return r.end(ctx, row, episode, ending, r.Now, notify)
+}
+
+func (r *Recorder) save(ctx context.Context, row sqlcgen.Alert) error {
+	err := r.Q.SaveAlert(ctx, sqlcgen.SaveAlertParams{
+		OrganizationID: r.OrganizationID, ID: row.ID, Title: row.Title, Description: row.Description,
+		Severity: row.Severity, State: row.State, Labels: row.Labels, Link: row.Link, GoesStale: row.GoesStale,
+		LastSeenAt: row.LastSeenAt, Revision: row.Revision,
+	})
+	if err != nil {
+		return fmt.Errorf("save the alert: %w", err)
+	}
+	return nil
+}
+
+func (r *Recorder) enqueue(ctx context.Context, episodeID uuid.UUID, kind string) error {
+	channels, err := r.Q.ListChannelIDs(ctx, r.OrganizationID)
+	if err != nil {
+		return fmt.Errorf("list the channels: %w", err)
+	}
+	for _, channelID := range channels {
+		err := r.Q.EnqueueNotification(ctx, sqlcgen.EnqueueNotificationParams{
+			ID: newID(), OrganizationID: r.OrganizationID, ChannelID: channelID, EpisodeID: episodeID, Kind: kind, Now: r.Now,
+		})
+		if err != nil {
+			return fmt.Errorf("queue a message: %w", err)
+		}
+	}
+	return nil
+}
+
+func (r *Recorder) publish(ctx context.Context, heartbeatID *uuid.UUID) error {
+	if err := events.Publish(ctx, r.Q, r.OrganizationID, events.Alerts); err != nil {
+		return err
+	}
+	if heartbeatID != nil {
+		return events.Publish(ctx, r.Q, r.OrganizationID, events.Heartbeats)
+	}
+	return nil
+}
+
+func later(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return b
+	}
+	return a
+}
+
+func sameLabels(stored []byte, labels map[string]string) bool {
+	var old map[string]string
+	return json.Unmarshal(stored, &old) == nil && maps.Equal(old, labels)
+}
+
+// ErrNotFound says that the organization has no such alert.
+var ErrNotFound = errors.New("no such alert")
+
+// ErrNotOpen says that an alert cannot be resolved, because it is not open.
+var ErrNotOpen = errors.New("the alert is not open")
+
+// Resolve ends an open alert by hand.
+func Resolve(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, now time.Time) error {
+	return db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		row, err := q.LockAlert(ctx, sqlcgen.LockAlertParams{OrganizationID: organizationID, ID: id})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find the alert: %w", err)
+		}
+		if row.State != StateOpen {
+			return ErrNotOpen
+		}
+		notify := true
+		if row.SourceID != nil {
+			source, err := q.GetSource(ctx, sqlcgen.GetSourceParams{OrganizationID: organizationID, ID: *row.SourceID})
+			if err != nil {
+				return fmt.Errorf("find the source: %w", err)
+			}
+			notify = source.Notify
+		}
+		return NewRecorder(q, organizationID, now).End(ctx, row, EndingManual, notify)
+	})
+}
+
+// staleBatch is how many alerts one transaction ends as stale.
+const staleBatch = 200
+
+// ExpireStale ends the open alerts that their source no longer repeats. It returns how many.
+func ExpireStale(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
+	var count int
+	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		rows, err := q.LockStaleAlerts(ctx, sqlcgen.LockStaleAlertsParams{Now: now, MaxRows: staleBatch})
+		if err != nil {
+			return fmt.Errorf("find stale alerts: %w", err)
+		}
+		for _, row := range rows {
+			if err := NewRecorder(q, row.Alert.OrganizationID, now).End(ctx, row.Alert, EndingStale, false); err != nil {
+				return err
+			}
+		}
+		count = len(rows)
+		return nil
+	})
+	return count, err
+}
