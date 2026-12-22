@@ -143,7 +143,6 @@ paths:
         - name: state
           in: query
           required: false
-          description: The value the sign-in start sent to the provider.
           description: Only alerts in this state.
           schema: { $ref: "#/components/schemas/AlertState" }
         - name: severity

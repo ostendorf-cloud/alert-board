@@ -106,7 +106,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -130,8 +133,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 alert_id: components["parameters"]["alert_id"];
             };
             cookie?: never;
@@ -154,8 +164,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 alert_id: components["parameters"]["alert_id"];
             };
             cookie?: never;
@@ -179,7 +196,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -206,8 +226,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 source_id: components["parameters"]["source_id"];
             };
             cookie?: never;
@@ -234,8 +261,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 source_id: components["parameters"]["source_id"];
             };
             cookie?: never;
@@ -258,7 +292,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -285,8 +322,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 heartbeat_id: components["parameters"]["heartbeat_id"];
             };
             cookie?: never;
@@ -314,8 +358,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 heartbeat_id: components["parameters"]["heartbeat_id"];
             };
             cookie?: never;
@@ -338,7 +389,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -365,8 +419,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 channel_id: components["parameters"]["channel_id"];
             };
             cookie?: never;
@@ -393,8 +454,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 channel_id: components["parameters"]["channel_id"];
             };
             cookie?: never;
@@ -417,7 +485,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -444,8 +515,15 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The API token.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 token_id: components["parameters"]["token_id"];
             };
             cookie?: never;
@@ -468,7 +546,10 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -567,36 +648,54 @@ export interface components {
     schemas: {
         /** @description An error as in RFC 9457. */
         Problem: {
+            /** @example Pod is crash looping. */
             title: string;
+            /** @example 404 */
             status: number;
             /**
              * @description The stable name of the error.
+             * @example not_found
              * @enum {string}
              */
             code: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "rate_limited" | "channel_failed" | "unavailable" | "internal";
+            /** @example The interval is at least 30 seconds. */
             detail?: string;
         };
         Me: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
+            /** @example user@example.com */
             email?: string;
+            /** @example Production cluster */
             name?: string;
             organizations: components["schemas"]["Organization"][];
         };
         Organization: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
+            /** @example Production cluster */
             name: string;
-            /** @enum {string} */
+            /**
+             * @example owner
+             * @enum {string}
+             */
             role: "owner" | "admin" | "member";
         };
         OrganizationList: {
             items: components["schemas"]["Organization"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
         /**
          * @description How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
          *     `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+         * @example warning
          * @enum {string}
          */
         Severity: "critical" | "warning" | "info" | "unknown";
@@ -604,70 +703,108 @@ export interface components {
          * @description `open` means the source reports the problem now. `resolved` means the source said it is over
          *     or a person resolved it. `stale` means the source no longer reports it, which does not show
          *     that it is solved.
+         * @example open
          * @enum {string}
          */
         AlertState: "open" | "resolved" | "stale";
         /**
          * @description How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
          *     no longer reported, `removed` because its source or Heartbeat was deleted or paused.
+         * @example resolved
          * @enum {string}
          */
         Ending: "resolved" | "manual" | "stale" | "removed";
         /** @description Who reports the alert. */
         AlertSource: {
-            /** @enum {string} */
+            /**
+             * @example alertmanager
+             * @enum {string}
+             */
             kind: "alertmanager" | "uptime_kuma" | "heartbeat";
             /**
              * Format: uuid
              * @description The source or the Heartbeat.
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
              */
             id: string;
+            /** @example Production cluster */
             name: string;
         };
         Alert: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
             source: components["schemas"]["AlertSource"];
-            /** @description A short line from the source. */
+            /**
+             * @description A short line from the source.
+             * @example Pod is crash looping.
+             */
             title: string;
-            /** @description More text from the source. May be empty. */
+            /**
+             * @description More text from the source. May be empty.
+             * @example Pod shop/api-7d4 restarted 5 times in 10 minutes.
+             */
             description: string;
             severity: components["schemas"]["Severity"];
             state: components["schemas"]["AlertState"];
-            /** @description Names and values that the source attached, for example `instance` or `namespace`. */
+            /**
+             * @description Names and values that the source attached, for example `instance` or `namespace`.
+             * @example {
+             *       "namespace": "shop",
+             *       "pod": "api-7d4"
+             *     }
+             */
             labels: {
                 [key: string]: string;
             };
-            /** @description A page of the source about the problem. */
+            /**
+             * @description A page of the source about the problem.
+             * @example https://prometheus.example.com/graph
+             */
             link?: string;
             /**
              * Format: date-time
              * @description Since when the current or last episode runs.
+             * @example 2026-01-01T10:00:00Z
              */
             started_at: string;
             /**
              * Format: date-time
              * @description When the last episode ended. Absent while open.
+             * @example 2026-01-01T10:00:00Z
              */
             ended_at?: string;
             /**
              * Format: date-time
              * @description When the source last reported the alert.
+             * @example 2026-01-01T10:00:00Z
              */
             last_seen_at: string;
             /**
              * Format: int64
              * @description Goes up with every change of state or content, so a reader can tell which state it saw.
+             * @example 2
              */
             revision: number;
         };
         /** @description One time the problem lasted. */
         Episode: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             started_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             ended_at?: string;
             ending?: components["schemas"]["Ending"];
         };
@@ -676,150 +813,258 @@ export interface components {
         };
         AlertList: {
             items: components["schemas"]["Alert"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
-        /** @enum {string} */
+        /**
+         * @description Which program delivers.
+         * @example alertmanager
+         * @enum {string}
+         */
         SourceKind: "alertmanager" | "uptime_kuma";
         Source: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
             kind: components["schemas"]["SourceKind"];
+            /** @example Production cluster */
             name: string;
-            /** @description Whether alerts of this source send messages. */
+            /**
+             * @description Whether alerts of this source send messages.
+             * @example false
+             */
             notify: boolean;
             /** @description An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale. */
             stale_after_hours: number;
-            /** @description Where the source delivers. */
+            /**
+             * @description Where the source delivers.
+             * @example https://api.example.com/v1/intake/alertmanager
+             */
             intake_url: string;
             /**
              * Format: date-time
              * @description Absent while the source never delivered.
+             * @example 2026-01-01T10:00:00Z
              */
             last_delivery_at?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             created_at: string;
         };
         SourceSecret: {
             source: components["schemas"]["Source"];
-            /** @description The bearer token of the source. Shown only this once. */
+            /**
+             * @description The bearer token of the source. Shown only this once.
+             * @example abs_example-only-not-a-real-token
+             */
             token: string;
         };
         SourceCreate: {
             kind: components["schemas"]["SourceKind"];
+            /** @example Production cluster */
             name: string;
-            /** @default false */
+            /**
+             * @default false
+             * @example false
+             */
             notify: boolean;
-            /** @default 24 */
+            /**
+             * @default 24
+             * @example 24
+             */
             stale_after_hours: number;
         };
         SourceUpdate: {
+            /** @example Production cluster */
             name?: string;
+            /** @example false */
             notify?: boolean;
+            /** @example 24 */
             stale_after_hours?: number;
         };
         SourceList: {
             items: components["schemas"]["Source"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
         /**
          * @description `waiting` for the first ping, `up` while pings arrive in time, `down` when a ping is missing,
          *     `paused` when a person switched it off.
+         * @example up
          * @enum {string}
          */
         HeartbeatState: "waiting" | "up" | "down" | "paused";
         Heartbeat: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
+            /** @example Production cluster */
             name: string;
-            /** @description How often the service pings. */
+            /**
+             * @description How often the service pings.
+             * @example 300
+             */
             interval_seconds: number;
-            /** @description How late a ping may be. */
+            /**
+             * @description How late a ping may be.
+             * @example 60
+             */
             grace_seconds: number;
             state: components["schemas"]["HeartbeatState"];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             last_ping_at?: string;
             /**
              * Format: date-time
              * @description The next ping is missed after this time.
+             * @example 2026-01-01T10:00:00Z
              */
             deadline_at?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             created_at: string;
         };
         HeartbeatSecret: {
             heartbeat: components["schemas"]["Heartbeat"];
-            /** @description The address to call. It holds a secret and is shown only this once. */
+            /**
+             * @description The address to call. It holds a secret and is shown only this once.
+             * @example https://api.example.com/v1/pings/abp_example-only
+             */
             ping_url: string;
         };
         HeartbeatCreate: {
+            /** @example Production cluster */
             name: string;
+            /** @example 300 */
             interval_seconds: number;
+            /** @example 60 */
             grace_seconds: number;
         };
         HeartbeatUpdate: {
+            /** @example Production cluster */
             name?: string;
+            /** @example 300 */
             interval_seconds?: number;
+            /** @example 60 */
             grace_seconds?: number;
+            /** @example false */
             paused?: boolean;
         };
         HeartbeatList: {
             items: components["schemas"]["Heartbeat"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
-        /** @enum {string} */
+        /**
+         * @description The language of the messages.
+         * @example en-US
+         * @enum {string}
+         */
         Language: "en-US" | "de-DE";
         Channel: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
-            /** @enum {string} */
+            /**
+             * @example telegram
+             * @enum {string}
+             */
             kind: "telegram";
+            /** @example Production cluster */
             name: string;
+            /** @example -1001234567890 */
             chat_id: string;
             language: components["schemas"]["Language"];
-            /** @description Why the newest message that failed did not arrive. */
+            /**
+             * @description Why the newest message that failed did not arrive.
+             * @example Telegram answered 403: bot was blocked
+             */
             last_error?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             last_error_at?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             created_at: string;
         };
         ChannelCreate: {
+            /** @example Production cluster */
             name: string;
+            /** @example -1001234567890 */
             chat_id: string;
             language: components["schemas"]["Language"];
+            /** @example 123456:example-only-not-a-real-token */
             bot_token: string;
         };
         ChannelUpdate: {
+            /** @example Production cluster */
             name?: string;
+            /** @example -1001234567890 */
             chat_id?: string;
             language?: components["schemas"]["Language"];
+            /** @example 123456:example-only-not-a-real-token */
             bot_token?: string;
         };
         ChannelList: {
             items: components["schemas"]["Channel"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
         Token: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
             id: string;
+            /** @example Production cluster */
             name: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             last_used_at?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
             revoked_at?: string;
         };
         TokenSecret: {
             token: components["schemas"]["Token"];
-            /** @description The bearer token. Shown only this once. */
+            /**
+             * @description The bearer token. Shown only this once.
+             * @example abr_example-only-not-a-real-token
+             */
             value: string;
         };
         TokenCreate: {
+            /** @example Production cluster */
             name: string;
         };
         TokenList: {
             items: components["schemas"]["Token"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
     };
@@ -835,12 +1080,35 @@ export interface components {
         };
     };
     parameters: {
-        /** @description The organization. */
+        /**
+         * @description The organization.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         organization_id: string;
+        /**
+         * @description The alert.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         alert_id: string;
+        /**
+         * @description The source.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         source_id: string;
+        /**
+         * @description The Heartbeat.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         heartbeat_id: string;
+        /**
+         * @description The channel.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         channel_id: string;
+        /**
+         * @description The API token.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
         token_id: string;
         /** @description The most items of one page. */
         limit: number;
@@ -878,9 +1146,15 @@ export interface operations {
     finishSignIn: {
         parameters: {
             query?: {
-                /** @example k3n9 */
+                /**
+                 * @description The value the sign-in start sent to the provider.
+                 * @example k3n9
+                 */
                 state?: string;
-                /** @example 9d1f */
+                /**
+                 * @description The one-time code of the provider.
+                 * @example 9d1f
+                 */
                 code?: string;
             };
             header?: never;
@@ -982,7 +1256,10 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1008,8 +1285,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 alert_id: components["parameters"]["alert_id"];
             };
             cookie?: never;
@@ -1034,8 +1318,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 alert_id: components["parameters"]["alert_id"];
             };
             cookie?: never;
@@ -1067,7 +1358,10 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1093,7 +1387,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1130,8 +1427,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 source_id: components["parameters"]["source_id"];
             };
             cookie?: never;
@@ -1155,8 +1459,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 source_id: components["parameters"]["source_id"];
             };
             cookie?: never;
@@ -1192,8 +1503,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 source_id: components["parameters"]["source_id"];
             };
             cookie?: never;
@@ -1224,7 +1542,10 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1250,7 +1571,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1288,8 +1612,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 heartbeat_id: components["parameters"]["heartbeat_id"];
             };
             cookie?: never;
@@ -1313,8 +1644,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 heartbeat_id: components["parameters"]["heartbeat_id"];
             };
             cookie?: never;
@@ -1350,8 +1688,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 heartbeat_id: components["parameters"]["heartbeat_id"];
             };
             cookie?: never;
@@ -1382,7 +1727,10 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1408,7 +1756,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1447,8 +1798,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 channel_id: components["parameters"]["channel_id"];
             };
             cookie?: never;
@@ -1472,8 +1830,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 channel_id: components["parameters"]["channel_id"];
             };
             cookie?: never;
@@ -1509,8 +1874,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 channel_id: components["parameters"]["channel_id"];
             };
             cookie?: never;
@@ -1541,7 +1913,10 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1567,7 +1942,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;
@@ -1603,8 +1981,15 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The API token.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 token_id: components["parameters"]["token_id"];
             };
             cookie?: never;
@@ -1628,7 +2013,10 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The organization. */
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
                 organization_id: components["parameters"]["organization_id"];
             };
             cookie?: never;

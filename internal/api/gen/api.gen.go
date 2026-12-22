@@ -251,192 +251,320 @@ func (e SourceKind) Valid() bool {
 // Alert defines model for Alert.
 type Alert struct {
 	// Description More text from the source. May be empty.
+	//
+	// Example: Pod shop/api-7d4 restarted 5 times in 10 minutes.
 	Description string `json:"description"`
 
 	// EndedAt When the last episode ended. Absent while open.
-	EndedAt *time.Time         `json:"ended_at,omitempty"`
-	Id      openapi_types.UUID `json:"id"`
+	//
+	// Example: 2026-01-01T10:00:00Z
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
 
 	// Labels Names and values that the source attached, for example `instance` or `namespace`.
+	//
+	// Example: {"namespace":"shop","pod":"api-7d4"}
 	Labels map[string]string `json:"labels"`
 
 	// LastSeenAt When the source last reported the alert.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	LastSeenAt time.Time `json:"last_seen_at"`
 
 	// Link A page of the source about the problem.
+	//
+	// Example: https://prometheus.example.com/graph
 	Link *string `json:"link,omitempty"`
 
 	// Revision Goes up with every change of state or content, so a reader can tell which state it saw.
+	//
+	// Example: 2
 	Revision int64 `json:"revision"`
 
 	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
 	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	//
+	//
+	// Example: warning
 	Severity Severity `json:"severity"`
 
 	// Source Who reports the alert.
 	Source AlertSource `json:"source"`
 
 	// StartedAt Since when the current or last episode runs.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	StartedAt time.Time `json:"started_at"`
 
 	// State `open` means the source reports the problem now. `resolved` means the source said it is over
 	// or a person resolved it. `stale` means the source no longer reports it, which does not show
 	// that it is solved.
+	//
+	//
+	// Example: open
 	State AlertState `json:"state"`
 
 	// Title A short line from the source.
+	//
+	// Example: Pod is crash looping.
 	Title string `json:"title"`
 }
 
 // AlertDetail defines model for AlertDetail.
 type AlertDetail struct {
 	// Description More text from the source. May be empty.
+	//
+	// Example: Pod shop/api-7d4 restarted 5 times in 10 minutes.
 	Description string `json:"description"`
 
 	// EndedAt When the last episode ended. Absent while open.
-	EndedAt  *time.Time         `json:"ended_at,omitempty"`
-	Episodes []Episode          `json:"episodes"`
-	Id       openapi_types.UUID `json:"id"`
+	//
+	// Example: 2026-01-01T10:00:00Z
+	EndedAt  *time.Time `json:"ended_at,omitempty"`
+	Episodes []Episode  `json:"episodes"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
 
 	// Labels Names and values that the source attached, for example `instance` or `namespace`.
+	//
+	// Example: {"namespace":"shop","pod":"api-7d4"}
 	Labels map[string]string `json:"labels"`
 
 	// LastSeenAt When the source last reported the alert.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	LastSeenAt time.Time `json:"last_seen_at"`
 
 	// Link A page of the source about the problem.
+	//
+	// Example: https://prometheus.example.com/graph
 	Link *string `json:"link,omitempty"`
 
 	// Revision Goes up with every change of state or content, so a reader can tell which state it saw.
+	//
+	// Example: 2
 	Revision int64 `json:"revision"`
 
 	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
 	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	//
+	//
+	// Example: warning
 	Severity Severity `json:"severity"`
 
 	// Source Who reports the alert.
 	Source AlertSource `json:"source"`
 
 	// StartedAt Since when the current or last episode runs.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	StartedAt time.Time `json:"started_at"`
 
 	// State `open` means the source reports the problem now. `resolved` means the source said it is over
 	// or a person resolved it. `stale` means the source no longer reports it, which does not show
 	// that it is solved.
+	//
+	//
+	// Example: open
 	State AlertState `json:"state"`
 
 	// Title A short line from the source.
+	//
+	// Example: Pod is crash looping.
 	Title string `json:"title"`
 }
 
 // AlertList defines model for AlertList.
 type AlertList struct {
-	Items      []Alert `json:"items"`
+	Items []Alert `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // AlertSource Who reports the alert.
 type AlertSource struct {
 	// Id The source or the Heartbeat.
-	Id   openapi_types.UUID `json:"id"`
-	Kind AlertSourceKind    `json:"kind"`
-	Name string             `json:"name"`
+	//
+	// Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind Example: alertmanager
+	Kind AlertSourceKind `json:"kind"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 }
 
-// AlertSourceKind defines model for AlertSource.Kind.
+// AlertSourceKind Example: alertmanager
 type AlertSourceKind string
 
 // AlertState `open` means the source reports the problem now. `resolved` means the source said it is over
 // or a person resolved it. `stale` means the source no longer reports it, which does not show
 // that it is solved.
+//
+// Example: open
 type AlertState string
 
 // Channel defines model for Channel.
 type Channel struct {
-	ChatId    string             `json:"chat_id"`
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
-	Kind      ChannelKind        `json:"kind"`
-	Language  Language           `json:"language"`
+	// ChatId Example: -1001234567890
+	ChatId string `json:"chat_id"`
+
+	// CreatedAt Example: 2026-01-01T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind Example: telegram
+	Kind ChannelKind `json:"kind"`
+
+	// Language The language of the messages.
+	//
+	// Example: en-US
+	Language Language `json:"language"`
 
 	// LastError Why the newest message that failed did not arrive.
-	LastError   *string    `json:"last_error,omitempty"`
+	//
+	// Example: Telegram answered 403: bot was blocked
+	LastError *string `json:"last_error,omitempty"`
+
+	// LastErrorAt Example: 2026-01-01T10:00:00Z
 	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
-	Name        string     `json:"name"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 }
 
-// ChannelKind defines model for Channel.Kind.
+// ChannelKind Example: telegram
 type ChannelKind string
 
 // ChannelCreate defines model for ChannelCreate.
 type ChannelCreate struct {
-	BotToken string   `json:"bot_token"`
-	ChatId   string   `json:"chat_id"`
+	// BotToken Example: 123456:example-only-not-a-real-token
+	BotToken string `json:"bot_token"`
+
+	// ChatId Example: -1001234567890
+	ChatId string `json:"chat_id"`
+
+	// Language The language of the messages.
+	//
+	// Example: en-US
 	Language Language `json:"language"`
-	Name     string   `json:"name"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 }
 
 // ChannelList defines model for ChannelList.
 type ChannelList struct {
-	Items      []Channel `json:"items"`
-	NextCursor *string   `json:"next_cursor,omitempty"`
+	Items []Channel `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // ChannelUpdate defines model for ChannelUpdate.
 type ChannelUpdate struct {
-	BotToken *string   `json:"bot_token,omitempty"`
-	ChatId   *string   `json:"chat_id,omitempty"`
+	// BotToken Example: 123456:example-only-not-a-real-token
+	BotToken *string `json:"bot_token,omitempty"`
+
+	// ChatId Example: -1001234567890
+	ChatId *string `json:"chat_id,omitempty"`
+
+	// Language The language of the messages.
+	//
+	// Example: en-US
 	Language *Language `json:"language,omitempty"`
-	Name     *string   `json:"name,omitempty"`
+
+	// Name Example: Production cluster
+	Name *string `json:"name,omitempty"`
 }
 
 // Ending How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
 // no longer reported, `removed` because its source or Heartbeat was deleted or paused.
+//
+// Example: resolved
 type Ending string
 
 // Episode One time the problem lasted.
 type Episode struct {
+	// EndedAt Example: 2026-01-01T10:00:00Z
 	EndedAt *time.Time `json:"ended_at,omitempty"`
 
 	// Ending How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
 	// no longer reported, `removed` because its source or Heartbeat was deleted or paused.
-	Ending    *Ending            `json:"ending,omitempty"`
-	Id        openapi_types.UUID `json:"id"`
-	StartedAt time.Time          `json:"started_at"`
+	//
+	//
+	// Example: resolved
+	Ending *Ending `json:"ending,omitempty"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// StartedAt Example: 2026-01-01T10:00:00Z
+	StartedAt time.Time `json:"started_at"`
 }
 
 // Heartbeat defines model for Heartbeat.
 type Heartbeat struct {
+	// CreatedAt Example: 2026-01-01T10:00:00Z
 	CreatedAt time.Time `json:"created_at"`
 
 	// DeadlineAt The next ping is missed after this time.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	DeadlineAt *time.Time `json:"deadline_at,omitempty"`
 
 	// GraceSeconds How late a ping may be.
-	GraceSeconds int                `json:"grace_seconds"`
-	Id           openapi_types.UUID `json:"id"`
+	//
+	// Example: 60
+	GraceSeconds int `json:"grace_seconds"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
 
 	// IntervalSeconds How often the service pings.
-	IntervalSeconds int        `json:"interval_seconds"`
-	LastPingAt      *time.Time `json:"last_ping_at,omitempty"`
-	Name            string     `json:"name"`
+	//
+	// Example: 300
+	IntervalSeconds int `json:"interval_seconds"`
+
+	// LastPingAt Example: 2026-01-01T10:00:00Z
+	LastPingAt *time.Time `json:"last_ping_at,omitempty"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 
 	// State `waiting` for the first ping, `up` while pings arrive in time, `down` when a ping is missing,
 	// `paused` when a person switched it off.
+	//
+	//
+	// Example: up
 	State HeartbeatState `json:"state"`
 }
 
 // HeartbeatCreate defines model for HeartbeatCreate.
 type HeartbeatCreate struct {
-	GraceSeconds    int    `json:"grace_seconds"`
-	IntervalSeconds int    `json:"interval_seconds"`
-	Name            string `json:"name"`
+	// GraceSeconds Example: 60
+	GraceSeconds int `json:"grace_seconds"`
+
+	// IntervalSeconds Example: 300
+	IntervalSeconds int `json:"interval_seconds"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 }
 
 // HeartbeatList defines model for HeartbeatList.
 type HeartbeatList struct {
-	Items      []Heartbeat `json:"items"`
-	NextCursor *string     `json:"next_cursor,omitempty"`
+	Items []Heartbeat `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // HeartbeatSecret defines model for HeartbeatSecret.
@@ -444,78 +572,130 @@ type HeartbeatSecret struct {
 	Heartbeat Heartbeat `json:"heartbeat"`
 
 	// PingUrl The address to call. It holds a secret and is shown only this once.
+	//
+	// Example: https://api.example.com/v1/pings/abp_example-only
 	PingUrl string `json:"ping_url"`
 }
 
 // HeartbeatState `waiting` for the first ping, `up` while pings arrive in time, `down` when a ping is missing,
 // `paused` when a person switched it off.
+//
+// Example: up
 type HeartbeatState string
 
 // HeartbeatUpdate defines model for HeartbeatUpdate.
 type HeartbeatUpdate struct {
-	GraceSeconds    *int    `json:"grace_seconds,omitempty"`
-	IntervalSeconds *int    `json:"interval_seconds,omitempty"`
-	Name            *string `json:"name,omitempty"`
-	Paused          *bool   `json:"paused,omitempty"`
+	// GraceSeconds Example: 60
+	GraceSeconds *int `json:"grace_seconds,omitempty"`
+
+	// IntervalSeconds Example: 300
+	IntervalSeconds *int `json:"interval_seconds,omitempty"`
+
+	// Name Example: Production cluster
+	Name *string `json:"name,omitempty"`
+
+	// Paused Example: false
+	Paused *bool `json:"paused,omitempty"`
 }
 
-// Language defines model for Language.
+// Language The language of the messages.
+//
+// Example: en-US
 type Language string
 
 // Me defines model for Me.
 type Me struct {
-	Email         *string            `json:"email,omitempty"`
-	Id            openapi_types.UUID `json:"id"`
-	Name          *string            `json:"name,omitempty"`
-	Organizations []Organization     `json:"organizations"`
+	// Email Example: user@example.com
+	Email *string `json:"email,omitempty"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Example: Production cluster
+	Name          *string        `json:"name,omitempty"`
+	Organizations []Organization `json:"organizations"`
 }
 
 // Organization defines model for Organization.
 type Organization struct {
-	Id   openapi_types.UUID `json:"id"`
-	Name string             `json:"name"`
-	Role OrganizationRole   `json:"role"`
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
+
+	// Role Example: owner
+	Role OrganizationRole `json:"role"`
 }
 
-// OrganizationRole defines model for Organization.Role.
+// OrganizationRole Example: owner
 type OrganizationRole string
 
 // OrganizationList defines model for OrganizationList.
 type OrganizationList struct {
-	Items      []Organization `json:"items"`
-	NextCursor *string        `json:"next_cursor,omitempty"`
+	Items []Organization `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // Problem An error as in RFC 9457.
 type Problem struct {
 	// Code The stable name of the error.
-	Code   ProblemCode `json:"code"`
-	Detail *string     `json:"detail,omitempty"`
-	Status int         `json:"status"`
-	Title  string      `json:"title"`
+	//
+	// Example: not_found
+	Code ProblemCode `json:"code"`
+
+	// Detail Example: The interval is at least 30 seconds.
+	Detail *string `json:"detail,omitempty"`
+
+	// Status Example: 404
+	Status int `json:"status"`
+
+	// Title Example: Pod is crash looping.
+	Title string `json:"title"`
 }
 
 // ProblemCode The stable name of the error.
+//
+// Example: not_found
 type ProblemCode string
 
 // Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
 // `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+//
+// Example: warning
 type Severity string
 
 // Source defines model for Source.
 type Source struct {
-	CreatedAt time.Time          `json:"created_at"`
-	Id        openapi_types.UUID `json:"id"`
+	// CreatedAt Example: 2026-01-01T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
 
 	// IntakeUrl Where the source delivers.
-	IntakeUrl string     `json:"intake_url"`
-	Kind      SourceKind `json:"kind"`
+	//
+	// Example: https://api.example.com/v1/intake/alertmanager
+	IntakeUrl string `json:"intake_url"`
+
+	// Kind Which program delivers.
+	//
+	// Example: alertmanager
+	Kind SourceKind `json:"kind"`
 
 	// LastDeliveryAt Absent while the source never delivered.
+	//
+	// Example: 2026-01-01T10:00:00Z
 	LastDeliveryAt *time.Time `json:"last_delivery_at,omitempty"`
-	Name           string     `json:"name"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
 
 	// Notify Whether alerts of this source send messages.
+	//
+	// Example: false
 	Notify bool `json:"notify"`
 
 	// StaleAfterHours An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale.
@@ -524,19 +704,32 @@ type Source struct {
 
 // SourceCreate defines model for SourceCreate.
 type SourceCreate struct {
-	Kind            SourceKind `json:"kind"`
-	Name            string     `json:"name"`
-	Notify          *bool      `json:"notify,omitempty"`
-	StaleAfterHours *int       `json:"stale_after_hours,omitempty"`
+	// Kind Which program delivers.
+	//
+	// Example: alertmanager
+	Kind SourceKind `json:"kind"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
+
+	// Notify Example: false
+	Notify *bool `json:"notify,omitempty"`
+
+	// StaleAfterHours Example: 24
+	StaleAfterHours *int `json:"stale_after_hours,omitempty"`
 }
 
-// SourceKind defines model for SourceKind.
+// SourceKind Which program delivers.
+//
+// Example: alertmanager
 type SourceKind string
 
 // SourceList defines model for SourceList.
 type SourceList struct {
-	Items      []Source `json:"items"`
-	NextCursor *string  `json:"next_cursor,omitempty"`
+	Items []Source `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
 // SourceSecret defines model for SourceSecret.
@@ -544,33 +737,52 @@ type SourceSecret struct {
 	Source Source `json:"source"`
 
 	// Token The bearer token of the source. Shown only this once.
+	//
+	// Example: abs_example-only-not-a-real-token
 	Token string `json:"token"`
 }
 
 // SourceUpdate defines model for SourceUpdate.
 type SourceUpdate struct {
-	Name            *string `json:"name,omitempty"`
-	Notify          *bool   `json:"notify,omitempty"`
-	StaleAfterHours *int    `json:"stale_after_hours,omitempty"`
+	// Name Example: Production cluster
+	Name *string `json:"name,omitempty"`
+
+	// Notify Example: false
+	Notify *bool `json:"notify,omitempty"`
+
+	// StaleAfterHours Example: 24
+	StaleAfterHours *int `json:"stale_after_hours,omitempty"`
 }
 
 // Token defines model for Token.
 type Token struct {
-	CreatedAt  time.Time          `json:"created_at"`
-	Id         openapi_types.UUID `json:"id"`
-	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
-	Name       string             `json:"name"`
-	RevokedAt  *time.Time         `json:"revoked_at,omitempty"`
+	// CreatedAt Example: 2026-01-01T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// LastUsedAt Example: 2026-01-01T10:00:00Z
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
+
+	// RevokedAt Example: 2026-01-01T10:00:00Z
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
 // TokenCreate defines model for TokenCreate.
 type TokenCreate struct {
+	// Name Example: Production cluster
 	Name string `json:"name"`
 }
 
 // TokenList defines model for TokenList.
 type TokenList struct {
-	Items      []Token `json:"items"`
+	Items []Token `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
@@ -579,6 +791,8 @@ type TokenSecret struct {
 	Token Token `json:"token"`
 
 	// Value The bearer token. Shown only this once.
+	//
+	// Example: abr_example-only-not-a-real-token
 	Value string `json:"value"`
 }
 
