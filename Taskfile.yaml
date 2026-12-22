@@ -193,7 +193,7 @@ tasks:
       - helm unittest charts/alert-board
 
   check:generate:
-    desc: Fails when the generated code of the API is stale
+    desc: Fails when the generated code of the API or of the queries is stale
     vars:
       TMP:
         sh: mktemp -d -t generate.XXXXXX
@@ -201,6 +201,7 @@ tasks:
       - defer: rm -rf "{{.TMP}}"
       - oapi-codegen -config api/oapi-codegen.yaml -o "{{.TMP}}/api.gen.go" api/openapi.yaml
       - git diff --no-index --exit-code -- internal/api/gen/api.gen.go "{{.TMP}}/api.gen.go"
+      - sqlc diff
 
   check:go-lint:
     desc: Lint and format check of the Go code
@@ -209,7 +210,9 @@ tasks:
       - golangci-lint fmt --diff ./...
 
   check:go-test:
-    desc: Go tests with the race detector
+    desc: Go tests with the race detector, against a real PostgreSQL from Compose or, without a container engine, a private one
+    env:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
       - go test -race -count=1 ./...
 
@@ -242,6 +245,7 @@ tasks:
     desc: Run every generator
     cmds:
       - task: generate:api
+      - task: generate:sqlc
       - task: generate:chart
       - task: generate:web-client
 
@@ -249,6 +253,11 @@ tasks:
     desc: Generate the Go server code from api/openapi.yaml into internal/api/gen
     cmds:
       - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
+
+  generate:sqlc:
+    desc: Generate the typed queries from internal/db into internal/db/sqlcgen
+    cmds:
+      - sqlc generate
 
   generate:chart:
     desc: Write the README of the chart with helm-docs

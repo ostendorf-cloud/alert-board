@@ -1,0 +1,41 @@
+-- SPDX-License-Identifier: Elastic-2.0
+
+-- name: InsertSource :one
+INSERT INTO sources (id, organization_id, kind, name, token_hash, notify, stale_after_hours)
+VALUES (@id, @organization_id, @kind, @name, @token_hash, @notify, @stale_after_hours)
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+
+-- name: ListSources :many
+SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, created_at FROM sources
+WHERE organization_id = @organization_id AND deleted_at IS NULL AND id > @after
+ORDER BY id LIMIT @max_rows;
+
+-- name: GetSource :one
+SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, created_at FROM sources
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
+
+-- name: UpdateSource :one
+UPDATE sources SET name = coalesce(sqlc.narg(name), name), notify = coalesce(sqlc.narg(notify), notify),
+    stale_after_hours = coalesce(sqlc.narg(stale_after_hours), stale_after_hours), updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+
+-- name: ReplaceSourceToken :one
+UPDATE sources SET token_hash = @token_hash, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+
+-- name: DeleteSource :execrows
+UPDATE sources SET deleted_at = @now, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
+
+-- name: FindSourceByToken :one
+SELECT id, organization_id, kind, name FROM sources
+WHERE token_hash = @token_hash AND deleted_at IS NULL;
+
+-- name: LockSourceForDelivery :one
+-- The row stays locked for the batch, so two deliveries of one source take turns and a delete
+-- waits for them.
+UPDATE sources SET last_delivery_at = @now, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
+RETURNING notify;

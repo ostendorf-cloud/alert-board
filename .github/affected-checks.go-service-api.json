@@ -14,7 +14,8 @@
     "go.sum",
     "compose.yaml",
     ".dockerignore",
-    "scripts/chart_install.py"
+    "scripts/chart_install.py",
+    "build/oidc-stub/**"
   ],
   "chart-kubeconform": [
     "charts/**"
@@ -28,7 +29,9 @@
   ],
   "generate": [
     "api/**",
-    "internal/api/**"
+    "internal/api/**",
+    "internal/db/**",
+    "sqlc.yaml"
   ],
   "go-lint": [
     "**/*.go",
@@ -39,7 +42,11 @@
   "go-test": [
     "**/*.go",
     "go.mod",
-    "go.sum"
+    "go.sum",
+    "compose.yaml",
+    "api/openapi.yaml",
+    "internal/db/migrations/**",
+    "internal/intake/testdata/**"
   ],
   "go-vuln": [
     "**/*.go",

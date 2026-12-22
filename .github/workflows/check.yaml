@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# PostgreSQL from mise.toml is for hosts without a container engine. The jobs use Compose, so none
+# of them downloads it.
+env:
+  MISE_DISABLE_TOOLS: conda:postgresql
+
 # GitHub keeps one waiting run per group, so a shared group for the default branch would drop
 # commits. A push therefore has a group of its own.
 concurrency:
@@ -315,6 +320,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:go-test
+        env:
+          # The hosted runner has Docker, not a Podman socket.
+          COMPOSE: docker compose
 
   go-vuln:
     needs: affected

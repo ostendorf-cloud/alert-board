@@ -13,6 +13,8 @@ helm-docs = "1.16.0"
 kubeconform = "0.8.0"
 kubectl = "1.37.4"
 oapi-codegen = "2.9.0"
+sqlc = "1.31.1"
+"conda:postgresql" = "18.7"
 vacuum = "0.43.2"
 
 node = "26.15.0"
