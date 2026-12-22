@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Elastic-2.0
+# Every option on.
+imagePullSecrets:
+  - name: registry-pull
+additionalLabels:
+  example.com/cost-center: "platform"
+additionalAnnotations:
+  example.com/owner: "platform"
+imageTag: "1.2.3"
+replicaCount: 2
+logLevel: "debug"
+extraEnv:
+  - name: API_SHUTDOWN_TIMEOUT
+    value: "20s"
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+podAnnotations:
+  example.com/note: "yes"
+podLabels:
+  example.com/team: "platform"
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: api
+    effect: NoSchedule
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/component: api
+priorityClassName: "system-cluster-critical"
+extraVolumes:
+  - name: scratch
+    emptyDir: {}
+extraVolumeMounts:
+  - name: scratch
+    mountPath: /scratch
+serviceAnnotations:
+  example.com/scrape: "yes"
+serviceAccountAnnotations:
+  example.com/role: "api"
+ingressEnabled: true
+ingressClassName: "nginx"
+ingressHost: "api.example.com"
+ingressPath: "/"
+ingressTlsSecret: "api-tls"
+ingressAnnotations:
+  example.com/issuer: "letsencrypt"
+httpRouteEnabled: true
+httpRouteParentRefs:
+  - name: gateway
+    namespace: infra
+httpRouteAnnotations:
+  example.com/note: "route"
+networkPolicyEnabled: true
+networkPolicyIngressFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress
+networkPolicyMetricsFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring

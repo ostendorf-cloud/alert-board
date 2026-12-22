@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Elastic-2.0
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+# -- Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key.
+additionalLabels: {}
+# -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
+additionalAnnotations: {}
+
+# -- Repository of the API image.
+imageRepository: "ghcr.io/ostendorf-cloud/alert-board-api"
+# -- Tag of the API image. Empty means the `appVersion` of the chart.
+imageTag: ""
+# -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+imageDigest: ""
+# -- Pull policy of the API image.
+imagePullPolicy: "IfNotPresent"
+
+# -- Number of pods. The server keeps no state, so more than one is fine.
+replicaCount: 1
+# -- Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`).
+logLevel: "info"
+# -- Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
+shutdownDrainSeconds: 5
+# -- More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. `OTEL_*` variables configure the telemetry, for example `[{name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.example.com:4318"}]` sends the metrics over OTLP.
+extraEnv: []
+
+# -- Type of the Service.
+serviceType: "ClusterIP"
+# -- Port of the Service for the API.
+servicePort: 8080
+# -- Annotations of the Service.
+serviceAnnotations: {}
+
+# -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+hardeningEnabled: true
+# -- Pod security context. Used only with `hardeningEnabled: false`.
+podSecurityContext: {}
+# -- Container security context. Used only with `hardeningEnabled: false`.
+securityContext: {}
+
+# -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+resources: {}
+# -- Annotations of the pod.
+podAnnotations: {}
+# -- Labels of the pod, added to the labels of the chart.
+podLabels: {}
+# -- Node selector of the pod.
+nodeSelector: {}
+# -- Affinity of the pod.
+affinity: {}
+# -- Tolerations of the pod.
+tolerations: []
+# -- Topology spread constraints of the pod.
+topologySpreadConstraints: []
+# -- Name of the PriorityClass of the pod. Empty sets none.
+priorityClassName: ""
+# -- More volumes of the pod, in the form of a pod `volumes` list.
+extraVolumes: []
+# -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+extraVolumeMounts: []
+
+# -- Create a ServiceAccount. The pod mounts no token.
+serviceAccountCreate: true
+# -- Name of the ServiceAccount. Empty means the name of the release.
+serviceAccountName: ""
+# -- Annotations of the ServiceAccount.
+serviceAccountAnnotations: {}
+
+# -- Create an Ingress. It needs `ingressHost`.
+ingressEnabled: false
+# -- Class of the Ingress. Empty uses the default class of the cluster.
+ingressClassName: ""
+# -- Host name of the Ingress and the HTTPRoute.
+ingressHost: ""
+# -- Path of the Ingress and the HTTPRoute. The server answers below `/api/v1`, so the path stays `/`.
+ingressPath: "/"
+# -- Annotations of the Ingress, for example the ones of the certificate issuer.
+ingressAnnotations: {}
+# -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+ingressTlsSecret: ""
+
+# -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `ingressHost`.
+httpRouteEnabled: false
+# -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+httpRouteParentRefs: []
+# -- Annotations of the HTTPRoute.
+httpRouteAnnotations: {}
+
+# -- Create a NetworkPolicy. It limits ingress only.
+networkPolicyEnabled: false
+# -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
+networkPolicyIngressFrom: []
+# -- Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
+networkPolicyMetricsFrom: []

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>ostendorf-cloud/skills//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "description": "The static-server base image of the site images: the default of ARG BASE, with its tag and digest.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^build/(docs|landing|web)/Containerfile$/"
+      ],
+      "matchStrings": [
+        "ARG BASE=(?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The Dockerfile manager would read the same base image through FROM ${BASE}, so the custom manager above is the only one.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/ostendorf-cloud/static-server"
+      ],
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,555 @@
+# SPDX-License-Identifier: Elastic-2.0
+version: "3"
+
+tasks:
+  setup:
+    desc: Install the pinned tools and switch on the git hooks
+    cmds:
+      - mise trust
+      - mise install
+      - git config core.hooksPath hooks/git
+      - python scripts/setup_warn.py
+
+  check:
+    desc: Every check, in parallel
+    deps:
+      - check:agents-md
+      - check:commit-signatures
+      - check:commit-signoff
+      - check:commit-subjects
+      - check:gitignore
+      - check:license-headers
+      - check:license-spdx
+      - check:renovate-config
+      - check:scripts-lint
+      - check:scripts-test
+      - check:spelling
+      - check:wording
+      - check:api-lint
+      - check:chart-docs
+      - check:chart-install
+      - check:chart-kubeconform
+      - check:chart-lint
+      - check:chart-unittest
+      - check:generate
+      - check:go-lint
+      - check:go-test
+      - check:go-vuln
+      - check:image-build
+      - check:image-run
+
+      - check:docs-build
+      - check:docs-i18n
+      - check:docs-lint
+      - check:docs-links
+      - check:docs-test
+      - check:docs-typecheck
+      - check:landing-build
+      - check:landing-i18n
+      - check:landing-lint
+      - check:landing-test
+      - check:landing-typecheck
+      - check:web-build
+      - check:web-format
+      - check:web-generate
+      - check:web-i18n
+      - check:web-lint
+      - check:web-test
+      - check:web-typecheck
+
+  check:agents-md:
+    desc: The root has an AGENTS.md and a CLAUDE.md that is only @AGENTS.md, every CLAUDE.md has an AGENTS.md beside it and no AGENTS.md has more than 400 words
+    cmds:
+      - python scripts/check_agents_md.py
+
+  check:commit-signatures:
+    desc: GitHub reports every commit of the pull request as verified. Skipped outside a pull request
+    cmds:
+      - python scripts/check_commit_signatures.py
+
+  check:commit-signoff:
+    desc: Every commit of a range has a Signed-off-by line, by default origin/main to HEAD
+    vars:
+      BASE: '{{.BASE | default "origin/main"}}'
+      HEAD: '{{.HEAD | default "HEAD"}}'
+    cmds:
+      - python scripts/check_commits.py signoff "{{.BASE}}" "{{.HEAD}}"
+
+  check:commit-subjects:
+    desc: Every commit of a range has a Conventional Commit subject, by default origin/main to HEAD
+    vars:
+      BASE: '{{.BASE | default "origin/main"}}'
+      HEAD: '{{.HEAD | default "HEAD"}}'
+    cmds:
+      - python scripts/check_commits.py subjects "{{.BASE}}" "{{.HEAD}}"
+
+  check:gitignore:
+    desc: The .gitignore matches the stacks of its managed region
+    cmds:
+      - gitignore-sync check
+
+  check:license-headers:
+    desc: Every source file starts with an SPDX line. The file set is scripts/license_files.py
+    cmds:
+      - python scripts/check_license_headers.py
+
+  check:license-spdx:
+    desc: The SPDX identifier of every source file is the license in LICENSE
+    cmds:
+      - python scripts/check_license_spdx.py
+
+  check:renovate-config:
+    desc: renovate.json is valid JSON and its extends and patterns are well formed
+    cmds:
+      - python scripts/check_renovate_config.py
+
+  check:scripts-lint:
+    desc: Lint and format check of the Python code
+    cmds:
+      - ruff check .
+      - ruff format --check .
+
+  check:scripts-test:
+    desc: Unit tests of the scripts and the hooks
+    cmds:
+      - python -m unittest discover -s tests -p "test_*.py"
+
+  check:spelling:
+    desc: English text uses American spelling. A line with spelling-ok and a reason is exempt, the paths in scripts/check_spelling.py are not read
+    cmds:
+      - python scripts/check_spelling.py
+
+  check:wording:
+    desc: Markdown and locale files have none of the patterns of generated prose that a script finds. A line with wording-ok and a reason is exempt, the paths in scripts/check_wording.py are not read
+    cmds:
+      - python scripts/check_wording.py
+
+  fmt:
+    desc: Format the Python code
+    cmds:
+      - ruff check --fix .
+      - ruff format .
+
+  fix:license-headers:
+    desc: Add the missing SPDX line to every source file, in the comment style of its type
+    cmds:
+      - python scripts/check_license_headers.py --fix
+
+  wordmark:
+    desc: Write the README wordmark files, for example task wordmark -- my-repo --out .github/assets
+    cmds:
+      - python scripts/wordmark.py {{.CLI_ARGS}}
+
+  gitignore:sync:
+    desc: Render the managed region of the .gitignore again
+    cmds:
+      - gitignore-sync sync
+
+  check:api-lint:
+    desc: Lint of the OpenAPI file
+    cmds:
+      - vacuum lint --no-banner --details --ruleset api/vacuum.yaml api/openapi.yaml
+
+  check:chart-docs:
+    desc: Fails when the README of the chart is not the one helm-docs writes
+    vars:
+      # The command text differs from the one of check:generate, because task runs a command of
+      # a variable once and hands its output to every task that has the same text.
+      TMP:
+        sh: mktemp -d -t chart-docs.XXXXXX
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - helm-docs --chart-search-root charts --log-level error --dry-run > "{{.TMP}}/README.md"
+      - git diff --no-index --exit-code -- charts/alert-board/README.md "{{.TMP}}/README.md"
+
+  check:chart-install:
+    desc: Installs the chart into a throwaway k3s cluster that enforces NetworkPolicy, with the image built from this tree, proves the policy, upgrades it twice and runs helm test after each step. Needs a container engine that may run a privileged container.
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      - task: image:api
+      - python scripts/chart_install.py "{{.COMPOSE}}"
+
+  check:chart-kubeconform:
+    desc: The rendered chart is valid Kubernetes, with the minimal values, with every option on and with the hardening off
+    vars:
+      SCHEMAS: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{`{{.Group}}`}}/{{`{{.ResourceKind}}`}}_{{`{{.ResourceAPIVersion}}`}}.json"
+    cmds:
+      - for: [minimal-values.yaml, all-values.yaml]
+        cmd: helm template alert-board charts/alert-board --values charts/alert-board/ci/{{.ITEM}} | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+      - cmd: helm template alert-board charts/alert-board --values charts/alert-board/ci/minimal-values.yaml --values charts/alert-board/ci/hardening-off.yaml | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+
+  check:chart-lint:
+    desc: Lint of the chart with every values file in ci/
+    cmds:
+      - ct lint --charts charts/alert-board --check-version-increment=false --validate-maintainers=false --validate-chart-schema=false --validate-yaml=false
+
+  check:chart-unittest:
+    desc: Unit tests of the chart templates
+    deps: [install:helm-unittest]
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.tmp/helm-plugins"
+    cmds:
+      - helm unittest charts/alert-board
+
+  check:generate:
+    desc: Fails when the generated code of the API is stale
+    vars:
+      TMP:
+        sh: mktemp -d -t generate.XXXXXX
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - oapi-codegen -config api/oapi-codegen.yaml -o "{{.TMP}}/api.gen.go" api/openapi.yaml
+      - git diff --no-index --exit-code -- internal/api/gen/api.gen.go "{{.TMP}}/api.gen.go"
+
+  check:go-lint:
+    desc: Lint and format check of the Go code
+    cmds:
+      - golangci-lint run --allow-parallel-runners ./...
+      - golangci-lint fmt --diff ./...
+
+  check:go-test:
+    desc: Go tests with the race detector
+    cmds:
+      - go test -race -count=1 ./...
+
+  check:go-vuln:
+    desc: Known vulnerabilities in the Go dependencies
+    cmds:
+      - govulncheck ./...
+
+  check:image-build:
+    desc: Builds the container images of the API, the web app, the landing page and the docs. Needs a container engine
+    cmds:
+      - task: image:api
+      - task: image:web
+      - task: image:landing
+      - task: image:docs
+
+  check:image-run:
+    desc: Builds the API image, starts it read-only, without capabilities and without network, then with published ports, calls the probes, the operation and the metrics, and sends SIGTERM. Needs a container engine
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      - python scripts/image_run.py "{{.COMPOSE}}"
+
+  fmt:go:
+    desc: Format the Go code with gofumpt and goimports
+    cmds:
+      - golangci-lint fmt ./...
+
+  generate:
+    desc: Run every generator
+    cmds:
+      - task: generate:api
+      - task: generate:chart
+      - task: generate:web-client
+
+  generate:api:
+    desc: Generate the Go server code from api/openapi.yaml into internal/api/gen
+    cmds:
+      - oapi-codegen -config api/oapi-codegen.yaml -o internal/api/gen/api.gen.go api/openapi.yaml
+
+  generate:chart:
+    desc: Write the README of the chart with helm-docs
+    cmds:
+      - helm-docs --chart-search-root charts --log-level error
+
+  build:
+    desc: Build every component
+    deps:
+      - build:api
+      - build:docs
+      - build:landing
+      - build:web
+
+  build:api:
+    desc: Build the API binary into .tmp/bin/
+    vars:
+      VERSION: '{{.VERSION | default "dev"}}'
+      REVISION:
+        sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o .tmp/bin/alert-board ./cmd/alert-board
+
+  image:
+    desc: Build every container image
+    deps:
+      - image:api
+      - image:docs
+      - image:landing
+      - image:web
+
+  image:api:
+    desc: Build the image of the API through Compose
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+      REVISION:
+        sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
+    env:
+      VERSION: "{{.VERSION}}"
+      REVISION: "{{.REVISION}}"
+    cmds:
+      - "{{.COMPOSE}} --profile app build api"
+
+  install:helm-unittest:
+    desc: Install the helm-unittest plugin at a pinned version into .tmp/helm-plugins, after a checksum check
+    run: once
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.tmp/helm-plugins"
+    cmds:
+      - python scripts/install_helm_plugin.py
+
+  dev:
+    desc: Run the API on the host with reload on 127.0.0.1:8080, metrics on 127.0.0.1:9090. The web app has its own task, dev:web
+    env:
+      API_LISTEN_ADDR: 127.0.0.1:8080
+      API_METRICS_ADDR: 127.0.0.1:9090
+      API_LOG_LEVEL: debug
+    cmds:
+      - air
+
+  up:
+    desc: Build the API image and run it through Compose on 127.0.0.1:8080, metrics on 127.0.0.1:9090
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      - task: image:api
+      - "{{.COMPOSE}} --profile app up --detach"
+
+  down:
+    desc: Stop the Compose services
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      - "{{.COMPOSE}} --profile app down"
+
+  reset:
+    desc: Stop the Compose services and remove their volumes
+    vars:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      - "{{.COMPOSE}} --profile app down --volumes"
+
+  clean:
+    desc: Remove build output
+    cmds:
+      - rm -rf .tmp apps/web/.output apps/web/.nuxt apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt
+
+  install:web:
+    desc: Install the packages of the web workspace from the lockfile
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  prepare:web:
+    desc: Generate the types and the ESLint config of the web app
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec nuxt prepare
+
+  prepare:landing:
+    desc: Generate the types and the ESLint config of the landing page
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/landing exec nuxt prepare
+
+  prepare:docs:
+    desc: Generate the types and the ESLint config of the documentation site
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/docs exec nuxt prepare
+
+  dev:web:
+    desc: Start the web app with reload on 127.0.0.1. It calls the API at the address in apps/web/public/config.json
+    deps: [prepare:web]
+    vars:
+      WEB_PORT: '{{.WEB_PORT | default "3000"}}'
+    cmds:
+      - pnpm --filter @alert-board/web exec nuxt dev --host 127.0.0.1 --port {{.WEB_PORT}}
+
+  dev:landing:
+    desc: Start the landing page with reload on 127.0.0.1. The addresses on the page are the defaults, set DOCS_URL and the others to change them
+    deps: [prepare:landing]
+    vars:
+      LANDING_PORT: '{{.LANDING_PORT | default "3200"}}'
+    cmds:
+      - pnpm --filter @alert-board/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
+  dev:docs:
+    desc: Start the documentation site with reload on 127.0.0.1
+    deps: [prepare:docs]
+    vars:
+      DOCS_PORT: '{{.DOCS_PORT | default "3100"}}'
+    cmds:
+      - pnpm --filter @alert-board/docs exec nuxt dev --host 127.0.0.1 --port {{.DOCS_PORT}}
+
+  build:web:
+    desc: Build the web app as static files in apps/web/.output/public, with the placeholders of its image
+    run: once
+    deps: [prepare:web]
+    dotenv: [build/web/build.env]
+    cmds:
+      - pnpm --filter @alert-board/web exec nuxt generate
+
+  build:landing:
+    desc: Build the landing page as static files in apps/landing/.output/public, with the placeholders of its image
+    run: once
+    deps: [prepare:landing]
+    dotenv: [build/landing/build.env]
+    cmds:
+      - pnpm --filter @alert-board/landing exec nuxt generate
+
+  build:docs:
+    desc: Build the documentation site as static files in apps/docs/.output/public, with the placeholders of its image
+    run: once
+    deps: [install:web]
+    dotenv: [build/docs/build.env]
+    cmds:
+      - pnpm --filter @alert-board/docs exec nuxt generate
+
+  fmt:web:
+    desc: Format the web workspace with Prettier
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec prettier --write ../../apps ../../packages --ignore-path ../../.prettierignore
+
+  generate:web-client:
+    desc: Write the TypeScript client in packages/api-client from api/openapi.yaml
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/api-client exec node scripts/generate.ts
+
+  image:web:
+    desc: Build the web app image as localhost/alert-board-web:dev on the static-server base image
+    vars:
+      ENGINE: '{{.ENGINE | default "podman"}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+    cmds:
+      - "{{.ENGINE}} build --file build/web/Containerfile --build-arg VERSION={{.VERSION}} --tag localhost/alert-board-web:dev ."
+
+  image:landing:
+    desc: Build the landing page image as localhost/alert-board-landing:dev on the static-server base image
+    vars:
+      ENGINE: '{{.ENGINE | default "podman"}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+    cmds:
+      - "{{.ENGINE}} build --file build/landing/Containerfile --build-arg VERSION={{.VERSION}} --tag localhost/alert-board-landing:dev ."
+
+  image:docs:
+    desc: Build the documentation image as localhost/alert-board-docs:dev on the static-server base image
+    vars:
+      ENGINE: '{{.ENGINE | default "podman"}}'
+      VERSION: '{{.VERSION | default "dev"}}'
+    cmds:
+      - "{{.ENGINE}} build --file build/docs/Containerfile --build-arg VERSION={{.VERSION}} --tag localhost/alert-board-docs:dev ."
+
+  check:docs-build:
+    desc: The documentation site builds as static files with the placeholders of its image
+    cmds:
+      - task: build:docs
+
+  check:docs-i18n:
+    desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/docs exec node scripts/check-i18n.ts
+
+  check:docs-lint:
+    desc: ESLint of the documentation app
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @alert-board/docs exec eslint .
+
+  check:docs-links:
+    desc: No broken internal link or anchor, no page without a title or description. Builds the site first, because the report reads the pages of the build
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @alert-board/docs exec node scripts/check-links.ts
+
+  check:docs-test:
+    desc: Tests of the checks of the documentation app
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @alert-board/docs exec node --test tests/*.test.ts
+
+  check:docs-typecheck:
+    desc: Type check of the scripts of the documentation app
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @alert-board/docs exec tsc -p .
+
+  check:landing-build:
+    desc: The landing page builds as static files with the placeholders of its image
+    cmds:
+      - task: build:landing
+
+  check:landing-i18n:
+    desc: Both languages of the landing page have the same keys, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/landing exec node scripts/check-i18n.ts
+
+  check:landing-lint:
+    desc: ESLint of the landing page
+    deps: [build:landing]
+    cmds:
+      - pnpm --filter @alert-board/landing exec eslint .
+
+  check:landing-test:
+    desc: Vitest tests of the settings and the head of the landing page
+    deps: [build:landing]
+    cmds:
+      - pnpm --filter @alert-board/landing exec vitest run
+
+  check:landing-typecheck:
+    desc: Type check of the landing page
+    deps: [build:landing]
+    cmds:
+      - pnpm --filter @alert-board/landing exec vue-tsc --noEmit
+
+  check:web-build:
+    desc: The web app builds as static files
+    cmds:
+      - task: build:web
+
+  check:web-format:
+    desc: Prettier check of the web workspace
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec prettier --check ../../apps ../../packages --ignore-path ../../.prettierignore
+
+  check:web-generate:
+    desc: Fails when packages/api-client/src/schema.d.ts is not the one that api/openapi.yaml produces
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/api-client exec node scripts/generate.ts --check
+
+  check:web-i18n:
+    desc: Both languages of the web app have the same keys and placeholders, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec node scripts/check-i18n.ts
+
+  check:web-lint:
+    desc: ESLint of the web app
+    deps: [build:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec eslint .
+
+  check:web-test:
+    desc: Vitest tests of the web app
+    deps: [build:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec vitest run
+
+  check:web-typecheck:
+    desc: Type check of the web app and the API client
+    deps: [build:web]
+    cmds:
+      - pnpm --filter @alert-board/api-client exec tsc -p .
+      - pnpm --filter @alert-board/web exec vue-tsc --noEmit

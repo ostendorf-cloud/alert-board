@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Elastic-2.0
+#
+# The local environment. `task up` builds the API image and runs it. `task dev` runs the API on
+# the host with reload and starts no Compose service: the API has no backing service.
+# Ports are bound to 127.0.0.1: API 8080, metrics 9090.
+
+x-api-build: &api-build
+  context: .
+  dockerfile: build/api/Containerfile
+  args:
+    VERSION: ${VERSION:-dev}
+    REVISION: ${REVISION:-unknown}
+
+services:
+  api:
+    profiles: [app]
+    image: alert-board-api:local
+    build: *api-build
+    environment:
+      API_LISTEN_ADDR: ":8080"
+      API_METRICS_ADDR: ":9090"
+      API_LOG_LEVEL: info
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+      - "127.0.0.1:${METRICS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "/alert-board", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

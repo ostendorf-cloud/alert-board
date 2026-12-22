@@ -1,0 +1,35 @@
+{
+  "template": "https://github.com/ostendorf-cloud/scaffold",
+  "tag": "dev",
+  "variant": "go-service",
+  "parameters": {
+    "name": "alert-board",
+    "owner": "ostendorf-cloud",
+    "domain": "alert-board.dev",
+    "license": "elastic-2.0",
+    "visibility": "public",
+    "homebrew": "no"
+  },
+  "files": {
+    ".claude/settings.json": "7225359a3cebe9ac3a69b76b68f073902a157b7d8f28343c9e7ed16e5e21f929",
+    ".editorconfig": "71589501b7a5dd84d122c08a34d94001034ec89843a90e2e790a65087c8a4fcc",
+    ".github/workflows/check.yaml": "13ee06e4e224cba49955b5eca91f3f933282fb39196048d10459244a2e1fe619",
+    ".github/workflows/codeql.yaml": "93831a426212ea90f32016267e4b8a7a021ccc108b7bf44a657819421b708529",
+    ".github/workflows/release.yaml": "251d3cbf33c2c450f681664c5438238668bb9b34f56114b4a09b5ac378832bef",
+    ".github/workflows/scorecard.yaml": "6eb6a73b9d45e83bd2a8baf25ebcb8be9a2c5480cc0eb25b1ec2cdb0a750c227",
+    "hooks/git/commit-msg": "b89a31a6fb306b34503eccf3f33baa830558473825a82d38742b2a4825979df6",
+    "renovate.json": "9ee4a66d6f1d2d8b8a4b1ef6507f4a584e793a9b9f8b72ab839383b624fbd5df",
+    "scripts/affected_checks.py": "b33c54548578dc24722efc30d5a6a034c655375b31a5b590159f212025b6e2e2",
+    "scripts/check_agents_md.py": "d0c0ebe2e2eaab2de00ad09a16fad8ea312bee3af3ab1d394733b1e0d70aa0a9",
+    "scripts/check_commit_signatures.py": "87eb0cf788c677aa8230810d6d476fb39a279f08b0f1f70bf1b362ccee3d5e78",
+    "scripts/check_commits.py": "8accdafdbe1617b42e41c15e7c9c21c152b4f264309022056fa44b63f391f828",
+    "scripts/check_license_headers.py": "c2b833bebad6fcca72ca9b4c8dc9c6df222472ae8ada2ab17f47fbc365e40701",
+    "scripts/check_license_spdx.py": "0a0b467e013301cb1757f919ae24e773fa35229655ac57884034be36915470f6",
+    "scripts/check_renovate_config.py": "fad1094c627744eaee4b7f4aae55c99f0227ddf3f45e777c09f4e50c3225f755",
+    "scripts/check_spelling.py": "1ef9c2f983b87a6dbab2ab684ab7011e3ffa061ef556ba2b0b88792446e32903",
+    "scripts/check_wording.py": "773dec3442894603a75617aedb5334d0c6ae705d14858080f2702a9de9cf0d7f",
+    "scripts/commit_msg.py": "6f75edd74e5ed4881b5a9480d20b05d37b7fca5215f0f14308f6cb96cd46d6c8",
+    "scripts/license_files.py": "1dc8b012c805e03ad4331cf90b52e1da272546ac9335c7d0f9b02ac7e573a571",
+    "scripts/sync_template.py": "471592d16790a7a094555a51a4f91972ce7836d41a76aca52339c0954f31d8bd"
+  }
+}

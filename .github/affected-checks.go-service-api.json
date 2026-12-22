@@ -1,0 +1,75 @@
+{
+  "api-lint": [
+    "api/**"
+  ],
+  "chart-docs": [
+    "charts/**"
+  ],
+  "chart-install": [
+    "charts/**",
+    "build/api/**",
+    "cmd/**",
+    "internal/**",
+    "go.mod",
+    "go.sum",
+    "compose.yaml",
+    ".dockerignore",
+    "scripts/chart_install.py"
+  ],
+  "chart-kubeconform": [
+    "charts/**"
+  ],
+  "chart-lint": [
+    "charts/**"
+  ],
+  "chart-unittest": [
+    "charts/**",
+    "scripts/install_helm_plugin.py"
+  ],
+  "generate": [
+    "api/**",
+    "internal/api/**"
+  ],
+  "go-lint": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    ".golangci.yaml"
+  ],
+  "go-test": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "go-vuln": [
+    "**/*.go",
+    "go.mod",
+    "go.sum"
+  ],
+  "image-build": [
+    "build/api/**",
+    "cmd/**",
+    "internal/**",
+    "go.mod",
+    "go.sum",
+    "compose.yaml",
+    ".dockerignore",
+    "build/**",
+    "apps/**",
+    "packages/**",
+    "docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "image-run": [
+    "build/api/**",
+    "cmd/**",
+    "internal/**",
+    "go.mod",
+    "go.sum",
+    ".dockerignore",
+    "scripts/image_run.py"
+  ]
+}

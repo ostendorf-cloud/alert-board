@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "alert-board"
+  },
+  "a11y": {
+    "skip": "Skip to content"
+  },
+  "nav": {
+    "label": "Main",
+    "sidebar": "Sidebar",
+    "toggle": "Toggle the sidebar",
+    "hello": "Hello",
+    "settings": "Settings"
+  },
+  "preferences": {
+    "menu": "Preferences",
+    "language": "Language",
+    "languageNow": "Language: {name}",
+    "theme": "Color mode",
+    "colorModeNow": "Color mode: {mode}. Switch to {next}"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "settings": {
+    "appearance": {
+      "title": "Appearance",
+      "text": "Choose the language and the color mode of this browser. Both are stored here and apply to every page of the app. System follows the setting of your device."
+    }
+  },
+  "states": {
+    "loading": "Loading",
+    "error": {
+      "title": "The request failed",
+      "retry": "Try again"
+    }
+  },
+  "errors": {
+    "network": "The API does not answer. Check that it runs and that api_url in config.json points to it, then try again.",
+    "invalidName": "The API refused the name. Use 1 to 64 characters.",
+    "server": "The API reported an error. Try again in a moment.",
+    "toStart": "Go to the start page",
+    "settings": {
+      "title": "The settings are missing",
+      "text": "The app could not read config.json or its api_url. Set STATIC_SERVER_VAR_API_URL when you start the container, then reload."
+    },
+    "page": {
+      "title": "This page does not exist",
+      "text": "The address has no page in this app. Go to the start page and continue from there."
+    }
+  },
+  "hello": {
+    "title": "Hello",
+    "greet": "Greet",
+    "answer": "Answer of the API",
+    "name": {
+      "label": "Name",
+      "hint": "Leave it empty to greet the world. The API accepts up to 64 characters."
+    },
+    "empty": {
+      "title": "No greeting yet",
+      "text": "Enter a name and choose Greet to ask the API for a greeting. The name goes into the address of this page.",
+      "action": "Greet the world"
+    }
+  }
+}

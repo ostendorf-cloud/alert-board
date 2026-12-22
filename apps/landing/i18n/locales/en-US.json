@@ -1,0 +1,100 @@
+{
+  "app": {
+    "name": "alert-board"
+  },
+  "meta": {
+    "title": "alert-board, an HTTP API with a web app and documentation",
+    "description": "alert-board is an HTTP API described by an OpenAPI file, with a web app in English and German, documentation and container images."
+  },
+  "a11y": {
+    "skip": "Skip to content"
+  },
+  "nav": {
+    "label": "Main",
+    "home": "alert-board, start page",
+    "docs": "Documentation",
+    "repository": "Source code on GitHub"
+  },
+  "preferences": {
+    "theme": "Color mode",
+    "themeCurrent": "Color mode: {name}",
+    "languageCurrent": "Language: {name}"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "hero": {
+    "eyebrow": "HTTP API",
+    "title": "An API, a web app and documentation in one repository",
+    "lead": "alert-board describes its API in api/openapi.yaml. The web app calls it through a generated TypeScript client and speaks English and German.",
+    "start": "Read the documentation",
+    "source": "View the source"
+  },
+  "features": {
+    "eyebrow": "What it has",
+    "title": "One repository for the whole service",
+    "intro": "Each part has its own folder, its own checks and its own container image.",
+    "contract": {
+      "title": "One API contract",
+      "text": "api/openapi.yaml describes every operation. The Go server and the TypeScript client are generated from it."
+    },
+    "app": {
+      "title": "A web app",
+      "text": "The app shows loading, empty and error states, follows the language in the path and offers light, dark and system color modes."
+    },
+    "docs": {
+      "title": "Documentation",
+      "text": "The pages are Markdown in docs, in English and German. The site builds from them and links to the API reference."
+    },
+    "images": {
+      "title": "Container images",
+      "text": "The web app, this page and the documentation are static files on static-server. The API has its own image."
+    }
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "From the contract to the screen",
+    "intro": "A change starts in one file and reaches every part.",
+    "contract": {
+      "title": "Change the contract",
+      "text": "Add or change an operation in api/openapi.yaml. The check for the contract fails until the generated code is current."
+    },
+    "client": {
+      "title": "Generate the client",
+      "text": "Run task generate:web-client. The TypeScript client in packages/api-client follows the contract."
+    },
+    "app": {
+      "title": "Use it in the app",
+      "text": "A query in apps/web calls the client. The view shows the answer, the empty state or the error."
+    }
+  },
+  "hosting": {
+    "eyebrow": "Self hosting",
+    "title": "You run it yourself",
+    "intro": "The repository holds the container images and a Helm chart. You choose the host, the domain and the API address.",
+    "security": "The web app is static files and holds no secret. It calls the API at an address that you set when you start the container.",
+    "license": "The license is in the repository"
+  },
+  "cta": {
+    "title": "Start with the documentation",
+    "text": "The first guide runs the service on your machine and calls the API from the app."
+  },
+  "footer": {
+    "text": "The source and the license are in the repository.",
+    "label": "Links",
+    "legalLabel": "Legal",
+    "docs": "Documentation",
+    "github": "GitHub",
+    "licenseLink": "License",
+    "imprint": "Imprint",
+    "privacy": "Privacy policy",
+    "newTab": "(opens in a new tab)"
+  },
+  "error": {
+    "title": "This page does not exist",
+    "text": "The address has no page on this site. Go to the start page and continue from there.",
+    "home": "Go to the start page"
+  }
+}

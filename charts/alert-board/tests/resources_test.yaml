@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: service, service account, ingress, route, policy and test
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: exposes the HTTP port only
+    template: templates/service.yaml
+    asserts:
+      - equal: { path: spec.type, value: ClusterIP }
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: alert-board
+            app.kubernetes.io/instance: wk
+            app.kubernetes.io/component: api
+
+  - it: creates a service account without a token
+    template: templates/serviceaccount.yaml
+    asserts:
+      - equal: { path: metadata.name, value: wk-alert-board }
+      - equal: { path: automountServiceAccountToken, value: false }
+
+  - it: creates no service account when told so, and the pod uses the default one
+    set: { serviceAccountCreate: false }
+    templates:
+      - templates/serviceaccount.yaml
+      - templates/deployment.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/serviceaccount.yaml
+      - equal: { path: spec.template.spec.serviceAccountName, value: default }
+        template: templates/deployment.yaml
+
+  - it: creates no ingress and no route by default
+    templates:
+      - templates/ingress.yaml
+      - templates/httproute.yaml
+      - templates/networkpolicy.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: creates an ingress for the host
+    template: templates/ingress.yaml
+    set: { ingressEnabled: true, ingressHost: api.example.com, ingressTlsSecret: api-tls, ingressClassName: nginx }
+    asserts:
+      - equal: { path: spec.ingressClassName, value: nginx }
+      - equal: { path: 'spec.rules[0].host', value: api.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: / }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-alert-board }
+      - equal: { path: 'spec.tls[0].secretName', value: api-tls }
+
+  - it: fails an ingress without a host
+    template: templates/ingress.yaml
+    set: { ingressEnabled: true }
+    asserts:
+      - failedTemplate: { errorMessage: "set ingressHost" }
+
+  - it: creates a route for the host
+    template: templates/httproute.yaml
+    set:
+      httpRouteEnabled: true
+      ingressHost: api.example.com
+      httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+    asserts:
+      - equal: { path: spec.hostnames, value: [api.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0].port', value: 8080 }
+
+  - it: limits ingress to the test pod and any source of the HTTP port
+    template: templates/networkpolicy.yaml
+    set: { networkPolicyEnabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress] }
+      - lengthEqual: { path: spec.ingress, count: 2 }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - notExists: { path: 'spec.ingress[1].from' }
+
+  - it: opens the metrics port only to the named peers
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicyEnabled: true
+      networkPolicyMetricsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 3 }
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+
+  - it: runs the health check of the image against the Service as a helm test
+    template: templates/tests/test-health.yaml
+    set: { fullnameOverride: svc }
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: test }
+      - equal: { path: 'spec.containers[0].args', value: [healthcheck] }
+      - equal: { path: 'spec.containers[0].env[0]', value: { name: API_LISTEN_ADDR, value: "svc:8080" } }
+      - equal: { path: 'spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/alert-board-api:9.9.9" }
+
+  - it: names the chart in the release notes
+    template: templates/NOTES.txt
+    asserts:
+      - matchRegexRaw: { pattern: "helm test wk" }

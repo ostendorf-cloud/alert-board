@@ -1,0 +1,26 @@
+{{ template "chart.header" . }}
+
+{{ template "chart.description" . }}
+
+{{- /* The version is not part of this file: a release changes it, and the file would go stale. */}}
+
+{{ template "chart.homepageLine" . }}
+
+The chart installs the API server as one Deployment with a Service. Both probes are on, the container is hardened by default, and the chart can create an Ingress or a Gateway API HTTPRoute, a ServiceAccount and a NetworkPolicy.
+
+Install it from the OCI registry once a release has published it, or from the checkout:
+
+```sh
+helm install my-release charts/alert-board --namespace my-namespace --create-namespace
+helm test my-release --namespace my-namespace
+```
+
+The server answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
+
+The value `extraEnv` takes the `OTEL_*` variables of OpenTelemetry, for example `OTEL_EXPORTER_OTLP_ENDPOINT` to send the metrics over OTLP.
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}

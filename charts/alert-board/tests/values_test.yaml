@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: values for every resource and for single ones
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: puts the additional labels and annotations on every resource
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/serviceaccount.yaml
+      - templates/ingress.yaml
+      - templates/httproute.yaml
+      - templates/networkpolicy.yaml
+      - templates/tests/test-health.yaml
+    set:
+      additionalLabels: { example.com/cost: platform }
+      additionalAnnotations: { example.com/owner: platform }
+      ingressEnabled: true
+      httpRouteEnabled: true
+      networkPolicyEnabled: true
+      ingressHost: api.example.com
+    asserts:
+      - equal: { path: 'metadata.labels["example.com/cost"]', value: platform }
+      - equal: { path: 'metadata.annotations["example.com/owner"]', value: platform }
+
+  - it: puts the additional labels and annotations on the pod template, not on the selector
+    template: templates/deployment.yaml
+    set:
+      additionalLabels: { example.com/cost: platform }
+      additionalAnnotations: { example.com/owner: platform }
+    asserts:
+      - equal: { path: 'spec.template.metadata.labels["example.com/cost"]', value: platform }
+      - equal: { path: 'spec.template.metadata.annotations["example.com/owner"]', value: platform }
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: alert-board
+            app.kubernetes.io/instance: wk
+            app.kubernetes.io/component: api
+
+  - it: keeps the additional labels out of the selectors of the service and the policy
+    templates:
+      - templates/service.yaml
+      - templates/networkpolicy.yaml
+    set:
+      additionalLabels: { example.com/cost: platform }
+      networkPolicyEnabled: true
+    asserts:
+      - notExists: { path: 'spec.selector["example.com/cost"]' }
+        template: templates/service.yaml
+      - notExists: { path: 'spec.podSelector.matchLabels["example.com/cost"]' }
+        template: templates/networkpolicy.yaml
+
+  - it: lets the pod labels win over the additional ones, and the labels of the chart over both
+    template: templates/deployment.yaml
+    set:
+      additionalLabels: { team: all, app.kubernetes.io/name: other }
+      podLabels: { team: pod, e: "", app.kubernetes.io/name: another }
+    asserts:
+      - equal: { path: spec.template.metadata.labels.team, value: pod }
+      - equal: { path: spec.template.metadata.labels.e, value: "" }
+      - equal: { path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: alert-board }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/name"]', value: alert-board }
+      - equal: { path: metadata.labels.team, value: all }
+      - notExists: { path: metadata.labels.e }
+
+  - it: lets the annotations of a resource win over the additional ones
+    template: templates/service.yaml
+    set:
+      additionalAnnotations: { note: all }
+      serviceAnnotations: { note: service }
+    asserts:
+      - equal: { path: metadata.annotations.note, value: service }
+
+  - it: keeps the hook annotations of the helm test
+    template: templates/tests/test-health.yaml
+    set:
+      additionalAnnotations: { helm.sh/hook: pre-install, helm.sh/hook-delete-policy: hook-failed }
+    asserts:
+      - equal: { path: 'metadata.annotations["helm.sh/hook"]', value: test }
+      - equal: { path: 'metadata.annotations["helm.sh/hook-delete-policy"]', value: before-hook-creation }
+
+  - it: sets no annotations by default
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/serviceaccount.yaml
+    asserts:
+      - notExists: { path: metadata.annotations }
+
+  - it: sets the annotations of the service
+    template: templates/service.yaml
+    set: { serviceAnnotations: { example.com/note: service } }
+    asserts:
+      - equal: { path: metadata.annotations, value: { example.com/note: service } }
+
+  - it: sets the annotations of the route
+    template: templates/httproute.yaml
+    set:
+      httpRouteEnabled: true
+      ingressHost: api.example.com
+      httpRouteAnnotations: { example.com/note: route }
+    asserts:
+      - equal: { path: metadata.annotations, value: { example.com/note: route } }
+
+  - it: adds no volume, spread constraint or priority class by default
+    template: templates/deployment.yaml
+    asserts:
+      - notExists: { path: spec.template.spec.volumes }
+      - notExists: { path: 'spec.template.spec.containers[0].volumeMounts' }
+      - notExists: { path: spec.template.spec.topologySpreadConstraints }
+      - notExists: { path: spec.template.spec.priorityClassName }
+
+  - it: sets the volumes, spread constraints and priority class of the values
+    template: templates/deployment.yaml
+    set:
+      extraVolumes: [{ name: scratch, emptyDir: {} }]
+      extraVolumeMounts: [{ name: scratch, mountPath: /scratch }]
+      topologySpreadConstraints: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway }]
+      priorityClassName: high
+    asserts:
+      - equal: { path: spec.template.spec.volumes, value: [{ name: scratch, emptyDir: {} }] }
+      - equal: { path: 'spec.template.spec.containers[0].volumeMounts', value: [{ name: scratch, mountPath: /scratch }] }
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints
+          value: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway }]
+      - equal: { path: spec.template.spec.priorityClassName, value: high }
+
+  - it: rejects an additional label that is not a string
+    template: templates/service.yaml
+    set: { additionalLabels: { replicas: 1 } }
+    asserts:
+      - failedTemplate: {}

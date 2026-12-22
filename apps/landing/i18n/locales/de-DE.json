@@ -1,0 +1,100 @@
+{
+  "app": {
+    "name": "alert-board"
+  },
+  "meta": {
+    "title": "alert-board, eine HTTP-API mit Web-App und Dokumentation",
+    "description": "alert-board ist eine HTTP-API, die eine OpenAPI-Datei beschreibt, mit einer Web-App auf Deutsch und Englisch, Dokumentation und Container-Images."
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "home": "alert-board, Startseite",
+    "docs": "Dokumentation",
+    "repository": "Quellcode auf GitHub"
+  },
+  "preferences": {
+    "theme": "Farbmodus",
+    "themeCurrent": "Farbmodus: {name}",
+    "languageCurrent": "Sprache: {name}"
+  },
+  "theme": {
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "hero": {
+    "eyebrow": "HTTP-API",
+    "title": "Eine API, eine Web-App und Dokumentation in einem Repository",
+    "lead": "alert-board beschreibt seine API in api/openapi.yaml. Die Web-App ruft sie über einen generierten TypeScript-Client auf und spricht Deutsch und Englisch.",
+    "start": "Dokumentation lesen",
+    "source": "Quellcode ansehen"
+  },
+  "features": {
+    "eyebrow": "Was drin ist",
+    "title": "Ein Repository für den ganzen Dienst",
+    "intro": "Jeder Teil hat einen eigenen Ordner, eigene Prüfungen und ein eigenes Container-Image.",
+    "contract": {
+      "title": "Ein API-Vertrag",
+      "text": "api/openapi.yaml beschreibt jede Operation. Der Go-Server und der TypeScript-Client werden daraus generiert."
+    },
+    "app": {
+      "title": "Eine Web-App",
+      "text": "Die App zeigt Lade-, Leer- und Fehlerzustände, folgt der Sprache im Pfad und bietet hellen, dunklen und System-Farbmodus."
+    },
+    "docs": {
+      "title": "Dokumentation",
+      "text": "Die Seiten sind Markdown in docs, auf Deutsch und Englisch. Die Site wird daraus gebaut und verlinkt die API-Referenz."
+    },
+    "images": {
+      "title": "Container-Images",
+      "text": "Die Web-App, diese Seite und die Dokumentation sind statische Dateien auf static-server. Die API hat ein eigenes Image."
+    }
+  },
+  "how": {
+    "eyebrow": "So funktioniert es",
+    "title": "Vom Vertrag bis zum Bildschirm",
+    "intro": "Eine Änderung beginnt in einer Datei und erreicht jeden Teil.",
+    "contract": {
+      "title": "Den Vertrag ändern",
+      "text": "Füge in api/openapi.yaml eine Operation hinzu oder ändere sie. Die Prüfung des Vertrags schlägt fehl, bis der generierte Code aktuell ist."
+    },
+    "client": {
+      "title": "Den Client generieren",
+      "text": "Führe task generate:web-client aus. Der TypeScript-Client in packages/api-client folgt dem Vertrag."
+    },
+    "app": {
+      "title": "In der App nutzen",
+      "text": "Eine Abfrage in apps/web ruft den Client auf. Die Ansicht zeigt die Antwort, den Leerzustand oder den Fehler."
+    }
+  },
+  "hosting": {
+    "eyebrow": "Selbst betreiben",
+    "title": "Du betreibst es selbst",
+    "intro": "Das Repository enthält die Container-Images und ein Helm-Chart. Du wählst den Host, die Domain und die Adresse der API.",
+    "security": "Die Web-App besteht aus statischen Dateien und enthält kein Geheimnis. Sie ruft die API unter einer Adresse auf, die du beim Start des Containers setzt.",
+    "license": "Die Lizenz liegt im Repository"
+  },
+  "cta": {
+    "title": "Beginne mit der Dokumentation",
+    "text": "Die erste Anleitung startet den Dienst auf deinem Rechner und ruft die API aus der App auf."
+  },
+  "footer": {
+    "text": "Quellcode und Lizenz liegen im Repository.",
+    "label": "Links",
+    "legalLabel": "Rechtliches",
+    "docs": "Dokumentation",
+    "github": "GitHub",
+    "licenseLink": "Lizenz",
+    "imprint": "Impressum",
+    "privacy": "Datenschutzerklärung",
+    "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "error": {
+    "title": "Diese Seite gibt es nicht",
+    "text": "Unter dieser Adresse hat die Site keine Seite. Gehe zur Startseite und mache von dort weiter.",
+    "home": "Zur Startseite"
+  }
+}

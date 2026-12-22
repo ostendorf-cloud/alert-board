@@ -1,0 +1,52 @@
+# Contributing
+
+## Set up
+
+```sh
+task setup
+```
+
+`task setup` installs the tools that `mise.toml` pins and sets `core.hooksPath` to `hooks/git`. The commit hook needs `python3` on the path. Turn on commit signing with `git config commit.gpgsign true`: the check `commit-signatures` fails for a commit that GitHub does not report as verified.
+
+## Checks
+
+```sh
+task check
+```
+
+`task --list` names every check. CI runs one job per check, named like the check, and each job runs the task of that name. A job is skipped when no changed file can affect it: the map is in `.github/affected-checks.json`. Every check runs when the job `affected` fails.
+
+## Commits and pull requests
+
+The rules are the skills `commit` and `pull-request`: Conventional Commit, signed, signed off, squash merge. The checks `commit-subjects`, `commit-signoff` and `commit-signatures` enforce the first three.
+
+## Take template changes
+
+```sh
+python scripts/sync_template.py            # show what a newer tag changes
+python scripts/sync_template.py --apply    # write it
+```
+
+The script replaces a managed file only while it still has the hash that `.scaffold.json` records. A file that you changed is reported and kept. Make each edit that the script prints as `edit by hand` yourself, and run it a second time when it replaced itself.
+
+The script does not list template changes to files that the repository owns. The `CONTRIBUTING.md` of the template `scaffold` says how to take them over by hand.
+
+## Frontend
+
+The sites are a pnpm workspace with exact versions, installed by `task install:web` from `pnpm-lock.yaml`.
+
+| Path | What it holds |
+|---|---|
+| `apps/web` | The web app. Nuxt 4 without server rendering, on the shared UI library. It loads `/config.json` at start and calls the API through `packages/api-client`. |
+| `apps/landing` | The landing page, rendered to HTML at build time. Its addresses are build-time settings in `apps/landing/shared/settings.ts`, written as placeholders by `build/landing/build.env`. |
+| `apps/docs` | The documentation site on the duxt layer. It reads `docs/` and `api/openapi.yaml`. |
+| `packages/api-client` | The client that `task generate:web-client` writes to `src/schema.d.ts`. The check `web-generate` fails when the file is stale. |
+| `docs/` | The pages in English, and in `docs/de/` in German with the same names. |
+| `build/web`, `build/landing`, `build/docs` | The `Containerfile`, the `build.env` with the placeholders and the `static-server.yaml` of each image. |
+
+- A change to a text of the web app or the landing page changes both files in `i18n/locales`. The checks `web-i18n` and `landing-i18n` fail on a missing key, an unused key and fixed text in a template.
+- A change to what a user sees or sets changes `docs/` and `docs/de/`. The checks `docs-i18n` and `docs-links` fail on a missing page or a broken link.
+- Colors are tokens in `apps/web/app/assets/css/app.css`, `apps/landing/app/assets/css/landing.css` and `apps/docs/app/assets/css/main.css`. They hold the same values. Components name a role and never a color.
+- `task fmt:web` formats the workspace. The check `web-format` fails on a file that it would change.
+- The API address of the web app is set at run time: `STATIC_SERVER_VAR_API_URL` in the container, `apps/web/public/config.json` in development.
+- Browser tests, screenshots and pictures for link previews are not part of this repository yet.

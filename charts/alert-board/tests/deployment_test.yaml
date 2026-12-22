@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: Elastic-2.0
+suite: deployment
+templates:
+  - templates/deployment.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: names and labels the deployment
+    asserts:
+      - equal: { path: metadata.name, value: wk-alert-board }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/component"]', value: api }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/instance"]', value: wk }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/managed-by"]', value: Helm }
+      - equal: { path: 'metadata.labels["helm.sh/chart"]', value: alert-board-9.9.9 }
+      - equal: { path: 'metadata.labels["app.kubernetes.io/version"]', value: "9.9.9" }
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: alert-board
+            app.kubernetes.io/instance: wk
+            app.kubernetes.io/component: api
+
+  - it: takes the image tag from appVersion
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/alert-board-api:9.9.9" }
+
+  - it: lets a tag replace the app version
+    set: { imageTag: "1.2.3" }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/alert-board-api:1.2.3" }
+
+  - it: lets a digest replace the tag
+    set:
+      imageTag: "1.2.3"
+      imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/ostendorf-cloud/alert-board-api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+  - it: rejects a digest that is not a digest
+    set: { imageDigest: "latest" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: has both probes on the health endpoints
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].livenessProbe.httpGet.path', value: /healthz }
+      - equal: { path: 'spec.template.spec.containers[0].readinessProbe.httpGet.path', value: /readyz }
+
+  - it: sets the environment of the server
+    set: { logLevel: debug, shutdownDrainSeconds: 7 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_LISTEN_ADDR, value: ":8080" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_METRICS_ADDR, value: ":9090" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_LOG_LEVEL, value: "debug" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SHUTDOWN_DRAIN_DELAY, value: "7s" } }
+
+  - it: adds the extra environment
+    set:
+      extraEnv:
+        - { name: API_SHUTDOWN_TIMEOUT, value: "20s" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SHUTDOWN_TIMEOUT, value: "20s" } }
+
+  - it: gives the pod the drain delay plus 30 seconds to stop
+    set: { shutdownDrainSeconds: 10 }
+    asserts:
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 40 }
+
+  - it: has no resources by default and takes them from the values
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].resources' }
+
+  - it: sets the resources of the values
+    set:
+      resources: { requests: { cpu: 50m }, limits: { memory: 128Mi } }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].resources', value: { requests: { cpu: 50m }, limits: { memory: 128Mi } } }
+
+  - it: mounts no service account token
+    asserts:
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: sets the number of replicas
+    set: { replicaCount: 3 }
+    asserts:
+      - equal: { path: spec.replicas, value: 3 }

@@ -1,0 +1,68 @@
+{
+  "app": {
+    "name": "alert-board"
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "sidebar": "Seitenleiste",
+    "toggle": "Seitenleiste umschalten",
+    "hello": "Hallo",
+    "settings": "Einstellungen"
+  },
+  "preferences": {
+    "menu": "Darstellung",
+    "language": "Sprache",
+    "languageNow": "Sprache: {name}",
+    "theme": "Farbmodus",
+    "colorModeNow": "Farbmodus: {mode}. Wechseln zu {next}"
+  },
+  "theme": {
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "settings": {
+    "appearance": {
+      "title": "Darstellung",
+      "text": "Wähle die Sprache und den Farbmodus dieses Browsers. Beides wird hier gespeichert und gilt für jede Seite der App. System folgt der Einstellung deines Geräts."
+    }
+  },
+  "states": {
+    "loading": "Lädt",
+    "error": {
+      "title": "Die Anfrage ist fehlgeschlagen",
+      "retry": "Erneut versuchen"
+    }
+  },
+  "errors": {
+    "network": "Die API antwortet nicht. Prüfe, ob sie läuft und ob api_url in config.json auf sie zeigt, und versuche es dann erneut.",
+    "invalidName": "Die API hat den Namen abgelehnt. Nutze 1 bis 64 Zeichen.",
+    "server": "Die API meldet einen Fehler. Versuche es in einem Moment erneut.",
+    "toStart": "Zur Startseite",
+    "settings": {
+      "title": "Die Einstellungen fehlen",
+      "text": "Die App konnte config.json oder deren api_url nicht lesen. Setze STATIC_SERVER_VAR_API_URL, wenn du den Container startest, und lade die Seite neu."
+    },
+    "page": {
+      "title": "Diese Seite gibt es nicht",
+      "text": "Unter dieser Adresse hat die App keine Seite. Gehe zur Startseite und mache von dort weiter."
+    }
+  },
+  "hello": {
+    "title": "Hallo",
+    "greet": "Grüßen",
+    "answer": "Antwort der API",
+    "name": {
+      "label": "Name",
+      "hint": "Lass das Feld leer, um die Welt zu grüßen. Die API nimmt bis zu 64 Zeichen an."
+    },
+    "empty": {
+      "title": "Noch kein Gruß",
+      "text": "Gib einen Namen ein und wähle Grüßen, um die API nach einem Gruß zu fragen. Der Name steht in der Adresse dieser Seite.",
+      "action": "Die Welt grüßen"
+    }
+  }
+}
