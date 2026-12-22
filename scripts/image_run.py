@@ -2,10 +2,11 @@
 """Builds the API image and runs it as hardened as a user can.
 
 The check fails when the image has a shell, runs as root, lacks a label, does not start with a
-read-only file system, all capabilities dropped and no network, does not answer its health check,
-or does not stop with exit code 0 on SIGTERM. A second run publishes the ports on the loopback
-address and reads real answers: the probes, the operation of the API, the metrics and the
-request ID header.
+read-only file system and all capabilities dropped, does not answer its health check, or does not
+stop with exit code 0 on SIGTERM. The server needs a database, so the check starts a PostgreSQL in
+a network of its own, migrates it with the image and then runs the server with its ports published
+on the loopback address. It reads real answers: the probes, that the API refuses a request without
+a sign-in, the metrics and the request ID header.
 
 The image is built from the root of the repository with the Containerfile that ships.
 
@@ -40,6 +41,25 @@ REQUIRED_LABELS = (
     "org.opencontainers.image.revision",
 )
 HEALTH_WAIT_SECONDS = 20
+NETWORK = f"{PROGRAM}-check"
+DATABASE = f"{PROGRAM}-check-postgres"
+# The image of compose.yaml.
+DATABASE_IMAGE = (
+    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
+    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+)
+# The settings the server needs to start. The values are made up: the check signs nobody in.
+SETTINGS = {
+    "API_DATABASE_URL": f"postgres://alertboard:alertboard@{DATABASE}:5432/alertboard?sslmode=disable",
+    "API_PUBLIC_URL": "http://localhost:8080",
+    "API_APP_URL": "http://localhost:3000",
+    "API_ALLOWED_HOSTS": "127.0.0.1",
+    "API_OIDC_ISSUER": "http://localhost:1",
+    "API_OIDC_CLIENT_ID": "check",
+    "API_OIDC_CLIENT_SECRET": "check",
+    "API_ALLOWED_EMAILS": "user@example.com",
+    "API_SECRETS_ENCRYPTION_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+}
 
 
 def engine_of(compose: str) -> str:
@@ -52,25 +72,34 @@ def build_command(engine: str) -> list[str]:
     return [engine, "build", "--file", "build/api/Containerfile", "--tag", IMAGE, "."]
 
 
-def hardened_run_command(engine: str, container: str, image: str, publish: bool) -> list[str]:
-    """Runs an image detached, read-only, without capabilities; without network unless published."""
+def hardened_run_command(
+    engine: str, container: str, image: str, arguments: Sequence[str] = ()
+) -> list[str]:
+    """Runs the image detached, read-only and without capabilities, with its ports published."""
     command = [
         engine, "run", "--detach", "--name", container, "--read-only",
-        "--cap-drop=ALL", "--security-opt=no-new-privileges",
+        "--cap-drop=ALL", "--security-opt=no-new-privileges", "--network", NETWORK,
     ]  # fmt: skip
     if engine.endswith("podman"):
         # Podman mounts a tmpfs under a read-only root by default. Docker does not.
         command.insert(command.index("--read-only") + 1, "--read-only-tmpfs=false")
-    if publish:
-        command += [
-            "--publish",
-            f"127.0.0.1::{HTTP_PORT}",
-            "--publish",
-            f"127.0.0.1::{METRICS_PORT}",
-        ]
-    else:
-        command += ["--network=none"]
-    return [*command, image]
+    for key, value in SETTINGS.items():
+        command += ["--env", f"{key}={value}"]
+    command += [
+        "--publish",
+        f"127.0.0.1::{HTTP_PORT}",
+        "--publish",
+        f"127.0.0.1::{METRICS_PORT}",
+    ]
+    return [*command, image, *arguments]
+
+
+def database_command(engine: str) -> list[str]:
+    return [
+        engine, "run", "--detach", "--name", DATABASE, "--network", NETWORK,
+        "--env", "POSTGRES_USER=alertboard", "--env", "POSTGRES_PASSWORD=alertboard",
+        "--env", "POSTGRES_DB=alertboard", DATABASE_IMAGE,
+    ]  # fmt: skip
 
 
 def image_findings(config: Mapping[str, object]) -> list[str]:
@@ -87,7 +116,7 @@ def image_findings(config: Mapping[str, object]) -> list[str]:
     return findings
 
 
-def container_findings(inspect: Mapping[str, object], isolated: bool) -> list[str]:
+def container_findings(inspect: Mapping[str, object]) -> list[str]:
     """Findings in the way a container was started. Dropped capabilities leave none in the sets."""
     host = inspect.get("HostConfig")
     if not isinstance(host, dict):
@@ -101,16 +130,13 @@ def container_findings(inspect: Mapping[str, object], isolated: bool) -> list[st
         str(option).split(":")[0].split("=")[0] for option in host.get("SecurityOpt") or []
     ]:
         findings.append("the container may gain privileges")
-    if isolated and host.get("NetworkMode") != "none":
-        findings.append(f"the network mode is {host.get('NetworkMode')!r}, want 'none'")
     return findings
 
 
 def answer_findings(
     health: tuple[int, str],
     ready: tuple[int, str],
-    hello: tuple[int, str],
-    bad_hello: tuple[int, str],
+    anonymous: tuple[int, str],
     post: int,
     metrics: tuple[int, str],
     request_id: str | None,
@@ -121,10 +147,8 @@ def answer_findings(
         findings.append(f"/healthz answers {health[0]} {health[1]!r}")
     if ready[0] != 200 or '"ready"' not in ready[1]:
         findings.append(f"/readyz answers {ready[0]} {ready[1]!r}")
-    if hello[0] != 200 or "Hello, Ada!" not in hello[1]:
-        findings.append(f"/api/v1/hello answers {hello[0]} {hello[1]!r}")
-    if bad_hello[0] != 400:
-        findings.append(f"/api/v1/hello with an empty name answers {bad_hello[0]}, want 400")
+    if anonymous[0] != 401 or "unauthenticated" not in anonymous[1]:
+        findings.append(f"/v1/me without a sign-in answers {anonymous[0]} {anonymous[1]!r}")
     if post != 405:
         findings.append(f"POST /healthz answers {post}, want 405")
     if metrics[0] != 200 or "http_server_request_duration_seconds_count" not in metrics[1]:
@@ -196,8 +220,7 @@ def check_published(engine: str, container: str) -> list[str]:
     return answer_findings(
         (health[0], health[2]),
         fetch(base + "/readyz")[::2],
-        fetch(base + "/api/v1/hello?name=Ada")[::2],
-        fetch(base + "/api/v1/hello?name=")[::2],
+        fetch(base + "/v1/me")[::2],
         fetch(base + "/healthz", "POST")[0],
         fetch(metrics_base + "/metrics")[::2],
         {k.lower(): v for k, v in health[1].items()}.get("x-request-id"),
@@ -205,27 +228,37 @@ def check_published(engine: str, container: str) -> list[str]:
 
 
 def check_image(engine: str, image: str) -> list[str]:
-    """Runs the image without network and then with published ports."""
+    """Runs the image against a database of its own."""
     findings = image_findings(_config(inspect_json(engine, "image", image)))
     shell = run(
         [engine, "run", "--rm", "--entrypoint", "/bin/sh", image, "-c", "true"], check=False
     )
     if shell.returncode == 0:
         findings.append("the image has a shell")
-    for publish in (False, True):
-        container = f"{PROGRAM}-check-api-{'published' if publish else 'isolated'}"
-        run([engine, "rm", "--force", container], check=False)
-        try:
-            run(hardened_run_command(engine, container, image, publish))
-            wait_healthy(engine, container)
-            findings += container_findings(
-                inspect_json(engine, "container", container), not publish
-            )
-            if publish:
-                findings += check_published(engine, container)
-            findings += stop_and_check_exit(engine, container)
-        finally:
-            run([engine, "rm", "--force", container], check=False)
+    container = f"{PROGRAM}-check-api"
+    migration = f"{PROGRAM}-check-migrate"
+    cleanup = [
+        [engine, "rm", "--force", "--volumes", container, migration, DATABASE],
+        [engine, "network", "rm", NETWORK],
+    ]
+    for command in cleanup:
+        run(command, check=False)
+    try:
+        run([engine, "network", "create", NETWORK])
+        run(database_command(engine))
+        # The migration waits for the database itself.
+        run(hardened_run_command(engine, migration, image, ["migrate"]))
+        if run([engine, "wait", migration]).stdout.strip() != "0":
+            logs = run([engine, "logs", migration], check=False)
+            raise RuntimeError(f"the migration failed\n{logs.stdout}{logs.stderr}")
+        run(hardened_run_command(engine, container, image))
+        wait_healthy(engine, container)
+        findings += container_findings(inspect_json(engine, "container", container))
+        findings += check_published(engine, container)
+        findings += stop_and_check_exit(engine, container)
+    finally:
+        for command in cleanup:
+            run(command, check=False)
     return findings
 
 
