@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"time"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 )
 
 // healthz says the process lives. It checks nothing else.
@@ -16,15 +18,27 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
+// readyTimeout bounds the check of the database.
+const readyTimeout = 2 * time.Second
+
 // readyz says the process can serve. It fails once the shutdown has begun, so a load balancer
-// stops sending requests while the running ones finish. A service with a database pings it here.
-func readyz(lc *Lifecycle) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
+// stops sending requests while the running ones finish, and while the database does not answer.
+func readyz(lc *Lifecycle, ping func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-lc.Done():
-			WriteProblem(w, http.StatusServiceUnavailable, "Not ready", "The server is shutting down.")
+			WriteProblem(w, http.StatusServiceUnavailable, gen.Unavailable, "Not ready", "The server is shutting down.")
 			return
 		default:
+		}
+		if ping != nil {
+			ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
+			defer cancel()
+			if err := ping(ctx); err != nil {
+				loggerFrom(r.Context()).WarnContext(r.Context(), "the database does not answer", "error", err)
+				WriteProblem(w, http.StatusServiceUnavailable, gen.Unavailable, "Not ready", "The database does not answer.")
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ready"}`))

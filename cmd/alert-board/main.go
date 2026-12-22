@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Command alert-board is the API server: `serve`, `healthcheck` and `version`.
+// Command alert-board is the API server: `serve`, `migrate`, `healthcheck` and `version`.
 package main
 
 import (
@@ -10,15 +10,24 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"go.opentelemetry.io/otel"
 
+	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/config"
-	"github.com/ostendorf-cloud/alert-board/internal/hello"
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/dbwait"
+	"github.com/ostendorf-cloud/alert-board/internal/events"
+	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
+	"github.com/ostendorf-cloud/alert-board/internal/metrics"
+	"github.com/ostendorf-cloud/alert-board/internal/notify"
+	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/telemetry"
+	"github.com/ostendorf-cloud/alert-board/internal/worker"
 )
 
 // Set by the linker: -X main.version=... -X main.revision=...
@@ -29,7 +38,7 @@ var (
 
 const (
 	program = "alert-board"
-	usage   = "usage: " + program + " <serve|healthcheck|version|--version>"
+	usage   = "usage: " + program + " <serve|migrate|healthcheck|version|--version>"
 )
 
 // versionLine is what `version` and `--version` print.
@@ -52,7 +61,7 @@ func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 		command = "version"
 	}
 	switch command {
-	case "serve", "healthcheck", "version":
+	case "serve", "migrate", "healthcheck", "version":
 	default:
 		say(stderr, usage)
 		return 2
@@ -104,8 +113,19 @@ func execute(ctx context.Context, command string, getenv config.Getenv, stdout i
 	}
 
 	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
+	if command == "migrate" {
+		database, err := config.LoadDatabase(getenv)
+		if err != nil {
+			return err
+		}
+		return db.Migrate(ctx, database.URL.Reveal(), logger, db.WithWait(dbwait.Default(database.Wait, logger)))
+	}
+	service, err := config.LoadService(getenv)
+	if err != nil {
+		return err
+	}
 	logger.InfoContext(ctx, "starting", "version", version, "revision", revision)
-	return serve(ctx, logger, getenv, cfg)
+	return serve(ctx, logger, getenv, cfg, service)
 }
 
 // flush sends the last telemetry. A failure does not change how the process ends.
@@ -117,7 +137,7 @@ func flush(ctx context.Context, logger *slog.Logger, shutdown func(context.Conte
 	}
 }
 
-func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg config.Config) error {
+func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg config.Config, service config.Service) error {
 	// Without a handler a failed export is plain text on stderr.
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
 		logger.WarnContext(ctx, "telemetry failed", "error", err)
@@ -127,13 +147,37 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		return err
 	}
 	defer flush(ctx, logger, tel.Shutdown)
+	counters, err := metrics.New(ctx, tel.MeterProvider)
+	if err != nil {
+		return err
+	}
+
+	wait := dbwait.Default(service.Database.Wait, logger)
+	pool, err := db.Connect(ctx, service.Database.URL.Reveal(), db.WithWait(wait))
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	cipher, err := seal.New(service.EncryptionKey)
+	if err != nil {
+		return err
+	}
+
+	signIn := auth.New(auth.Options{
+		Pool: pool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
+		AllowedEmails: service.AllowedEmails, PublicURL: service.PublicURL, InsecureCookies: service.InsecureCookies,
+		SessionTTL: service.SessionTTL,
+	})
+	heartbeats := heartbeat.New(pool, nil)
+	messages := notify.New(notify.Options{Pool: pool, Cipher: cipher, AppURL: service.AppURL})
+	bus := events.NewBus(pool, logger)
 
 	lifecycle := httpserver.NewLifecycle()
-	handler := httpserver.New(httpserver.Options{
-		Logger:        logger,
-		MeterProvider: tel.MeterProvider,
-		Lifecycle:     lifecycle,
-		API:           hello.Handlers{},
+	handler := httpserver.New(httpserver.Options{ //nolint:contextcheck // The router only registers counters with a context of its own when none is given.
+		Logger: logger, MeterProvider: tel.MeterProvider, Metrics: counters, Lifecycle: lifecycle,
+		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus,
+		PublicURL: service.PublicURL, AppURL: service.AppURL, AllowedHosts: service.AllowedHosts,
+		TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, handler))
@@ -145,5 +189,14 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		_ = api.Listener.Close()
 		return err
 	}
+
+	background, stop := context.WithCancel(ctx)
+	var jobs sync.WaitGroup
+	jobs.Go(func() { bus.Run(background) })
+	jobs.Go(func() { worker.Run(background, logger, pool, heartbeats, messages, counters) })
+	// The jobs end before the pool closes.
+	defer jobs.Wait()
+	defer stop()
+
 	return httpserver.Run(ctx, logger, cfg.ShutdownTimeout, cfg.ShutdownDrainDelay, lifecycle, api, metricsServer)
 }

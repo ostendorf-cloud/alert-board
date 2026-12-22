@@ -12,6 +12,8 @@ import (
 	"runtime/debug"
 	"slices"
 	"time"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 )
 
 const headerRequestID = "X-Request-ID"
@@ -115,8 +117,8 @@ func requestIDMiddleware(logger *slog.Logger, newID func() string) Middleware {
 	}
 }
 
-// logMiddleware writes one log line per request. The route is the pattern the router matched,
-// so the field has few values.
+// logMiddleware writes one log line per request. The route is the pattern the router matched, so
+// the field has few values. The path itself is never logged: the ping address holds a secret.
 func logMiddleware(route func(*http.Request) string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +142,6 @@ func logMiddleware(route func(*http.Request) string) Middleware {
 			loggerFrom(r.Context()).Log(r.Context(), level, "request",
 				"method", r.Method,
 				"route", pattern,
-				"path", r.URL.Path,
 				"status", rec.status,
 				"bytes", rec.bytes,
 				"duration_ms", float64(elapsed.Microseconds())/1000,
@@ -173,7 +174,7 @@ func recoverPanic(w http.ResponseWriter, r *http.Request) {
 		// A half written answer cannot be repaired: close the connection.
 		panic(http.ErrAbortHandler)
 	}
-	WriteProblem(w, http.StatusInternalServerError, "Internal error", "")
+	WriteProblem(w, http.StatusInternalServerError, gen.Internal, "Internal error", "")
 }
 
 // bodyLimitMiddleware limits the size of a request body.

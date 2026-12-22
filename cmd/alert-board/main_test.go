@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"maps"
 	"net"
@@ -14,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
 )
 
 func noEnv(string) (string, bool) { return "", false }
@@ -121,11 +124,20 @@ func TestServeStopsWhenNothingTakesTheMetrics(t *testing.T) {
 func serveAndStop(t *testing.T, extra map[string]string) string {
 	t.Helper()
 	api, metrics := freeAddr(t), freeAddr(t)
+	database := dbtest.New(t)
 	env := map[string]string{
 		"API_LISTEN_ADDR": api, "API_METRICS_ADDR": metrics, "API_SHUTDOWN_TIMEOUT": "5s",
+		"API_DATABASE_URL": database, "API_PUBLIC_URL": "http://" + api, "API_APP_URL": "http://127.0.0.1:3000",
+		"API_OIDC_ISSUER": "http://127.0.0.1:1", "API_OIDC_CLIENT_ID": "client", "API_OIDC_CLIENT_SECRET": "secret",
+		"API_ALLOWED_EMAILS": "ada@example.com", "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
 	maps.Copy(env, extra)
 	getenv := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
+
+	// The server does not migrate by itself.
+	if code := run([]string{"migrate"}, getenv, io.Discard, io.Discard); code != 0 {
+		t.Fatalf("run(migrate) = %d", code)
+	}
 
 	var stdout bytes.Buffer
 	exit := make(chan int, 1)

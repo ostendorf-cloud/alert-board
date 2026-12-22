@@ -28,36 +28,29 @@ func scrape(t *testing.T, f *fixture) string {
 func TestMetrics(t *testing.T) {
 	t.Parallel()
 
-	f := newFixture(t, nil)
-	f.do(t, http.MethodGet, "/api/v1/hello?name=Ada", nil)
-	f.do(t, http.MethodGet, "/api/v1/hello?name=Grace", nil)
-	f.do(t, http.MethodGet, "/api/v1/hello?name=", nil)
+	f := newFixture(t)
+	f.do(t, http.MethodGet, "/v1/me", nil)
+	f.do(t, http.MethodGet, "/v1/me", nil)
 	f.do(t, http.MethodGet, "/some/unknown/path/1", nil)
 	f.do(t, http.MethodGet, "/some/unknown/path/2", nil)
-	f.do(t, http.MethodPost, "/api/v1/hello", nil)
+	f.do(t, http.MethodPut, "/v1/me", nil)
 	f.do(t, "BREW", "/healthz", nil)
+	f.do(t, http.MethodPost, "/v1/pings/abp_never-in-a-label", nil)
 
 	body := scrape(t, f)
 	for _, want := range []struct {
 		labels []string
 		count  string
 	}{
-		{[]string{`http_request_method="GET"`, `http_response_status_code="200"`, `http_route="/api/v1/hello"`}, "2"},
-		{[]string{`http_request_method="GET"`, `http_response_status_code="400"`, `http_route="/api/v1/hello"`}, "1"},
+		{[]string{`http_request_method="GET"`, `http_response_status_code="401"`, `http_route="/v1/me"`}, "2"},
+		{[]string{`http_request_method="POST"`, `http_response_status_code="404"`, `http_route="/v1/pings/{token}"`}, "1"},
 		{[]string{`http_request_method="GET"`, `http_response_status_code="404"`}, "2"},
-		{[]string{`http_request_method="POST"`, `http_response_status_code="405"`}, "1"},
+		{[]string{`http_request_method="PUT"`, `http_response_status_code="405"`}, "1"},
 		{[]string{`http_request_method="_OTHER"`, `http_response_status_code="405"`}, "1"},
 	} {
 		lines := series(body, "http_server_request_duration_seconds_count", want.labels...)
 		if len(lines) != 1 || !strings.HasSuffix(lines[0], " "+want.count) {
 			t.Errorf("series with %v = %q, want one with the count %s", want.labels, lines, want.count)
-		}
-	}
-	for _, status := range []string{"404", "405"} {
-		for _, line := range series(body, "http_server_request_duration_seconds_count", `http_response_status_code="`+status+`"`) {
-			if strings.Contains(line, "http_route=") {
-				t.Errorf("an unmatched request has a route: %s", line)
-			}
 		}
 	}
 	for _, want := range []string{
@@ -69,7 +62,7 @@ func TestMetrics(t *testing.T) {
 		}
 	}
 	// A label holds the route template, never the raw path or the Host header.
-	for _, unwanted := range []string{"/some/unknown", "Ada", "example.com", "BREW"} {
+	for _, unwanted := range []string{"/some/unknown", "never-in-a-label", "example.com", "BREW"} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("a label holds %q", unwanted)
 		}
@@ -97,11 +90,14 @@ next:
 func TestMetricsCountAPanicAs500(t *testing.T) {
 	t.Parallel()
 
-	f := newFixture(t, panicAPI{})
-	f.do(t, http.MethodGet, "/api/v1/hello", nil)
+	f := newFixture(t)
+	// A router without the service of the Heartbeats panics in the ping.
+	f.heartbeats = nil
+	f.handler = f.build(ada)
+	want(t, f.do(t, http.MethodGet, "/v1/pings/abp_x", nil), http.StatusInternalServerError)
 
 	lines := series(scrape(t, f), "http_server_request_duration_seconds_count",
-		`http_response_status_code="500"`, `http_route="/api/v1/hello"`)
+		`http_response_status_code="500"`, `http_route="/v1/pings/{token}"`)
 	if len(lines) != 1 || !strings.HasSuffix(lines[0], " 1") {
 		t.Errorf("series of the panic = %q, want one with the count 1", lines)
 	}
@@ -111,10 +107,10 @@ func TestRequestLogHasTheTraceOfTheCaller(t *testing.T) {
 	t.Parallel()
 
 	const traceID = "4bf92f3577b34da6a3ce929d0e0e4736"
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	header := http.Header{}
 	header.Set("Traceparent", "00-"+traceID+"-00f067aa0ba902b7-01")
-	f.do(t, http.MethodGet, "/api/v1/hello?name=Ada", header)
+	f.do(t, http.MethodGet, "/v1/me?name=Ada", header)
 
 	lines := f.logLines(t)
 	if len(lines) != 1 || lines[0]["trace_id"] != traceID || lines[0]["span_id"] == nil {
@@ -124,9 +120,9 @@ func TestRequestLogHasTheTraceOfTheCaller(t *testing.T) {
 
 func TestMetricsServerServesOnlyMetrics(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, nil)
+	f := newFixture(t)
 	srv := httpserver.NewMetricsServer("127.0.0.1:0", f.telemetry.MetricsHandler)
-	for _, target := range []string{"/healthz", "/api/v1/hello"} {
+	for _, target := range []string{"/healthz", "/v1/me"} {
 		rec := httptest.NewRecorder()
 		srv.Handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
 		if rec.Code != http.StatusNotFound {

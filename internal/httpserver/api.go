@@ -1,0 +1,631 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/alert"
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/auth"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
+	"github.com/ostendorf-cloud/alert-board/internal/intake"
+	"github.com/ostendorf-cloud/alert-board/internal/notify"
+	"github.com/ostendorf-cloud/alert-board/internal/page"
+	"github.com/ostendorf-cloud/alert-board/internal/secret"
+	"github.com/ostendorf-cloud/alert-board/internal/source"
+)
+
+// maxEpisodes is how much of the history one alert returns.
+const maxEpisodes = 100
+
+// api answers the operations of the contract. Who may call them is checked in access.go.
+type api struct{ *server }
+
+var _ gen.StrictServerInterface = (*api)(nil)
+
+func pathUUID(r *http.Request, name string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(r.PathValue(name))
+	return id, err == nil
+}
+
+// invalid is the answer to a request that breaks a rule of the contract.
+func invalid(detail string) gen.ProblemApplicationProblemPlusJSONResponse {
+	return gen.ProblemApplicationProblemPlusJSONResponse(problem(http.StatusBadRequest, gen.InvalidRequest, "The request is not valid", detail))
+}
+
+func notFoundProblem() gen.Problem {
+	return problem(http.StatusNotFound, gen.NotFound, "Not found", "")
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// name checks a name that a person types.
+func name(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	n := utf8.RuneCountInString(value)
+	return value, n >= 1 && n <= 80 && !strings.ContainsRune(value, 0) && utf8.ValidString(value)
+}
+
+const (
+	badName  = "The name needs 1 to 80 characters."
+	badPage  = "The limit needs to be 1 to 200, and the cursor the one of the page before."
+	badStale = "stale_after_hours needs to be 1 to 720."
+)
+
+func within(v, lo, hi int) bool { return v >= lo && v <= hi }
+
+// GetMe implements gen.StrictServerInterface.
+func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
+	user := userFrom(ctx)
+	orgs, _, err := a.organizations(ctx, user.ID, page.Request{Limit: page.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetMe200JSONResponse{Id: user.ID, Email: optional(user.Email), Name: optional(user.Name), Organizations: orgs}, nil
+}
+
+func (a *api) organizations(ctx context.Context, userID uuid.UUID, p page.Request) ([]gen.Organization, string, error) {
+	rows, err := sqlcgen.New(a.Pool).ListOrganizationsOfUser(ctx, sqlcgen.ListOrganizationsOfUserParams{UserID: userID, After: p.Cursor, MaxRows: p.Rows()})
+	if err != nil {
+		return nil, "", fmt.Errorf("list the organizations: %w", err)
+	}
+	rows, next := page.Cut(p, rows, func(r sqlcgen.ListOrganizationsOfUserRow) uuid.UUID { return r.ID })
+	out := make([]gen.Organization, len(rows))
+	for i, r := range rows {
+		out[i] = gen.Organization{Id: r.ID, Name: r.Name, Role: gen.OrganizationRole(r.Role)}
+	}
+	return out, next, nil
+}
+
+// ListOrganizations implements gen.StrictServerInterface.
+func (a *api) ListOrganizations(ctx context.Context, req gen.ListOrganizationsRequestObject) (gen.ListOrganizationsResponseObject, error) {
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return gen.ListOrganizations400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPage)}, nil
+	}
+	orgs, next, err := a.organizations(ctx, userFrom(ctx).ID, p)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListOrganizations200JSONResponse{Items: orgs, NextCursor: optional(next)}, nil
+}
+
+func alertOf(r sqlcgen.ListAlertsRow) (gen.Alert, error) {
+	labels := map[string]string{}
+	if err := json.Unmarshal(r.Alert.Labels, &labels); err != nil {
+		return gen.Alert{}, fmt.Errorf("read the labels: %w", err)
+	}
+	sourceID := r.Alert.SourceID
+	if sourceID == nil {
+		sourceID = r.Alert.HeartbeatID
+	}
+	return gen.Alert{
+		Id:     r.Alert.ID,
+		Source: gen.AlertSource{Id: *sourceID, Kind: gen.AlertSourceKind(r.SourceKind), Name: r.SourceName},
+		Title:  r.Alert.Title, Description: r.Alert.Description,
+		Severity: gen.Severity(r.Alert.Severity), State: gen.AlertState(r.Alert.State),
+		Labels: labels, Link: optional(r.Alert.Link), StartedAt: r.StartedAt.UTC(), EndedAt: r.EndedAt,
+		LastSeenAt: r.Alert.LastSeenAt.UTC(), Revision: r.Alert.Revision,
+	}, nil
+}
+
+func (a *api) alerts(ctx context.Context, params sqlcgen.ListAlertsParams) ([]gen.Alert, error) {
+	rows, err := sqlcgen.New(a.Pool).ListAlerts(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("list the alerts: %w", err)
+	}
+	out := make([]gen.Alert, len(rows))
+	for i, r := range rows {
+		if out[i], err = alertOf(r); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ListAlerts implements gen.StrictServerInterface.
+func (a *api) ListAlerts(ctx context.Context, req gen.ListAlertsRequestObject) (gen.ListAlertsResponseObject, error) {
+	bad := func(detail string) (gen.ListAlertsResponseObject, error) {
+		return gen.ListAlerts400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return bad(badPage)
+	}
+	// The list goes from the newest to the oldest, so the first page starts above every ID.
+	before := p.Cursor
+	if before == uuid.Nil {
+		before = uuid.Max
+	}
+	params := sqlcgen.ListAlertsParams{OrganizationID: req.OrganizationId, Before: before, SourceID: req.Params.SourceId, MaxRows: p.Rows()}
+	if req.Params.State != nil {
+		if !req.Params.State.Valid() {
+			return bad("state is open, resolved or stale.")
+		}
+		params.State = ptr(string(*req.Params.State))
+	}
+	if req.Params.Severity != nil {
+		if !req.Params.Severity.Valid() {
+			return bad("severity is critical, warning, info or unknown.")
+		}
+		params.Severity = ptr(string(*req.Params.Severity))
+	}
+	items, err := a.alerts(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	items, next := page.Cut(p, items, func(x gen.Alert) uuid.UUID { return x.Id })
+	return gen.ListAlerts200JSONResponse{Items: items, NextCursor: optional(next)}, nil
+}
+
+// detail reads one alert with its history. found is false when the organization has no such alert.
+func (a *api) detail(ctx context.Context, organizationID, id uuid.UUID) (gen.AlertDetail, bool, error) {
+	items, err := a.alerts(ctx, sqlcgen.ListAlertsParams{OrganizationID: organizationID, Before: uuid.Max, ID: &id, MaxRows: 1})
+	if err != nil || len(items) == 0 {
+		return gen.AlertDetail{}, false, err
+	}
+	episodes, err := sqlcgen.New(a.Pool).ListEpisodes(ctx, sqlcgen.ListEpisodesParams{OrganizationID: organizationID, AlertID: id, MaxRows: maxEpisodes})
+	if err != nil {
+		return gen.AlertDetail{}, false, fmt.Errorf("list the episodes: %w", err)
+	}
+	x := items[0]
+	d := gen.AlertDetail{
+		Id: x.Id, Source: x.Source, Title: x.Title, Description: x.Description, Severity: x.Severity, State: x.State,
+		Labels: x.Labels, Link: x.Link, StartedAt: x.StartedAt, EndedAt: x.EndedAt, LastSeenAt: x.LastSeenAt,
+		Revision: x.Revision, Episodes: make([]gen.Episode, len(episodes)),
+	}
+	for i, e := range episodes {
+		d.Episodes[i] = gen.Episode{Id: e.ID, StartedAt: e.StartedAt.UTC(), EndedAt: e.EndedAt}
+		if e.Ending != nil {
+			d.Episodes[i].Ending = ptr(gen.Ending(*e.Ending))
+		}
+	}
+	return d, true, nil
+}
+
+// GetAlert implements gen.StrictServerInterface.
+func (a *api) GetAlert(ctx context.Context, req gen.GetAlertRequestObject) (gen.GetAlertResponseObject, error) {
+	d, found, err := a.detail(ctx, req.OrganizationId, req.AlertId)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return gen.GetAlert404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	return gen.GetAlert200JSONResponse(d), nil
+}
+
+// ResolveAlert implements gen.StrictServerInterface.
+func (a *api) ResolveAlert(ctx context.Context, req gen.ResolveAlertRequestObject) (gen.ResolveAlertResponseObject, error) {
+	err := alert.Resolve(ctx, a.Pool, req.OrganizationId, req.AlertId, a.Now())
+	switch {
+	case errors.Is(err, alert.ErrNotFound):
+		return gen.ResolveAlert404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	case errors.Is(err, alert.ErrNotOpen):
+		return gen.ResolveAlert409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, gen.Conflict, "The alert is not open", "")), nil
+	case err != nil:
+		return nil, err
+	}
+	a.Metrics.Changes(ctx, map[string]int{alert.EndingManual: 1})
+	d, _, err := a.detail(ctx, req.OrganizationId, req.AlertId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ResolveAlert200JSONResponse(d), nil
+}
+
+func (a *api) sourceOf(s source.Source) gen.Source {
+	path := intakeAlertmanagerPath
+	if s.Kind == intake.KindUptimeKuma {
+		path = intakeUptimeKumaPath
+	}
+	return gen.Source{
+		Id: s.ID, Kind: gen.SourceKind(s.Kind), Name: s.Name, Notify: s.Notify, StaleAfterHours: int(s.StaleAfterHours),
+		IntakeUrl: a.PublicURL + path, LastDeliveryAt: s.LastDeliveryAt, CreatedAt: s.CreatedAt.UTC(),
+	}
+}
+
+// ListSources implements gen.StrictServerInterface.
+func (a *api) ListSources(ctx context.Context, req gen.ListSourcesRequestObject) (gen.ListSourcesResponseObject, error) {
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return gen.ListSources400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPage)}, nil
+	}
+	rows, next, err := source.List(ctx, a.Pool, req.OrganizationId, p)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ListSources200JSONResponse{Items: make([]gen.Source, len(rows)), NextCursor: optional(next)}
+	for i, r := range rows {
+		out.Items[i] = a.sourceOf(r)
+	}
+	return out, nil
+}
+
+// CreateSource implements gen.StrictServerInterface.
+func (a *api) CreateSource(ctx context.Context, req gen.CreateSourceRequestObject) (gen.CreateSourceResponseObject, error) {
+	bad := func(detail string) (gen.CreateSourceResponseObject, error) {
+		return gen.CreateSource400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	b := req.Body
+	n, ok := name(b.Name)
+	if !ok {
+		return bad(badName)
+	}
+	if !b.Kind.Valid() {
+		return bad("kind is alertmanager or uptime_kuma.")
+	}
+	stale, notifies := 24, false
+	if b.StaleAfterHours != nil {
+		stale = *b.StaleAfterHours
+	}
+	if b.Notify != nil {
+		notifies = *b.Notify
+	}
+	if !within(stale, 1, 720) {
+		return bad(badStale)
+	}
+	row, value, err := source.Create(ctx, a.Pool, req.OrganizationId, string(b.Kind), n, notifies, int32(stale)) //nolint:gosec // At most 720.
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateSource201JSONResponse{Source: a.sourceOf(row), Token: value}, nil
+}
+
+// UpdateSource implements gen.StrictServerInterface.
+func (a *api) UpdateSource(ctx context.Context, req gen.UpdateSourceRequestObject) (gen.UpdateSourceResponseObject, error) {
+	bad := func(detail string) (gen.UpdateSourceResponseObject, error) {
+		return gen.UpdateSource400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	change := source.Change{Notify: req.Body.Notify}
+	if req.Body.Name != nil {
+		n, ok := name(*req.Body.Name)
+		if !ok {
+			return bad(badName)
+		}
+		change.Name = &n
+	}
+	if v := req.Body.StaleAfterHours; v != nil {
+		if !within(*v, 1, 720) {
+			return bad(badStale)
+		}
+		change.StaleAfterHours = ptr(int32(*v)) //nolint:gosec // At most 720.
+	}
+	row, err := source.Update(ctx, a.Pool, req.OrganizationId, req.SourceId, change)
+	if errors.Is(err, source.ErrNotFound) {
+		return gen.UpdateSource404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateSource200JSONResponse(a.sourceOf(row)), nil
+}
+
+// ReplaceSourceToken implements gen.StrictServerInterface.
+func (a *api) ReplaceSourceToken(ctx context.Context, req gen.ReplaceSourceTokenRequestObject) (gen.ReplaceSourceTokenResponseObject, error) {
+	row, value, err := source.ReplaceToken(ctx, a.Pool, req.OrganizationId, req.SourceId)
+	if errors.Is(err, source.ErrNotFound) {
+		return gen.ReplaceSourceToken404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReplaceSourceToken200JSONResponse{Source: a.sourceOf(row), Token: value}, nil
+}
+
+// DeleteSource implements gen.StrictServerInterface.
+func (a *api) DeleteSource(ctx context.Context, req gen.DeleteSourceRequestObject) (gen.DeleteSourceResponseObject, error) {
+	err := source.Delete(ctx, a.Pool, req.OrganizationId, req.SourceId, a.Now())
+	if errors.Is(err, source.ErrNotFound) {
+		return gen.DeleteSource404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteSource204Response{}, nil
+}
+
+func heartbeatOf(h heartbeat.Heartbeat) gen.Heartbeat {
+	return gen.Heartbeat{
+		Id: h.ID, Name: h.Name, IntervalSeconds: int(h.IntervalSeconds), GraceSeconds: int(h.GraceSeconds),
+		State: gen.HeartbeatState(h.State), LastPingAt: h.LastPingAt, DeadlineAt: h.DeadlineAt, CreatedAt: h.CreatedAt.UTC(),
+	}
+}
+
+const badTimes = "interval_seconds needs to be 30 to 2678400, grace_seconds 0 to 604800."
+
+// ListHeartbeats implements gen.StrictServerInterface.
+func (a *api) ListHeartbeats(ctx context.Context, req gen.ListHeartbeatsRequestObject) (gen.ListHeartbeatsResponseObject, error) {
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return gen.ListHeartbeats400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPage)}, nil
+	}
+	rows, next, err := a.Heartbeats.List(ctx, req.OrganizationId, p)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ListHeartbeats200JSONResponse{Items: make([]gen.Heartbeat, len(rows)), NextCursor: optional(next)}
+	for i, r := range rows {
+		out.Items[i] = heartbeatOf(r)
+	}
+	return out, nil
+}
+
+// CreateHeartbeat implements gen.StrictServerInterface.
+func (a *api) CreateHeartbeat(ctx context.Context, req gen.CreateHeartbeatRequestObject) (gen.CreateHeartbeatResponseObject, error) {
+	bad := func(detail string) (gen.CreateHeartbeatResponseObject, error) {
+		return gen.CreateHeartbeat400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	b := req.Body
+	n, ok := name(b.Name)
+	if !ok {
+		return bad(badName)
+	}
+	if !within(b.IntervalSeconds, 30, 2678400) || !within(b.GraceSeconds, 0, 604800) {
+		return bad(badTimes)
+	}
+	h, value, err := a.Heartbeats.Create(ctx, req.OrganizationId, n, int32(b.IntervalSeconds), int32(b.GraceSeconds)) //nolint:gosec // Checked above.
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateHeartbeat201JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value}, nil
+}
+
+// UpdateHeartbeat implements gen.StrictServerInterface.
+func (a *api) UpdateHeartbeat(ctx context.Context, req gen.UpdateHeartbeatRequestObject) (gen.UpdateHeartbeatResponseObject, error) {
+	bad := func(detail string) (gen.UpdateHeartbeatResponseObject, error) {
+		return gen.UpdateHeartbeat400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	b := req.Body
+	change := heartbeat.Change{Paused: b.Paused}
+	if b.Name != nil {
+		n, ok := name(*b.Name)
+		if !ok {
+			return bad(badName)
+		}
+		change.Name = &n
+	}
+	if v := b.IntervalSeconds; v != nil {
+		if !within(*v, 30, 2678400) {
+			return bad(badTimes)
+		}
+		change.IntervalSeconds = ptr(int32(*v)) //nolint:gosec // Checked above.
+	}
+	if v := b.GraceSeconds; v != nil {
+		if !within(*v, 0, 604800) {
+			return bad(badTimes)
+		}
+		change.GraceSeconds = ptr(int32(*v)) //nolint:gosec // Checked above.
+	}
+	h, err := a.Heartbeats.Update(ctx, req.OrganizationId, req.HeartbeatId, change)
+	if errors.Is(err, heartbeat.ErrNotFound) {
+		return gen.UpdateHeartbeat404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateHeartbeat200JSONResponse(heartbeatOf(h)), nil
+}
+
+// ReplaceHeartbeatToken implements gen.StrictServerInterface.
+func (a *api) ReplaceHeartbeatToken(ctx context.Context, req gen.ReplaceHeartbeatTokenRequestObject) (gen.ReplaceHeartbeatTokenResponseObject, error) {
+	h, value, err := a.Heartbeats.ReplaceToken(ctx, req.OrganizationId, req.HeartbeatId)
+	if errors.Is(err, heartbeat.ErrNotFound) {
+		return gen.ReplaceHeartbeatToken404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReplaceHeartbeatToken200JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value}, nil
+}
+
+// DeleteHeartbeat implements gen.StrictServerInterface.
+func (a *api) DeleteHeartbeat(ctx context.Context, req gen.DeleteHeartbeatRequestObject) (gen.DeleteHeartbeatResponseObject, error) {
+	err := a.Heartbeats.Delete(ctx, req.OrganizationId, req.HeartbeatId)
+	if errors.Is(err, heartbeat.ErrNotFound) {
+		return gen.DeleteHeartbeat404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteHeartbeat204Response{}, nil
+}
+
+func channelOf(c notify.Channel) gen.Channel {
+	return gen.Channel{
+		Id: c.ID, Kind: gen.Telegram, Name: c.Name, ChatId: c.ChatID, Language: gen.Language(c.Language),
+		LastError: optional(c.LastError), LastErrorAt: c.LastErrorAt, CreatedAt: c.CreatedAt.UTC(),
+	}
+}
+
+const (
+	badChat     = "chat_id needs 1 to 64 characters without spaces."
+	badLanguage = "language is en-US or de-DE."
+	badBotToken = "bot_token does not have the form of a Telegram bot token." //nolint:gosec // A message, not a token.
+)
+
+func chatID(value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	return value, len(value) >= 1 && len(value) <= 64 && !strings.ContainsAny(value, " \t\r\n\x00") && utf8.ValidString(value)
+}
+
+// ListChannels implements gen.StrictServerInterface.
+func (a *api) ListChannels(ctx context.Context, req gen.ListChannelsRequestObject) (gen.ListChannelsResponseObject, error) {
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return gen.ListChannels400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPage)}, nil
+	}
+	rows, next, err := a.Notify.List(ctx, req.OrganizationId, p)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ListChannels200JSONResponse{Items: make([]gen.Channel, len(rows)), NextCursor: optional(next)}
+	for i, r := range rows {
+		out.Items[i] = channelOf(r)
+	}
+	return out, nil
+}
+
+// CreateChannel implements gen.StrictServerInterface.
+func (a *api) CreateChannel(ctx context.Context, req gen.CreateChannelRequestObject) (gen.CreateChannelResponseObject, error) {
+	bad := func(detail string) (gen.CreateChannelResponseObject, error) {
+		return gen.CreateChannel400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	b := req.Body
+	n, ok := name(b.Name)
+	if !ok {
+		return bad(badName)
+	}
+	chat, ok := chatID(b.ChatId)
+	if !ok {
+		return bad(badChat)
+	}
+	if !b.Language.Valid() {
+		return bad(badLanguage)
+	}
+	if !notify.ValidBotToken(b.BotToken) {
+		return bad(badBotToken)
+	}
+	c, err := a.Notify.Create(ctx, req.OrganizationId, n, chat, string(b.Language), secret.String(b.BotToken))
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateChannel201JSONResponse(channelOf(c)), nil
+}
+
+// UpdateChannel implements gen.StrictServerInterface.
+func (a *api) UpdateChannel(ctx context.Context, req gen.UpdateChannelRequestObject) (gen.UpdateChannelResponseObject, error) {
+	bad := func(detail string) (gen.UpdateChannelResponseObject, error) {
+		return gen.UpdateChannel400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
+	}
+	b := req.Body
+	var change notify.Change
+	if b.Name != nil {
+		n, ok := name(*b.Name)
+		if !ok {
+			return bad(badName)
+		}
+		change.Name = &n
+	}
+	if b.ChatId != nil {
+		chat, ok := chatID(*b.ChatId)
+		if !ok {
+			return bad(badChat)
+		}
+		change.ChatID = &chat
+	}
+	if b.Language != nil {
+		if !b.Language.Valid() {
+			return bad(badLanguage)
+		}
+		change.Language = ptr(string(*b.Language))
+	}
+	if b.BotToken != nil {
+		if !notify.ValidBotToken(*b.BotToken) {
+			return bad(badBotToken)
+		}
+		change.Token = ptr(secret.String(*b.BotToken))
+	}
+	c, err := a.Notify.Update(ctx, req.OrganizationId, req.ChannelId, change)
+	if errors.Is(err, notify.ErrNotFound) {
+		return gen.UpdateChannel404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateChannel200JSONResponse(channelOf(c)), nil
+}
+
+// DeleteChannel implements gen.StrictServerInterface.
+func (a *api) DeleteChannel(ctx context.Context, req gen.DeleteChannelRequestObject) (gen.DeleteChannelResponseObject, error) {
+	err := a.Notify.Delete(ctx, req.OrganizationId, req.ChannelId)
+	if errors.Is(err, notify.ErrNotFound) {
+		return gen.DeleteChannel404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteChannel204Response{}, nil
+}
+
+// TestChannel implements gen.StrictServerInterface.
+func (a *api) TestChannel(ctx context.Context, req gen.TestChannelRequestObject) (gen.TestChannelResponseObject, error) {
+	if ok, _ := a.limits.test.Allow(req.OrganizationId.String()); !ok {
+		return gen.TestChannel429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, gen.RateLimited, "Too many requests", "")), nil
+	}
+	err := a.Notify.Test(ctx, req.OrganizationId, req.ChannelId)
+	var sendErr *notify.SendError
+	switch {
+	case errors.Is(err, notify.ErrNotFound):
+		return gen.TestChannel404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	case errors.As(err, &sendErr):
+		// The text of a SendError holds no token.
+		return gen.TestChannel502ApplicationProblemPlusJSONResponse(problem(http.StatusBadGateway, gen.ChannelFailed, "The message was not sent", sendErr.Error())), nil
+	case err != nil:
+		return nil, err
+	}
+	return gen.TestChannel204Response{}, nil
+}
+
+func tokenOf(t auth.APIToken) gen.Token {
+	return gen.Token{Id: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC(), LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt}
+}
+
+// ListTokens implements gen.StrictServerInterface.
+func (a *api) ListTokens(ctx context.Context, req gen.ListTokensRequestObject) (gen.ListTokensResponseObject, error) {
+	p, err := page.Parse(req.Params.Limit, req.Params.Cursor)
+	if err != nil {
+		return gen.ListTokens400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPage)}, nil
+	}
+	rows, next, err := a.Auth.ListTokens(ctx, req.OrganizationId, p)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ListTokens200JSONResponse{Items: make([]gen.Token, len(rows)), NextCursor: optional(next)}
+	for i, r := range rows {
+		out.Items[i] = tokenOf(r)
+	}
+	return out, nil
+}
+
+// CreateToken implements gen.StrictServerInterface.
+func (a *api) CreateToken(ctx context.Context, req gen.CreateTokenRequestObject) (gen.CreateTokenResponseObject, error) {
+	n, ok := name(req.Body.Name)
+	if !ok {
+		return gen.CreateToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badName)}, nil
+	}
+	row, value, err := a.Auth.CreateToken(ctx, req.OrganizationId, n)
+	if err != nil {
+		return nil, err
+	}
+	return gen.CreateToken201JSONResponse{Token: tokenOf(row), Value: value}, nil
+}
+
+// RevokeToken implements gen.StrictServerInterface.
+func (a *api) RevokeToken(ctx context.Context, req gen.RevokeTokenRequestObject) (gen.RevokeTokenResponseObject, error) {
+	err := a.Auth.RevokeToken(ctx, req.OrganizationId, req.TokenId)
+	if errors.Is(err, auth.ErrTokenNotFound) {
+		return gen.RevokeToken404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.RevokeToken204Response{}, nil
+}

@@ -5,3 +5,6 @@ generate:
   models: true
   std-http-server: true
   strict-server: true
+output-options:
+  # These routes are mounted by hand: cookies and redirects, a stream, raw bodies.
+  exclude-tags: [auth, events, intake, pings]

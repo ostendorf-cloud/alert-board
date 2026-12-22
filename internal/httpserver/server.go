@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package httpserver builds the HTTP side of the server: the router, the middleware, the health
-// endpoints, the metrics and the life cycle of the listeners.
+// Package httpserver builds the HTTP side of the server: the router, the middleware, who may call
+// which route, the operations of the contract, the probes and the life cycle of the listeners.
 package httpserver
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/auth"
+	"github.com/ostendorf-cloud/alert-board/internal/events"
+	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
+	"github.com/ostendorf-cloud/alert-board/internal/metrics"
+	"github.com/ostendorf-cloud/alert-board/internal/notify"
 )
 
 const (
@@ -32,16 +39,38 @@ type Options struct {
 	Logger *slog.Logger
 	// MeterProvider measures the requests. The default measures nothing.
 	MeterProvider metric.MeterProvider
+	// Metrics counts what happens to alerts. The default counts nothing.
+	Metrics *metrics.Metrics
 	// Lifecycle tells /readyz about the shutdown. The default never ends.
 	Lifecycle *Lifecycle
-	// API answers the operations of the contract. Required.
-	API gen.StrictServerInterface
 	// NewID makes a request ID. The default is 16 random bytes in hex.
 	NewID func() string
+
+	Pool       *pgxpool.Pool
+	Auth       *auth.Service
+	Heartbeats *heartbeat.Service
+	Notify     *notify.Service
+	// Events feeds the event stream.
+	Events *events.Bus
+	// Now is the clock, time.Now when nil.
+	Now func() time.Time
+
+	// PublicURL is the address of the API and AppURL the one of the web app.
+	PublicURL string
+	AppURL    string
+	// AllowedHosts are the values of the Host header that are answered, besides the probes.
+	AllowedHosts       []string
+	TrustedProxyHeader string
+}
+
+type server struct {
+	Options
+	limits limits
 }
 
 // New builds the handler of the API with its middleware: telemetry, request ID, request log,
-// recovery from a panic, and a limit on the body.
+// recovery from a panic, security headers, the check of the host, CORS and a limit on the body.
+// Every route needs a session unless access.go says otherwise.
 func New(opts Options) http.Handler {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
@@ -49,22 +78,35 @@ func New(opts Options) http.Handler {
 	if opts.MeterProvider == nil {
 		opts.MeterProvider = noop.NewMeterProvider()
 	}
+	if opts.Metrics == nil {
+		opts.Metrics, _ = metrics.New(context.Background(), noop.NewMeterProvider())
+	}
 	if opts.Lifecycle == nil {
 		opts.Lifecycle = NewLifecycle()
 	}
 	if opts.NewID == nil {
 		opts.NewID = newRequestID
 	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	s := &server{Options: opts, limits: newLimits(opts.Now)}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", healthz)
-	mux.HandleFunc("GET /readyz", readyz(opts.Lifecycle))
+	guarded := &guardedMux{mux: mux, server: s}
+	var ping func(context.Context) error
+	if opts.Pool != nil {
+		ping = opts.Pool.Ping
+	}
+	guarded.HandleFunc("GET /healthz", healthz)
+	guarded.HandleFunc("GET /readyz", readyz(opts.Lifecycle, ping))
+	s.mountByHand(guarded)
 
-	strict := gen.NewStrictHandlerWithOptions(opts.API, nil, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&api{s}, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		ResponseErrorHandlerFunc: responseError,
 	})
-	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: mux, ErrorHandlerFunc: requestError})
+	gen.HandlerWithOptions(strict, gen.StdHTTPServerOptions{BaseRouter: guarded, ErrorHandlerFunc: requestError})
 
 	// Directly around the mux, so the matched route reaches the metrics.
 	routed := otelhttp.RouteMiddleware(mux)
@@ -87,6 +129,9 @@ func New(opts Options) http.Handler {
 		requestIDMiddleware(opts.Logger, opts.NewID),
 		logMiddleware(route),
 		recoverMiddleware(),
+		securityHeadersMiddleware(),
+		hostMiddleware(opts.AllowedHosts),
+		corsMiddleware(opts.AppURL),
 		bodyLimitMiddleware(),
 	)
 }
