@@ -109,11 +109,6 @@ type parser func([]byte, time.Time) (intake.Delivery, error)
 // receive takes the deliveries of one kind of source.
 func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		key := s.clientKey(r)
-		if over, retry := s.limits.badToken.Over(key); over {
-			writeRateLimited(w, retry)
-			return
-		}
 		value, ok := bearer(r)
 		var from intake.Source
 		err := intake.ErrUnknownSource
@@ -121,9 +116,8 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 			from, err = source.ByToken(r.Context(), s.Pool, value)
 		}
 		if errors.Is(err, intake.ErrUnknownSource) || (err == nil && from.Kind != kind) {
-			s.limits.badToken.Allow(key)
 			s.Metrics.Delivery(r.Context(), kind, "refused")
-			writeUnauthenticated(w)
+			s.refuseToken(w, r)
 			return
 		}
 		if err != nil {
@@ -170,12 +164,13 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 }
 
 func (s *server) ping(w http.ResponseWriter, r *http.Request) {
-	if ok, retry := s.limits.ping.Allow(s.clientKey(r)); !ok {
-		writeRateLimited(w, retry)
-		return
-	}
 	changed, err := s.Heartbeats.Ping(r.Context(), r.PathValue("token"))
 	if errors.Is(err, heartbeat.ErrNotFound) {
+		// As with wrong tokens: only unknown addresses count and only they are limited.
+		if ok, retry := s.limits.unknownPing.Allow(s.clientKey(r)); !ok {
+			writeRateLimited(w, retry)
+			return
+		}
 		writeNotFound(w)
 		return
 	}

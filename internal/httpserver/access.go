@@ -134,15 +134,9 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *server) withToken(w http.ResponseWriter, r *http.Request, value string, allowed bool, organizationID uuid.UUID, next http.HandlerFunc) {
-	key := s.clientKey(r)
-	if over, retry := s.limits.badToken.Over(key); over {
-		writeRateLimited(w, retry)
-		return
-	}
 	of, err := s.Auth.TokenOrganization(r.Context(), value)
 	if errors.Is(err, auth.ErrUnauthenticated) {
-		s.limits.badToken.Allow(key)
-		writeUnauthenticated(w)
+		s.refuseToken(w, r)
 		return
 	}
 	if err != nil {
@@ -160,6 +154,16 @@ func (s *server) withToken(w http.ResponseWriter, r *http.Request, value string,
 	next(w, r)
 }
 
+// refuseToken answers a wrong token. Only wrong tokens count and only they are limited: behind a
+// proxy all clients may share one address, and a stranger must not stop those with a valid token.
+func (s *server) refuseToken(w http.ResponseWriter, r *http.Request) {
+	if ok, retry := s.limits.badToken.Allow(s.clientKey(r)); !ok {
+		writeRateLimited(w, retry)
+		return
+	}
+	writeUnauthenticated(w)
+}
+
 func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(retry/time.Second)+1))
 	WriteProblem(w, http.StatusTooManyRequests, gen.RateLimited, "Too many requests", "")
@@ -167,15 +171,15 @@ func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 
 // limits are the rate limits of the process.
 type limits struct {
-	signIn, ping, badToken, test *auth.Limiter
+	signIn, unknownPing, badToken, test *auth.Limiter
 }
 
 func newLimits(now func() time.Time) limits {
 	return limits{
-		signIn:   auth.NewLimiter(20, time.Minute, now),
-		ping:     auth.NewLimiter(600, time.Minute, now),
-		badToken: auth.NewLimiter(30, time.Minute, now),
-		test:     auth.NewLimiter(10, time.Minute, now),
+		signIn:      auth.NewLimiter(20, time.Minute, now),
+		unknownPing: auth.NewLimiter(600, time.Minute, now),
+		badToken:    auth.NewLimiter(30, time.Minute, now),
+		test:        auth.NewLimiter(10, time.Minute, now),
 	}
 }
 
