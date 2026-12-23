@@ -70,6 +70,9 @@ SECRETS = {
     "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 }
 
+# The public address of the API in this installation. The server answers requests for its host only.
+PUBLIC_HOST = "localhost:8080"
+
 Runner = Callable[[Sequence[str]], int]
 Capture = Callable[[Sequence[str]], tuple[int, str]]
 Writer = Callable[[str, str], None]
@@ -142,7 +145,7 @@ def install_arguments() -> list[str]:
         "webImagePullPolicy": "Never",
         "webIngressHost": "app.example.test",
         # The stub has no TLS, which the server accepts with a public address on loopback only.
-        "publicUrl": "http://localhost:8080",
+        "publicUrl": f"http://{PUBLIC_HOST}",
         "appUrl": "http://localhost:3000",
         "oidcIssuer": "http://oidc-stub:8090",
         "oidcClientId": "alert-board-local",
@@ -260,7 +263,7 @@ def sign_in_step(kubeconfig: str) -> Step:
             "kubectl", "--kubeconfig", kubeconfig, "run", "sign-in", "--namespace", NAMESPACE,
             "--rm", "--stdin", "--restart=Never", "--image", CURL_IMAGE,
             "--image-pull-policy=Never", "--command", "--", "curl", "--silent", "--show-error",
-            "--retry", "10", "--retry-all-errors", "--header", "Host: localhost",
+            "--retry", "10", "--retry-all-errors", "--header", f"Host: {PUBLIC_HOST}",
             "--output", "/dev/null", "--write-out", "%{redirect_url}",
             f"http://{RELEASE}:8080/v1/auth/login",
         ],

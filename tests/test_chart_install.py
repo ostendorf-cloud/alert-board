@@ -5,6 +5,7 @@ import sys
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -210,6 +211,15 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(run.go(), 1)
         self.assertFalse(any(c.startswith("helm test") for c in run.flat()))
         self.assertEqual(run.commands[-1], ["docker", "rm", "--force", "--volumes", "c1"])
+
+
+class SignInTest(unittest.TestCase):
+    def test_sends_the_host_that_the_server_answers_to(self) -> None:
+        # The server answers the host of publicUrl with its port only, else with 421.
+        arguments = chart_install.install_arguments()
+        public = next(a for a in arguments if a.startswith("publicUrl=")).split("=", 1)[1]
+        command = chart_install.sign_in_step("kubeconfig").command
+        self.assertIn(f"Host: {urlsplit(public).netloc}", command)
 
 
 class AddressesTest(unittest.TestCase):
