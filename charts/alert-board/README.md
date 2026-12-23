@@ -67,7 +67,7 @@ Kubernetes: `>=1.30.0-0`
 | ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
 | ingressEnabled | bool | `false` | Create an Ingress. It needs `ingressHost`. |
 | ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
-| ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/api/v1`, so the path stays `/`. |
+| ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/v1`, so the path stays `/`. |
 | ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
 | migrationDeadlineSeconds | int | `240` |  |
