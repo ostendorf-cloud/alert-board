@@ -51,7 +51,14 @@ func writeNotFound(w http.ResponseWriter) {
 	WriteProblem(w, http.StatusNotFound, gen.NotFound, "Not found", "")
 }
 
+// A client that went away, for example on a page change, is not an error of the server.
+const statusClientGone = 499
+
 func writeInternal(w http.ResponseWriter, r *http.Request, what string, err error) {
+	if r.Context().Err() != nil {
+		w.WriteHeader(statusClientGone)
+		return
+	}
 	loggerFrom(r.Context()).ErrorContext(r.Context(), what, "error", err)
 	WriteProblem(w, http.StatusInternalServerError, gen.Internal, "Internal error", "")
 }
