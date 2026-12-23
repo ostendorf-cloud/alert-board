@@ -1078,6 +1078,28 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Too many wrong tokens came from this client address. Only a request with a wrong token gets this answer; a valid token always passes. */
+        TooManyWrongTokens: {
+            headers: {
+                /** @description The seconds until the limit starts again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too many pings to unknown addresses came from this client address. Only a ping to an unknown address gets this answer; a valid ping address always works. */
+        TooManyUnknownPings: {
+            headers: {
+                /** @description The seconds until the limit starts again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         /**
@@ -1278,6 +1300,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     getAlert: {
@@ -1311,6 +1334,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     resolveAlert: {
@@ -1564,6 +1588,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     createHeartbeat: {
@@ -2083,6 +2108,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     receiveUptimeKuma: {
@@ -2123,6 +2149,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     pingByGet: {
@@ -2148,6 +2175,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyUnknownPings"];
         };
     };
     pingByPost: {
@@ -2173,6 +2201,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyUnknownPings"];
         };
     };
 }

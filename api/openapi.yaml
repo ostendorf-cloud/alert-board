@@ -167,6 +167,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
   /v1/organizations/{organization_id}/alerts/{alert_id}:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -187,6 +188,7 @@ paths:
               schema: { $ref: "#/components/schemas/AlertDetail" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
   /v1/organizations/{organization_id}/alerts/{alert_id}/resolve:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -325,6 +327,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     post:
       operationId: createHeartbeat
       tags: [heartbeats]
@@ -600,6 +603,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
   /v1/intake/uptime-kuma:
     post:
       operationId: receiveUptimeKuma
@@ -625,6 +629,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
   /v1/pings/{token}:
     parameters:
       - name: token
@@ -642,6 +647,7 @@ paths:
       responses:
         "204": { description: Counted. }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyUnknownPings" }
     post:
       operationId: pingByPost
       tags: [pings]
@@ -651,6 +657,7 @@ paths:
       responses:
         "204": { description: Counted. }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyUnknownPings" }
 components:
   securitySchemes:
     session:
@@ -724,6 +731,24 @@ components:
   responses:
     Problem:
       description: An error.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyWrongTokens:
+      description: Too many wrong tokens came from this client address. Only a request with a wrong token gets this answer; a valid token always passes.
+      headers:
+        Retry-After:
+          description: The seconds until the limit starts again.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyUnknownPings:
+      description: Too many pings to unknown addresses came from this client address. Only a ping to an unknown address gets this answer; a valid ping address always works.
+      headers:
+        Retry-After:
+          description: The seconds until the limit starts again.
+          schema: { type: integer }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }

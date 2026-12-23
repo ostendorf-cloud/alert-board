@@ -820,6 +820,9 @@ type SourceId = openapi_types.UUID
 // TokenId defines model for token_id.
 type TokenId = openapi_types.UUID
 
+// TooManyWrongTokens An error as in RFC 9457.
+type TooManyWrongTokens = Problem
+
 // ListOrganizationsParams defines parameters for ListOrganizations.
 type ListOrganizationsParams struct {
 	// Limit The most items of one page.
@@ -2033,6 +2036,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 type ProblemApplicationProblemPlusJSONResponse Problem
 
+type TooManyWrongTokensResponseHeaders struct {
+	RetryAfter *int
+}
+type TooManyWrongTokensApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers TooManyWrongTokensResponseHeaders
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -2189,6 +2201,31 @@ func (response ListAlerts404ApplicationProblemPlusJSONResponse) VisitListAlertsR
 	return err
 }
 
+type ListAlerts429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response ListAlerts429ApplicationProblemPlusJSONResponse) VisitListAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAlertRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	AlertId        AlertId        `json:"alert_id"`
@@ -2238,6 +2275,31 @@ func (response GetAlert404ApplicationProblemPlusJSONResponse) VisitGetAlertRespo
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAlert429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response GetAlert429ApplicationProblemPlusJSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2766,6 +2828,31 @@ func (response ListHeartbeats404ApplicationProblemPlusJSONResponse) VisitListHea
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHeartbeats429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response ListHeartbeats429ApplicationProblemPlusJSONResponse) VisitListHeartbeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
