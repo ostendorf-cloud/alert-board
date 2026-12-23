@@ -14,13 +14,14 @@ import (
 )
 
 const endEpisode = `-- name: EndEpisode :exec
-UPDATE alert_episodes SET ended_at = $1, ending = $2, updated_at = now()
-WHERE organization_id = $3 AND id = $4
+UPDATE alert_episodes SET ended_at = $1, ending = $2, end_received_at = $3, updated_at = now()
+WHERE organization_id = $4 AND id = $5
 `
 
 type EndEpisodeParams struct {
 	EndedAt        *time.Time
 	Ending         *string
+	EndReceivedAt  *time.Time
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
@@ -29,6 +30,7 @@ func (q *Queries) EndEpisode(ctx context.Context, arg EndEpisodeParams) error {
 	_, err := q.db.Exec(ctx, endEpisode,
 		arg.EndedAt,
 		arg.Ending,
+		arg.EndReceivedAt,
 		arg.OrganizationID,
 		arg.ID,
 	)
@@ -84,8 +86,8 @@ func (q *Queries) InsertAlert(ctx context.Context, arg InsertAlertParams) (int64
 }
 
 const insertEpisode = `-- name: InsertEpisode :exec
-INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, ended_at, ending)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertEpisodeParams struct {
@@ -93,8 +95,10 @@ type InsertEpisodeParams struct {
 	OrganizationID uuid.UUID
 	AlertID        uuid.UUID
 	StartedAt      time.Time
+	ReportedStart  time.Time
 	EndedAt        *time.Time
 	Ending         *string
+	EndReceivedAt  *time.Time
 }
 
 func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) error {
@@ -103,14 +107,16 @@ func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) er
 		arg.OrganizationID,
 		arg.AlertID,
 		arg.StartedAt,
+		arg.ReportedStart,
 		arg.EndedAt,
 		arg.Ending,
+		arg.EndReceivedAt,
 	)
 	return err
 }
 
 const latestEpisode = `-- name: LatestEpisode :one
-SELECT id, organization_id, alert_id, started_at, ended_at, ending, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
 ORDER BY id DESC LIMIT 1
 `
@@ -128,8 +134,10 @@ func (q *Queries) LatestEpisode(ctx context.Context, arg LatestEpisodeParams) (A
 		&i.OrganizationID,
 		&i.AlertID,
 		&i.StartedAt,
+		&i.ReportedStart,
 		&i.EndedAt,
 		&i.Ending,
+		&i.EndReceivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -224,7 +232,7 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 }
 
 const listEpisodes = `-- name: ListEpisodes :many
-SELECT id, organization_id, alert_id, started_at, ended_at, ending, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
 ORDER BY id DESC LIMIT $3
 `
@@ -249,8 +257,10 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 			&i.OrganizationID,
 			&i.AlertID,
 			&i.StartedAt,
+			&i.ReportedStart,
 			&i.EndedAt,
 			&i.Ending,
+			&i.EndReceivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -568,5 +578,21 @@ func (q *Queries) SaveAlert(ctx context.Context, arg SaveAlertParams) error {
 		arg.OrganizationID,
 		arg.ID,
 	)
+	return err
+}
+
+const setReportedStart = `-- name: SetReportedStart :exec
+UPDATE alert_episodes SET reported_start = $1, updated_at = now()
+WHERE organization_id = $2 AND id = $3
+`
+
+type SetReportedStartParams struct {
+	ReportedStart  time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) SetReportedStart(ctx context.Context, arg SetReportedStartParams) error {
+	_, err := q.db.Exec(ctx, setReportedStart, arg.ReportedStart, arg.OrganizationID, arg.ID)
 	return err
 }

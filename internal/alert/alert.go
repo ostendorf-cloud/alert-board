@@ -48,6 +48,11 @@ const (
 	resolved = "resolved"
 )
 
+// lateWindow is how long after the source ended a problem a report of a start that is not new
+// counts as a late delivery. Afterwards it says that the problem is back: Alertmanager ends an
+// alert when Prometheus stops sending it and reports it again with the start it had before.
+const lateWindow = time.Minute
+
 // Report is what a source or the checker of the Heartbeats says about one problem.
 type Report struct {
 	// Exactly one of SourceID and HeartbeatID is set.
@@ -155,13 +160,14 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 		return false, nil
 	}
 	if report.Firing {
-		return true, r.openEpisode(ctx, report, id)
+		return true, r.openEpisode(ctx, report, id, report.Started)
 	}
 	// The end arrived before the start, or the start was never delivered: it goes into the history.
 	ending := EndingResolved
 	ended := later(report.Ended, report.Started)
 	err = r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
-		ID: newID(), OrganizationID: r.OrganizationID, AlertID: id, StartedAt: report.Started, EndedAt: &ended, Ending: &ending,
+		ID: newID(), OrganizationID: r.OrganizationID, AlertID: id, StartedAt: report.Started, ReportedStart: report.Started,
+		EndedAt: &ended, Ending: &ending, EndReceivedAt: &r.Now,
 	})
 	if err != nil {
 		return false, fmt.Errorf("insert the episode: %w", err)
@@ -169,10 +175,10 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 	return true, r.publish(ctx, report.HeartbeatID)
 }
 
-func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID) error {
+func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID, startedAt time.Time) error {
 	id := newID()
 	err := r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
-		ID: id, OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: report.Started,
+		ID: id, OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: startedAt, ReportedStart: report.Started,
 	})
 	if err != nil {
 		return fmt.Errorf("insert the episode: %w", err)
@@ -187,31 +193,47 @@ func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.
 }
 
 // reopens says whether a firing report starts a new episode of an ended alert.
-func reopens(report Report, episode sqlcgen.AlertEpisode) bool {
+func (r *Recorder) reopens(report Report, episode sqlcgen.AlertEpisode) bool {
+	// The checker of the Heartbeats decides under the lock of the row. It is never late.
+	if report.HeartbeatID != nil {
+		return true
+	}
+	newer := report.Started.After(episode.ReportedStart)
 	switch *episode.Ending {
 	case EndingResolved:
-		return report.Started.After(episode.StartedAt) && !report.Started.Before(*episode.EndedAt)
+		if newer && !report.Started.Before(*episode.EndedAt) {
+			return true
+		}
+		return r.Now.Sub(*episode.EndReceivedAt) >= lateWindow
 	case EndingManual:
-		return report.Started.After(episode.StartedAt)
+		return newer
 	default:
 		// Stale and removed do not say that the problem was over.
-		return true
+		return !report.Started.Before(episode.ReportedStart)
 	}
 }
 
 func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
-	if report.Started.Before(episode.StartedAt) {
+	reopen := row.State != StateOpen && r.reopens(report, episode)
+	// A report of an earlier start than the stored one is older than what is stored.
+	if !reopen && report.HeartbeatID == nil && report.Started.Before(episode.ReportedStart) {
 		return nil
 	}
 	changed := row.Title != report.Title || row.Description != report.Description || row.Severity != report.Severity ||
 		row.Link != report.Link || !sameLabels(row.Labels, report.Labels)
-	reopen := row.State != StateOpen && reopens(report, episode)
 	// A repeat of an episode that is over only moves "last seen".
 	if row.State == StateOpen || reopen {
 		row.Title, row.Description, row.Severity, row.Link, row.Labels = report.Title, report.Description, report.Severity, report.Link, labels
 		row.GoesStale = report.GoesStale
 		if changed || reopen {
 			row.Revision++
+		}
+		// Kept so that the late end of an earlier firing does not close this one.
+		if row.State == StateOpen && report.Started.After(episode.ReportedStart) {
+			err := r.Q.SetReportedStart(ctx, sqlcgen.SetReportedStartParams{OrganizationID: r.OrganizationID, ID: episode.ID, ReportedStart: report.Started})
+			if err != nil {
+				return fmt.Errorf("store the start: %w", err)
+			}
 		}
 		row.State = StateOpen
 	}
@@ -220,26 +242,47 @@ func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row
 		return err
 	}
 	if reopen {
-		return r.openEpisode(ctx, report, row.ID)
+		// Episodes do not overlap: a start before the end of the last one is replaced by now.
+		startedAt := report.Started
+		if startedAt.Before(*episode.EndedAt) {
+			startedAt = later(r.Now, *episode.EndedAt)
+		}
+		return r.openEpisode(ctx, report, row.ID, startedAt)
 	}
 	return r.publish(ctx, row.HeartbeatID)
 }
 
 func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
-	if report.Ended.Before(episode.StartedAt) {
+	if row.State != StateOpen && row.State != StateStale {
 		return nil
 	}
-	switch row.State {
-	case StateOpen:
-		row.LastSeenAt = r.Now
-		return r.end(ctx, row, episode, EndingResolved, report.Ended, report.Notify)
-	case StateStale:
-		// The source says now that it is over. Nobody was told that it was, so nobody is now.
-		row.LastSeenAt = r.Now
-		return r.end(ctx, row, episode, EndingResolved, report.Ended, false)
-	default:
-		return nil
+	// A ping ends the alert of its Heartbeat, whatever the clock of the pod says.
+	if report.HeartbeatID == nil {
+		late, err := r.lateEnd(ctx, report, row, episode)
+		if err != nil || late {
+			return err
+		}
 	}
+	row.LastSeenAt = r.Now
+	// Of a stale alert nobody was told that it was over, so nobody is now.
+	return r.end(ctx, row, episode, EndingResolved, report.Ended, report.Notify && row.State == StateOpen)
+}
+
+// lateEnd says whether an end belongs to an earlier firing than the one of the last episode.
+func (r *Recorder) lateEnd(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) (bool, error) {
+	if report.Ended.Before(episode.ReportedStart) {
+		return true, nil
+	}
+	// An alert that came back with its old start: a second copy of the earlier end is not after it.
+	episodes, err := r.Q.ListEpisodes(ctx, sqlcgen.ListEpisodesParams{OrganizationID: r.OrganizationID, AlertID: row.ID, MaxRows: 2})
+	if err != nil {
+		return false, fmt.Errorf("find the episode before: %w", err)
+	}
+	if len(episodes) < 2 {
+		return false, nil
+	}
+	before := episodes[1]
+	return *before.Ending == EndingResolved && !report.Ended.After(*before.EndedAt), nil
 }
 
 // end closes the episode and sets the state of the alert. notify applies to a resolved alert.
@@ -253,7 +296,9 @@ func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.A
 		return err
 	}
 	at = later(at, episode.StartedAt)
-	err := r.Q.EndEpisode(ctx, sqlcgen.EndEpisodeParams{OrganizationID: r.OrganizationID, ID: episode.ID, EndedAt: &at, Ending: &ending})
+	err := r.Q.EndEpisode(ctx, sqlcgen.EndEpisodeParams{
+		OrganizationID: r.OrganizationID, ID: episode.ID, EndedAt: &at, Ending: &ending, EndReceivedAt: &r.Now,
+	})
 	if err != nil {
 		return fmt.Errorf("end the episode: %w", err)
 	}

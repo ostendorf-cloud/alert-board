@@ -35,8 +35,10 @@ type AlertEpisode struct {
 	OrganizationID uuid.UUID
 	AlertID        uuid.UUID
 	StartedAt      time.Time
+	ReportedStart  time.Time
 	EndedAt        *time.Time
 	Ending         *string
+	EndReceivedAt  *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

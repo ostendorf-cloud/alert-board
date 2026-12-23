@@ -130,8 +130,13 @@ CREATE TABLE alert_episodes (
     organization_id   uuid NOT NULL REFERENCES organizations (id),
     alert_id          uuid NOT NULL,
     started_at        timestamptz NOT NULL,
+    -- reported_start is the newest start that the source named for this episode. It differs from
+    -- started_at when an alert comes back with the start it had before.
+    reported_start    timestamptz NOT NULL,
     ended_at          timestamptz,
     ending            text CHECK (ending IN ('resolved', 'manual', 'stale', 'removed')),
+    -- end_received_at is when alert-board learned of the end, by its own clock.
+    end_received_at   timestamptz,
     created_at        timestamptz NOT NULL DEFAULT now(),
     updated_at        timestamptz NOT NULL DEFAULT now(),
     UNIQUE (organization_id, id),

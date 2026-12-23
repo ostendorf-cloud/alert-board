@@ -44,20 +44,24 @@ WHERE organization_id = @organization_id AND heartbeat_id = @heartbeat_id AND st
 ORDER BY id FOR UPDATE;
 
 -- name: InsertEpisode :exec
-INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, ended_at, ending)
-VALUES (@id, @organization_id, @alert_id, @started_at, @ended_at, @ending);
+INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at)
+VALUES (@id, @organization_id, @alert_id, @started_at, @reported_start, @ended_at, @ending, @end_received_at);
 
 -- name: LatestEpisode :one
-SELECT id, organization_id, alert_id, started_at, ended_at, ending, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
 WHERE organization_id = @organization_id AND alert_id = @alert_id
 ORDER BY id DESC LIMIT 1;
 
 -- name: EndEpisode :exec
-UPDATE alert_episodes SET ended_at = @ended_at, ending = @ending, updated_at = now()
+UPDATE alert_episodes SET ended_at = @ended_at, ending = @ending, end_received_at = @end_received_at, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: SetReportedStart :exec
+UPDATE alert_episodes SET reported_start = @reported_start, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id;
 
 -- name: ListEpisodes :many
-SELECT id, organization_id, alert_id, started_at, ended_at, ending, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
 WHERE organization_id = @organization_id AND alert_id = @alert_id
 ORDER BY id DESC LIMIT @max_rows;
 
