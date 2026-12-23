@@ -50,8 +50,10 @@ const (
 
 // lateWindow is how long after the source ended a problem a report of a start that is not new
 // counts as a late delivery. Afterwards it says that the problem is back: Alertmanager ends an
-// alert when Prometheus stops sending it and reports it again with the start it had before.
-const lateWindow = time.Minute
+// alert when Prometheus stops sending it and reports it again with the start it had before, within
+// seconds. The window is short on purpose: a report that it drops counts only with the next repeat,
+// hours later, while a late copy that it lets through only opens the alert once too often.
+const lateWindow = 10 * time.Second
 
 // Report is what a source or the checker of the Heartbeats says about one problem.
 type Report struct {
@@ -208,16 +210,26 @@ func (r *Recorder) reopens(report Report, episode sqlcgen.AlertEpisode) bool {
 	case EndingManual:
 		return newer
 	default:
-		// Stale and removed do not say that the problem was over.
-		return !report.Started.Before(episode.ReportedStart)
+		// Stale and removed do not say that the problem was over, whatever start is reported.
+		return true
 	}
 }
 
 func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
 	reopen := row.State != StateOpen && r.reopens(report, episode)
-	// A report of an earlier start than the stored one is older than what is stored.
+	// A report of an earlier start than the stored one is older than what is stored. While the alert
+	// is open it still says that the problem lasts: replicas of a sender differ in their starts, and
+	// Alertmanager may repeat only the earlier one. It keeps the alert from going stale and changes
+	// nothing else.
 	if !reopen && report.HeartbeatID == nil && report.Started.Before(episode.ReportedStart) {
-		return nil
+		if row.State != StateOpen {
+			return nil
+		}
+		row.LastSeenAt = r.Now
+		if err := r.save(ctx, row); err != nil {
+			return err
+		}
+		return r.publish(ctx, nil)
 	}
 	changed := row.Title != report.Title || row.Description != report.Description || row.Severity != report.Severity ||
 		row.Link != report.Link || !sameLabels(row.Labels, report.Labels)

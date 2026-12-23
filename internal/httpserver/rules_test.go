@@ -17,7 +17,12 @@ import (
 // afterwards with the start it had before.
 func TestFiringAgainWithTheSameStart(t *testing.T) {
 	t.Parallel()
-	for name, shift := range map[string]time.Duration{"same start": 0, "start before the end": time.Minute} {
+	// Alertmanager does not wait for a new group when the start is old, so it can be back within seconds.
+	for name, c := range map[string]struct{ shift, after time.Duration }{
+		"same start":            {0, 5 * time.Minute},
+		"start before the end":  {time.Minute, 5 * time.Minute},
+		"back after 40 seconds": {0, 40 * time.Second},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
@@ -26,20 +31,20 @@ func TestFiringAgainWithTheSameStart(t *testing.T) {
 			src := p.source(t, "alertmanager", true)
 			start := f.clock.Now().Add(-time.Hour)
 			end := start.Add(10 * time.Minute)
-			again := fire("f1", "firing", start.Add(shift), time.Time{})
+			again := fire("f1", "firing", start.Add(c.shift), time.Time{})
 			want(t, f.deliver(t, src, fire("f1", "firing", start, time.Time{})), http.StatusNoContent)
 			f.sendDue(t)
 			want(t, f.deliver(t, src, fire("f1", "resolved", start, end)), http.StatusNoContent)
 			f.sendDue(t)
 
 			// Right after the end it is a late delivery.
-			f.clock.Advance(30 * time.Second)
+			f.clock.Advance(2 * time.Second)
 			want(t, f.deliver(t, src, again), http.StatusNoContent)
 			if a := only(t, p, ""); a.State != gen.AlertStateResolved {
 				t.Fatalf("after a late delivery: %s", a.State)
 			}
 			// Later it says that the problem is back.
-			f.clock.Advance(5 * time.Minute)
+			f.clock.Advance(c.after - 2*time.Second)
 			back := f.clock.Now()
 			want(t, f.deliver(t, src, again), http.StatusNoContent)
 			a := only(t, p, "")
@@ -84,6 +89,38 @@ func TestLateEndOfAnEarlierFiring(t *testing.T) {
 	want(t, f.deliver(t, src, fire("f1", "resolved", second, second.Add(10*time.Minute))), http.StatusNoContent)
 	if a := only(t, p, ""); a.State != gen.AlertStateResolved || len(a.Episodes) != 1 {
 		t.Errorf("after its end: %s %v", a.State, endings(a))
+	}
+}
+
+// Two replicas of Prometheus send one alert with starts that differ. When the one with the earlier
+// start reaches Alertmanager later, every repeat carries that earlier start.
+func TestRepeatsWithAnEarlierStart(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "alertmanager", false)
+	start := f.clock.Now().Add(-time.Hour)
+	earlier := fire("f1", "firing", start.Add(-30*time.Second), time.Time{})
+	want(t, f.deliver(t, src, fire("f1", "firing", start, time.Time{})), http.StatusNoContent)
+	for range 12 {
+		f.clock.Advance(4 * time.Hour)
+		want(t, f.deliver(t, src, earlier), http.StatusNoContent)
+		f.check(t)
+	}
+	a := only(t, p, "")
+	if a.State != gen.AlertStateOpen || len(a.Episodes) != 1 || a.Revision != 1 || f.clock.Now().Sub(a.LastSeenAt) > time.Minute {
+		t.Fatalf("after two days of repeats: %s %v, revision %d, last seen %v", a.State, endings(a), a.Revision, a.LastSeenAt)
+	}
+	// After it went stale the earlier start opens it again.
+	f.clock.Advance(25 * time.Hour)
+	f.check(t)
+	if got := only(t, p, ""); got.State != gen.AlertStateStale {
+		t.Fatalf("without repeats: %s", got.State)
+	}
+	want(t, f.deliver(t, src, earlier), http.StatusNoContent)
+	b := only(t, p, "")
+	if diff := cmp.Diff([]string{"open", "stale"}, endings(b)); diff != "" || b.State != gen.AlertStateOpen {
+		t.Errorf("after the next repeat: %s %s", b.State, diff)
 	}
 }
 
