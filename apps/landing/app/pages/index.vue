@@ -12,6 +12,12 @@ useHead(() =>
     locale: locale.value,
     title: t('meta.title'),
     description: t('meta.description'),
+    image: {
+      url: `${settings.siteUrl}/og-${locale.value}.png`,
+      width: 1200,
+      height: 630,
+      alt: t('hero.screenshot'),
+    },
   }),
 )
 </script>

@@ -7,6 +7,7 @@ import { CircleAlert, RefreshCw } from '@lucide/vue'
 // already there shows above the content.
 const props = defineProps<{
   title: string
+  description?: string
   status: ViewStatus
   error?: unknown
   emptyTitle: string
@@ -22,7 +23,10 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
 <template>
   <section class="flex flex-col gap-6" :aria-busy="status === 'loading'">
     <header class="flex flex-wrap items-end justify-between gap-4">
-      <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ title }}</h1>
+      <div class="flex max-w-2xl flex-col gap-1">
+        <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ title }}</h1>
+        <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
+      </div>
       <div class="flex flex-wrap items-end gap-3">
         <slot name="filters" />
       </div>
@@ -67,5 +71,7 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
       </UiAlert>
       <slot />
     </template>
+    <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
+    <slot name="dialogs" />
   </section>
 </template>

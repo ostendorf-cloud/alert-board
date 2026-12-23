@@ -45,11 +45,13 @@ tasks:
       - check:docs-test
       - check:docs-typecheck
       - check:landing-build
+      - check:landing-e2e
       - check:landing-i18n
       - check:landing-lint
       - check:landing-test
       - check:landing-typecheck
       - check:web-build
+      - check:web-e2e
       - check:web-format
       - check:web-generate
       - check:web-i18n
@@ -514,6 +516,13 @@ tasks:
     cmds:
       - task: build:landing
 
+  check:landing-e2e:
+    desc: Playwright tests with axe of the built landing page, in Chromium
+    deps: [build:landing]
+    cmds:
+      - pnpm --filter @alert-board/landing exec playwright install chromium
+      - pnpm --filter @alert-board/landing exec playwright test
+
   check:landing-i18n:
     desc: Both languages of the landing page have the same keys, no key is unused and no template holds fixed text
     deps: [install:web]
@@ -542,6 +551,13 @@ tasks:
     desc: The web app builds as static files
     cmds:
       - task: build:web
+
+  check:web-e2e:
+    desc: Playwright tests with axe of the built web app against a mock API, in Chromium
+    deps: [build:web]
+    cmds:
+      - pnpm --filter @alert-board/web exec playwright install chromium
+      - pnpm --filter @alert-board/web exec playwright test
 
   check:web-format:
     desc: Prettier check of the web workspace

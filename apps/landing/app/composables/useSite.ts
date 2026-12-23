@@ -18,7 +18,7 @@ export function useSiteLinks() {
     const repository = settings.repositoryUrl || null
     return {
       docs: docsLink(settings, locale.value),
-      start: docsLink(settings, locale.value, '/getting-started'),
+      start: docsLink(settings, locale.value, '/getting-started/run-alert-board'),
       repository,
       license: repository ? `${repository}/blob/main/LICENSE` : null,
       // The legal pages have no default: no address, no link.

@@ -7,6 +7,7 @@ useHead({ title: () => t('nav.settings') })
 <template>
   <section class="flex max-w-3xl flex-col gap-6">
     <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('nav.settings') }}</h1>
+    <SettingsAccount />
     <SettingsAppearance />
   </section>
 </template>

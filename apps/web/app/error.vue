@@ -8,16 +8,22 @@ const props = defineProps<{ error: NuxtError }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 
-type Kind = 'settings' | 'page'
-const kind = computed<Kind>(() => (props.error.statusMessage === 'settings' ? 'settings' : 'page'))
+type Kind = 'settings' | 'unreachable' | 'page'
+const kind = computed<Kind>(() => {
+  if (props.error.statusMessage === 'settings') return 'settings'
+  if (props.error.statusMessage === 'unreachable') return 'unreachable'
+  return 'page'
+})
 
 // The keys are declared with messageKey, so that the i18n check can see them.
 const titles: Record<Kind, string> = {
   settings: messageKey('errors.settings.title'),
+  unreachable: messageKey('errors.unreachable.title'),
   page: messageKey('errors.page.title'),
 }
 const texts: Record<Kind, string> = {
   settings: messageKey('errors.settings.text'),
+  unreachable: messageKey('errors.unreachable.text'),
   page: messageKey('errors.page.text'),
 }
 </script>

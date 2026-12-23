@@ -53,6 +53,14 @@
     ".npmrc",
     "build/landing/**"
   ],
+  "landing-e2e": [
+    "apps/landing/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/landing/**"
+  ],
   "landing-i18n": [
     "apps/landing/**",
     "apps/web/scripts/**",
@@ -86,6 +94,15 @@
     ".npmrc"
   ],
   "web-build": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/web/**"
+  ],
+  "web-e2e": [
     "apps/web/**",
     "packages/api-client/**",
     "package.json",

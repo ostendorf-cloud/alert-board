@@ -3,8 +3,8 @@
     "name": "alert-board"
   },
   "meta": {
-    "title": "alert-board, eine HTTP-API mit Web-App und Dokumentation",
-    "description": "alert-board ist eine HTTP-API, die eine OpenAPI-Datei beschreibt, mit einer Web-App auf Deutsch und Englisch, Dokumentation und Container-Images."
+    "title": "alert-board, ein Board für Alerts von Alertmanager und Uptime Kuma",
+    "description": "Ein selbst betriebenes Board für die Alerts von Alertmanager und Uptime Kuma, mit Heartbeats, Telegram-Nachrichten und einer API, die mit einem Token liest."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -26,60 +26,76 @@
     "system": "System"
   },
   "hero": {
-    "eyebrow": "HTTP-API",
-    "title": "Eine API, eine Web-App und Dokumentation in einem Repository",
-    "lead": "alert-board beschreibt seine API in api/openapi.yaml. Die Web-App ruft sie über einen generierten TypeScript-Client auf und spricht Deutsch und Englisch.",
+    "eyebrow": "Alert-Board zum Selbstbetreiben",
+    "title": "Ein Board für die Alerts von Alertmanager und Uptime Kuma",
+    "lead": "Beide senden an alert-board. Ein Heartbeat öffnet einen Alert, wenn ein Dienst sich nicht mehr meldet. Telegram bekommt eine Nachricht, und ein API-Token liest dieselben Alerts.",
     "start": "Dokumentation lesen",
-    "source": "Quellcode ansehen"
+    "source": "Quellcode ansehen",
+    "screenshot": "Das Board von alert-board mit Beispieldaten: offene Alerts nach Quelle gruppiert, kritische zuerst, jeder mit Beginn und letzter Meldung."
+  },
+  "run": {
+    "label": "Wege, alert-board zu starten",
+    "compose": "Compose",
+    "helm": "Helm",
+    "composeNote": "Läuft auf deinem Rechner mit einem Anmelde-Stub. Du brauchst mise und Podman oder Docker.",
+    "helmNote": "Noch sind weder Images noch Chart veröffentlicht. Lade die Images in deine Registry und schreibe values.yaml wie in der Dokumentation beschrieben."
   },
   "features": {
-    "eyebrow": "Was drin ist",
-    "title": "Ein Repository für den ganzen Dienst",
-    "intro": "Jeder Teil hat einen eigenen Ordner, eigene Prüfungen und ein eigenes Container-Image.",
-    "contract": {
-      "title": "Ein API-Vertrag",
-      "text": "api/openapi.yaml beschreibt jede Operation. Der Go-Server und der TypeScript-Client werden daraus generiert."
+    "eyebrow": "Was es tut",
+    "title": "Sieh, was gerade nicht stimmt",
+    "intro": "alert-board sammelt, was dein Monitoring schon meldet. Es wertet keine Metriken aus und ersetzt den Alertmanager nicht.",
+    "board": {
+      "title": "Ein Board",
+      "text": "Offene Alerts sind nach Quelle gruppiert, die kritischen zuerst. Die Seite aktualisiert sich, wenn eine Lieferung ankommt."
     },
-    "app": {
-      "title": "Eine Web-App",
-      "text": "Die App zeigt Lade-, Leer- und Fehlerzustände, folgt der Sprache im Pfad und bietet hellen, dunklen und System-Farbmodus."
+    "sources": {
+      "title": "Quellen senden",
+      "text": "Alertmanager und Uptime Kuma schicken Webhooks mit einem Token. alert-board braucht keinen Zugang in dein Netz."
     },
-    "docs": {
-      "title": "Dokumentation",
-      "text": "Die Seiten sind Markdown in docs, auf Deutsch und Englisch. Die Site wird daraus gebaut und verlinkt die API-Referenz."
+    "heartbeats": {
+      "title": "Heartbeats",
+      "text": "Ein Dienst ruft regelmäßig seine Adresse auf. Bleiben die Aufrufe länger als die Toleranz aus, öffnet sich ein kritischer Alert."
     },
-    "images": {
-      "title": "Container-Images",
-      "text": "Die Web-App, diese Seite und die Dokumentation sind statische Dateien auf static-server. Die API hat ein eigenes Image."
+    "messages": {
+      "title": "Telegram-Nachrichten",
+      "text": "Ein Alert, der öffnet, und einer, der behoben ist, senden je eine Nachricht. Heartbeats senden immer, und jede Quelle hat ihren eigenen Schalter."
+    },
+    "api": {
+      "title": "Eine API zum Lesen",
+      "text": "Ein Token liest Alerts und Heartbeats und kann nichts ändern, für ein Skript oder ein Modell. api/openapi.yaml beschreibt jedes Feld."
+    },
+    "states": {
+      "title": "Stille heißt nicht gesund",
+      "text": "Ein Alert, den eine Quelle nicht mehr wiederholt, endet als nicht mehr gemeldet, nie als behoben. Ein leeres Board zeigt, wann jede Quelle zuletzt geliefert hat."
     }
   },
   "how": {
     "eyebrow": "So funktioniert es",
-    "title": "Vom Vertrag bis zum Bildschirm",
-    "intro": "Eine Änderung beginnt in einer Datei und erreicht jeden Teil.",
-    "contract": {
-      "title": "Den Vertrag ändern",
-      "text": "Füge in api/openapi.yaml eine Operation hinzu oder ändere sie. Die Prüfung des Vertrags schlägt fehl, bis der generierte Code aktuell ist."
+    "title": "Vom Webhook zum Board",
+    "intro": "Eine Quelle verbindest du einmal.",
+    "create": {
+      "title": "Quelle anlegen",
+      "text": "Die App zeigt den Token einmal, in einer fertigen Konfiguration für Alertmanager oder Uptime Kuma."
     },
-    "client": {
-      "title": "Den Client generieren",
-      "text": "Führe task generate:web-client aus. Der TypeScript-Client in packages/api-client folgt dem Vertrag."
+    "deliver": {
+      "title": "Konfiguration kopieren",
+      "text": "Füge sie in die Quelle ein. Jede Lieferung öffnet, aktualisiert oder behebt einen Alert."
     },
-    "app": {
-      "title": "In der App nutzen",
-      "text": "Eine Abfrage in apps/web ruft den Client auf. Die Ansicht zeigt die Antwort, den Leerzustand oder den Fehler."
+    "read": {
+      "title": "Board lesen",
+      "text": "Öffne die Web-App, warte auf die Telegram-Nachricht oder lies die Alerts mit einem API-Token."
     }
   },
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Das Repository enthält die Container-Images und ein Helm-Chart. Du wählst den Host, die Domain und die Adresse der API.",
-    "security": "Die Web-App besteht aus statischen Dateien und enthält kein Geheimnis. Sie ruft die API unter einer Adresse auf, die du beim Start des Containers setzt.",
-    "license": "Die Lizenz liegt im Repository"
+    "intro": "Das Repository baut die Container-Images und enthält ein Helm-Chart. Die Daten bleiben in deiner PostgreSQL-Datenbank.",
+    "security": "Anmelden können sich nur die E-Mail-Adressen deiner Erlaubnisliste, über deinen OpenID-Connect-Anbieter. Tokens sind als Hash gespeichert und der Bot-Token für Telegram ist verschlüsselt.",
+    "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
   "cta": {
-    "title": "Beginne mit der Dokumentation",
-    "text": "Die erste Anleitung startet den Dienst auf deinem Rechner und ruft die API aus der App auf."
+    "title": "Starte es auf deinem Rechner",
+    "text": "Die erste Anleitung startet alert-board mit Compose und meldet dich an."
   },
   "footer": {
     "text": "Quellcode und Lizenz liegen im Repository.",
@@ -89,12 +105,12 @@
     "github": "GitHub",
     "licenseLink": "Lizenz",
     "imprint": "Impressum",
-    "privacy": "Datenschutzerklärung",
-    "newTab": "(öffnet in einem neuen Tab)"
+    "privacy": "Datenschutz",
+    "newTab": "(öffnet in neuem Tab)"
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
-    "text": "Unter dieser Adresse hat die Site keine Seite. Gehe zur Startseite und mache von dort weiter.",
+    "text": "Unter dieser Adresse hat die Website keine Seite. Gehe zur Startseite und mache von dort weiter.",
     "home": "Zur Startseite"
   }
 }

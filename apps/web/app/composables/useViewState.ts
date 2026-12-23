@@ -18,23 +18,3 @@ export function useViewState(
 ) {
   return computed(() => pickViewStatus(query.status.value, toValue(count)))
 }
-
-/**
- * A string query parameter that lives in the URL. `null` means the parameter is absent. An empty
- * string means it is there without a value, for example `?name=`.
- */
-export function useQueryParam(name: string) {
-  const route = useRoute()
-  const router = useRouter()
-  return computed<string | null>({
-    get() {
-      const value = route.query[name]
-      const first = Array.isArray(value) ? value[0] : value
-      return typeof first === 'string' ? first : null
-    },
-    set(value) {
-      const query = { ...route.query, [name]: value ?? undefined }
-      void router.replace({ query })
-    },
-  })
-}

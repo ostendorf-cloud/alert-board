@@ -17,6 +17,7 @@ const links = useSiteLinks()
       <p class="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl">
         {{ t('hero.lead') }}
       </p>
+      <RunSwitch class="mt-8 text-left" />
       <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
         <UiButton v-if="links.start" as-child size="lg">
           <a :href="links.start">{{ t('hero.start') }}<ArrowRight aria-hidden="true" /></a>
@@ -26,5 +27,6 @@ const links = useSiteLinks()
         </UiButton>
       </div>
     </div>
+    <BoardScreenshot class="mx-auto mt-14 max-w-5xl" />
   </section>
 </template>

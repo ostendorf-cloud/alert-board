@@ -1,0 +1,144 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { ArrowLeft, ExternalLink } from '@lucide/vue'
+
+const { t } = useI18n()
+const route = useRoute()
+const localePath = useLocalePath()
+const { dateTime, relative } = useFormat()
+const now = useNow()
+const notify = useNotify()
+
+const id = computed(() => String((route.params as { id?: string }).id ?? ''))
+const query = useAlertQuery(id)
+const alert = computed(() => query.data.value)
+useHead({ title: () => alert.value?.title ?? t('alert.title') })
+
+const status = computed(() => pickViewStatus(query.status.value, alert.value ? 1 : 0))
+const link = computed(() => safeLink(alert.value?.link))
+const labels = computed(() =>
+  Object.entries(alert.value?.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+)
+
+const { resolveAlert } = useMutations()
+const confirming = ref(false)
+async function resolve() {
+  try {
+    await resolveAlert.mutateAsync(id.value)
+    notify.success(t('alert.resolve.done'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <div>
+      <UiButton as-child variant="ghost" size="sm" class="-ml-2 max-md:h-11">
+        <NuxtLink :to="localePath('/')">
+          <ArrowLeft aria-hidden="true" />
+          {{ t('alert.back') }}
+        </NuxtLink>
+      </UiButton>
+    </div>
+    <ViewFrame
+      :title="alert?.title ?? t('alert.title')"
+      :status="status"
+      :error="query.error.value"
+      :empty-title="t('alert.title')"
+      :empty-text="t('errors.code.notFound')"
+      @retry="query.refetch()"
+    >
+      <template v-if="alert?.state === 'open'" #filters>
+        <UiButton variant="outline" class="max-md:h-11" @click="confirming = true">
+          {{ t('alert.resolve.action') }}
+        </UiButton>
+      </template>
+
+      <template v-if="alert">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <SeverityBadge :severity="alert.severity" />
+          <UiBadge variant="outline">{{ t(`alertState.${alert.state}`) }}</UiBadge>
+          <span class="text-sm text-muted-foreground">
+            {{ alert.source.name }}, {{ t(`sourceKind.${alert.source.kind}`) }}
+          </span>
+        </div>
+        <p v-if="alert.description" class="max-w-2xl break-words whitespace-pre-line">
+          {{ alert.description }}
+        </p>
+        <p v-if="alert.link">
+          <a
+            v-if="link"
+            :href="link"
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            class="inline-flex items-center gap-1.5 rounded-sm break-all text-primary underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {{ t('alert.link') }}
+            <ExternalLink class="size-4 shrink-0" aria-hidden="true" />
+            <span class="sr-only">{{ t('legal.newTab') }}</span>
+          </a>
+          <span v-else class="break-all text-muted-foreground">{{ alert.link }}</span>
+        </p>
+
+        <dl class="grid gap-x-6 gap-y-2 text-sm tabular-nums sm:grid-cols-[10rem_1fr]">
+          <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
+          <dd>{{ dateTime(alert.started_at) }}</dd>
+          <template v-if="alert.ended_at">
+            <dt class="text-muted-foreground">{{ t('alert.ended') }}</dt>
+            <dd>{{ dateTime(alert.ended_at) }}</dd>
+          </template>
+          <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
+          <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
+        </dl>
+
+        <section v-if="labels.length > 0" aria-labelledby="alert-labels">
+          <h2 id="alert-labels" class="mb-2 font-semibold">{{ t('alert.labels') }}</h2>
+          <dl class="divide-y rounded-lg border font-mono text-xs">
+            <div
+              v-for="[name, value] in labels"
+              :key="name"
+              class="flex flex-col gap-1 p-3 sm:flex-row sm:gap-4"
+            >
+              <dt class="break-all text-muted-foreground sm:w-48 sm:shrink-0">{{ name }}</dt>
+              <dd class="min-w-0 break-all">{{ value }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section aria-labelledby="alert-history">
+          <h2 id="alert-history" class="mb-2 font-semibold">{{ t('alert.history.title') }}</h2>
+          <ol class="divide-y rounded-lg border text-sm tabular-nums">
+            <li
+              v-for="episode in alert.episodes"
+              :key="episode.id"
+              class="flex flex-wrap justify-between gap-2 p-3"
+            >
+              <span>
+                {{ dateTime(episode.started_at) }}
+                <template v-if="episode.ended_at">
+                  {{ t('alert.history.until', { time: dateTime(episode.ended_at) }) }}
+                </template>
+              </span>
+              <span class="text-muted-foreground">
+                {{ episode.ending ? t(`ending.${episode.ending}`) : t('alert.history.running') }}
+              </span>
+            </li>
+          </ol>
+        </section>
+      </template>
+
+      <template #dialogs>
+        <ConfirmDialog
+          v-model:open="confirming"
+          :title="t('alert.resolve.title', { title: alert?.title ?? '' })"
+          :description="t('alert.resolve.text')"
+          :confirm-label="t('alert.resolve.action')"
+          :destructive="false"
+          @confirm="resolve"
+        />
+      </template>
+    </ViewFrame>
+  </div>
+</template>

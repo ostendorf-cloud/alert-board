@@ -2,12 +2,12 @@
 <script setup lang="ts">
 import { ListOrdered } from '@lucide/vue'
 
-// The steps from the contract to the screen. The keys are written out, so the check for unused keys sees them.
+// The steps from a source to the board. The keys are written out, so the check for unused keys sees them.
 const { t } = useI18n()
 const steps = [
-  { title: 'how.contract.title', text: 'how.contract.text' },
-  { title: 'how.client.title', text: 'how.client.text' },
-  { title: 'how.app.title', text: 'how.app.text' },
+  { title: 'how.create.title', text: 'how.create.text' },
+  { title: 'how.deliver.title', text: 'how.deliver.text' },
+  { title: 'how.read.title', text: 'how.read.text' },
 ]
 </script>
 

@@ -1,0 +1,155 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { Plus } from '@lucide/vue'
+import type { Token, TokenSecret } from '@alert-board/api-client'
+
+const { t } = useI18n()
+const { dateTime } = useFormat()
+const notify = useNotify()
+const session = useSessionStore()
+const { $settings } = useNuxtApp()
+useHead({ title: () => t('tokens.title') })
+
+const query = useTokensQuery()
+const items = computed(() => query.data.value ?? [])
+const status = useViewState(query, () => items.value.length)
+const { createToken, revokeToken } = useMutations()
+
+const creating = ref(false)
+const name = ref('')
+const nameError = ref<string>()
+const failure = ref<unknown>(null)
+const secret = ref<TokenSecret | null>(null)
+
+function create() {
+  name.value = ''
+  nameError.value = undefined
+  failure.value = null
+  creating.value = true
+}
+
+async function submit() {
+  nameError.value = name.value.trim() ? undefined : messageKey('form.required')
+  if (nameError.value) return
+  failure.value = null
+  try {
+    const created = await createToken.mutateAsync(name.value.trim())
+    creating.value = false
+    secret.value = created
+  } catch (error) {
+    failure.value = error
+  }
+}
+
+const revoking = ref<Token | null>(null)
+async function revoke() {
+  const token = revoking.value
+  if (!token) return
+  try {
+    await revokeToken.mutateAsync(token.id)
+    notify.success(t('tokens.revoke.done'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+
+const revokeOpen = computed({
+  get: () => revoking.value !== null,
+  set: (open) => {
+    if (!open) revoking.value = null
+  },
+})
+const secretOpen = computed({
+  get: () => secret.value !== null,
+  set: (open) => {
+    if (!open) secret.value = null
+  },
+})
+</script>
+
+<template>
+  <ViewFrame
+    :title="t('tokens.title')"
+    :description="t('tokens.text')"
+    :status="status"
+    :error="query.error.value"
+    :empty-title="t('tokens.empty.title')"
+    :empty-text="t('tokens.empty.text')"
+    @retry="query.refetch()"
+  >
+    <template #filters>
+      <UiButton class="max-md:h-11" @click="create">
+        <Plus aria-hidden="true" />
+        {{ t('tokens.create.action') }}
+      </UiButton>
+    </template>
+    <template #empty-action>
+      <UiButton @click="create">{{ t('tokens.create.action') }}</UiButton>
+    </template>
+
+    <ul class="divide-y rounded-lg border bg-card">
+      <li v-for="token in items" :key="token.id" class="flex flex-wrap items-start justify-between gap-3 p-4">
+        <div class="min-w-0">
+          <h2 class="font-semibold break-words">{{ token.name }}</h2>
+          <p class="text-sm text-muted-foreground">
+            {{ t('tokens.created', { time: dateTime(token.created_at) }) }}
+          </p>
+          <p class="text-sm text-muted-foreground">
+            {{
+              token.last_used_at
+                ? t('tokens.lastUsed', { time: dateTime(token.last_used_at) })
+                : t('tokens.neverUsed')
+            }}
+          </p>
+        </div>
+        <UiBadge v-if="token.revoked_at" variant="secondary">
+          {{ t('tokens.revoked', { time: dateTime(token.revoked_at) }) }}
+        </UiBadge>
+        <UiButton v-else variant="outline" size="sm" class="max-md:h-11" @click="revoking = token">
+          {{ t('tokens.revoke.action') }} <span class="sr-only">{{ token.name }}</span>
+        </UiButton>
+      </li>
+    </ul>
+
+    <template #dialogs>
+      <FormDialog
+        v-model:open="creating"
+        :title="t('tokens.create.title')"
+        :description="t('tokens.create.text')"
+        :submit-label="t('tokens.create.action')"
+        :failure="failure"
+        :busy="createToken.asyncStatus.value === 'loading'"
+        @submit="submit"
+      >
+        <TextField
+          v-model="name"
+          :label="t('form.name')"
+          :hint="t('tokens.create.nameHint')"
+          :error="nameError"
+          :maxlength="80"
+          required
+        />
+      </FormDialog>
+      <SecretDialog
+        v-model:open="secretOpen"
+        :title="t('tokens.secret.title', { name: secret?.token.name ?? '' })"
+        :description="t('tokens.secret.once')"
+      >
+        <template v-if="secret">
+          <CopyBlock :label="t('tokens.secret.value')" :value="secret.value" />
+          <CopyBlock
+            :label="t('tokens.secret.example')"
+            :value="curlExample($settings.api_url, session.organization?.id ?? '', secret.value)"
+          />
+        </template>
+      </SecretDialog>
+      <ConfirmDialog
+        v-model:open="revokeOpen"
+        :title="t('tokens.revoke.title', { name: revoking?.name ?? '' })"
+        :description="t('tokens.revoke.text')"
+        :confirm-label="t('tokens.revoke.action')"
+        @confirm="revoke"
+      />
+    </template>
+  </ViewFrame>
+</template>

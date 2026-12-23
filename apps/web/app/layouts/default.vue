@@ -3,6 +3,7 @@
 const { t } = useI18n()
 
 useFocusMainHeading()
+useLiveEvents()
 </script>
 
 <template>
@@ -14,9 +15,10 @@ useFocusMainHeading()
         <CustomSidebarTrigger :label="t('nav.toggle')" />
         <span class="font-semibold">{{ t('app.name') }}</span>
       </header>
-      <div class="flex-1 p-4 md:p-8">
+      <div class="w-full max-w-5xl flex-1 p-4 md:p-8">
         <slot />
       </div>
     </UiSidebarInset>
+    <UiToaster />
   </UiSidebarProvider>
 </template>

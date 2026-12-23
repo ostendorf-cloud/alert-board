@@ -9,11 +9,18 @@
     "label": "Main",
     "sidebar": "Sidebar",
     "toggle": "Toggle the sidebar",
-    "hello": "Hello",
+    "board": "Board",
+    "heartbeats": "Heartbeats",
+    "sources": "Sources",
+    "notifications": "Notifications",
+    "tokens": "API tokens",
     "settings": "Settings"
   },
+  "userMenu": {
+    "label": "Open your menu",
+    "signOut": "Sign out"
+  },
   "preferences": {
-    "menu": "Preferences",
     "language": "Language",
     "languageNow": "Language: {name}",
     "theme": "Color mode",
@@ -24,7 +31,327 @@
     "dark": "Dark",
     "system": "System"
   },
+  "legal": {
+    "label": "Legal",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "newTab": "(opens in a new tab)"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "text": "You sign in with your account at the provider of this installation. Only addresses that the operator allows get in.",
+    "button": "Sign in",
+    "error": {
+      "notAllowed": "This e-mail address is not allowed here, or the provider has not verified it. Ask the operator to add it, then sign in again.",
+      "failed": "The sign-in did not finish. Start it again.",
+      "unavailable": "The sign-in provider does not answer. Try again in a few minutes."
+    }
+  },
+  "severity": {
+    "critical": "Critical",
+    "warning": "Warning",
+    "info": "Info",
+    "unknown": "Unknown"
+  },
+  "alertState": {
+    "open": "Open",
+    "resolved": "Resolved",
+    "stale": "No longer reported"
+  },
+  "heartbeatState": {
+    "waiting": "Waiting for the first ping",
+    "up": "Up",
+    "down": "Down",
+    "paused": "Paused"
+  },
+  "ending": {
+    "resolved": "Resolved by the source",
+    "manual": "Resolved by hand",
+    "stale": "No longer reported",
+    "removed": "Source removed or paused"
+  },
+  "sourceKind": {
+    "alertmanager": "Alertmanager",
+    "uptime_kuma": "Uptime Kuma",
+    "heartbeat": "Heartbeat"
+  },
+  "unit": {
+    "seconds": "Seconds",
+    "minutes": "Minutes",
+    "hours": "Hours",
+    "days": "Days"
+  },
+  "board": {
+    "title": "Board",
+    "truncated": "The list shows {count} alerts. Choose a source or a severity to see the others.",
+    "filter": {
+      "state": "State",
+      "severity": "Severity",
+      "source": "Source",
+      "allSeverities": "All severities",
+      "allSources": "All sources"
+    },
+    "row": {
+      "open": "Started",
+      "resolved": "Resolved",
+      "stale": "Ended",
+      "lastSeen": "Last seen"
+    },
+    "empty": {
+      "none": {
+        "title": "No sources yet",
+        "text": "Nothing can report to this board yet. Create a source for Alertmanager or Uptime Kuma."
+      },
+      "quiet": {
+        "title": "No open alerts",
+        "text": "Check below that each source still delivers. A source that stopped delivering looks as quiet as a healthy one."
+      },
+      "filtered": {
+        "title": "No alerts match the filters",
+        "text": "Change the filters or clear them.",
+        "action": "Clear filters"
+      },
+      "lastDelivery": "Last delivery",
+      "neverDelivered": "Never delivered",
+      "lastPing": "Last ping",
+      "neverPinged": "Never pinged"
+    }
+  },
+  "alert": {
+    "title": "Alert",
+    "back": "Back to the board",
+    "link": "Open at the source",
+    "started": "Started",
+    "ended": "Ended",
+    "lastSeen": "Last seen",
+    "labels": "Labels",
+    "history": {
+      "title": "History",
+      "until": "to {time}",
+      "running": "Running"
+    },
+    "resolve": {
+      "action": "Resolve",
+      "title": "Resolve {title}?",
+      "text": "The alert ends as resolved by hand. The source is not told, and a new report opens the alert again.",
+      "done": "The alert is resolved."
+    }
+  },
+  "actions": {
+    "edit": "Edit",
+    "delete": "Delete",
+    "save": "Save"
+  },
+  "form": {
+    "name": "Name",
+    "required": "Fill in this field."
+  },
+  "dialog": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "done": "Done"
+  },
+  "copy": {
+    "action": "Copy",
+    "done": "Copied"
+  },
+  "sources": {
+    "title": "Sources",
+    "text": "A source is a system that sends its alerts to the board. Each source has a token of its own.",
+    "lastDelivery": "last delivery",
+    "neverDelivered": "never delivered",
+    "empty": {
+      "title": "No sources yet",
+      "text": "Create a source, then copy its configuration into Alertmanager or Uptime Kuma."
+    },
+    "notify": {
+      "label": "Send notifications",
+      "hint": "Send a message to every channel when an alert of this source opens or resolves.",
+      "on": "{name} now sends notifications.",
+      "off": "{name} no longer sends notifications."
+    },
+    "field": {
+      "kind": "Kind",
+      "nameHint": "Name the system, for example Cluster.",
+      "hours": "Hours until no longer reported",
+      "hoursHint": "An alert that the source does not repeat within this time ends as no longer reported. Alerts of Uptime Kuma monitors never do."
+    },
+    "create": {
+      "action": "Create source",
+      "title": "Create a source",
+      "text": "Choose what delivers and give it a name. Notifications are off until you switch them on."
+    },
+    "edit": {
+      "title": "Edit the source",
+      "text": "Change the name, or how long an alert may go unrepeated.",
+      "hoursRange": "Enter a whole number from 1 to 720.",
+      "done": "The source is saved."
+    },
+    "setup": {
+      "title": "Configure {name}",
+      "once": "Copy this now. The token is shown only this once.",
+      "alertmanager": {
+        "config": "Alertmanager configuration",
+        "hint": "Merge this into your configuration. Keep repeat_interval below {hours} hours, or open alerts end as no longer reported."
+      },
+      "kuma": {
+        "steps": "In Uptime Kuma, add a notification of the type Webhook with the request body application/json. Enter the two values below and switch it on for your monitors.",
+        "url": "Post URL",
+        "headers": "Additional headers"
+      }
+    },
+    "token": {
+      "action": "New token",
+      "title": "Replace the token of {name}?",
+      "text": "The old token stops working at once. Deliveries fail until the source has the new one."
+    },
+    "delete": {
+      "action": "Delete source",
+      "title": "Delete the source {name}?",
+      "text": "Its token stops working and its open alerts end. Their history stays.",
+      "done": "The source is deleted."
+    }
+  },
+  "heartbeats": {
+    "title": "Heartbeats",
+    "text": "A Heartbeat expects a service to call its address regularly. When the calls stop, a critical alert opens and every channel gets a message.",
+    "lastPing": "Last ping",
+    "never": "Never",
+    "deadline": "Alert if no ping by",
+    "empty": {
+      "title": "No Heartbeats yet",
+      "text": "Create a Heartbeat for a service that must not fail without notice, for example your monitoring."
+    },
+    "field": {
+      "nameHint": "Name the service that pings, for example Uptime Kuma.",
+      "interval": "Interval",
+      "intervalUnit": "Unit of the interval",
+      "intervalHint": "How often the service pings.",
+      "intervalRange": "Enter a whole number that gives 30 seconds to 31 days.",
+      "grace": "Grace period",
+      "graceUnit": "Unit of the grace period",
+      "graceHint": "How late a ping may be before the alert opens.",
+      "graceRange": "Enter a whole number that gives at most 7 days."
+    },
+    "create": {
+      "action": "Create Heartbeat",
+      "title": "Create a Heartbeat",
+      "text": "Set how often the service pings and how late it may be."
+    },
+    "edit": {
+      "title": "Edit the Heartbeat",
+      "text": "Change the name or the times.",
+      "done": "The Heartbeat is saved."
+    },
+    "setup": {
+      "title": "Ping address of {name}",
+      "once": "Copy this now. The address holds a secret and is shown only this once.",
+      "address": "Ping address",
+      "kuma": "In Uptime Kuma, add an HTTP monitor with this address and the same interval. A GET or a POST request counts as a ping.",
+      "watchdog": "Alertmanager configuration for the Watchdog alert"
+    },
+    "pause": {
+      "action": "Pause",
+      "title": "Pause {name}?",
+      "text": "No alert opens while it is paused, and its open alert ends.",
+      "done": "{name} is paused."
+    },
+    "resume": {
+      "action": "Resume",
+      "done": "{name} waits for its next ping."
+    },
+    "token": {
+      "action": "New address",
+      "title": "Replace the ping address of {name}?",
+      "text": "The old address stops working at once. The Heartbeat misses pings until the service has the new one."
+    },
+    "delete": {
+      "action": "Delete Heartbeat",
+      "title": "Delete the Heartbeat {name}?",
+      "text": "Its ping address stops working and its open alert ends. The history stays.",
+      "done": "The Heartbeat is deleted."
+    }
+  },
+  "channels": {
+    "title": "Notifications",
+    "text": "Telegram chats that get a message when an alert opens or resolves. Heartbeats always send. A source sends only when its switch Send notifications is on.",
+    "summary": "Telegram chat {chat}, messages in {language}",
+    "lastError": "A message failed {time}:",
+    "empty": {
+      "title": "No channels yet",
+      "text": "Add a Telegram chat, so that alert-board can reach you."
+    },
+    "field": {
+      "nameHint": "Name who reads the chat, for example On call.",
+      "token": "Bot token",
+      "tokenHint": "Create a bot with {'@'}BotFather in Telegram and paste its token. It is stored encrypted and never shown again.",
+      "tokenKeep": "Paste a new token to replace the stored one. Leave it empty to keep it.",
+      "chat": "Chat ID",
+      "chatHint": "Add the bot to the chat, then enter the number of the chat. A group starts with -100.",
+      "language": "Language of the messages",
+      "languageHint": "Choose the language in which this chat gets its messages."
+    },
+    "create": {
+      "action": "Add channel",
+      "title": "Add a Telegram channel",
+      "text": "Connect a bot and a chat that receive the messages.",
+      "done": "The channel is added. Send a test message to check it."
+    },
+    "edit": {
+      "title": "Edit the channel",
+      "text": "Change where the messages go.",
+      "done": "The channel is saved."
+    },
+    "test": {
+      "action": "Send test message",
+      "done": "Telegram accepted the message for {name}."
+    },
+    "delete": {
+      "action": "Delete channel",
+      "title": "Delete the channel {name}?",
+      "text": "No further message goes to it, and the stored bot token is erased.",
+      "done": "The channel is deleted."
+    }
+  },
+  "tokens": {
+    "title": "API tokens",
+    "text": "A token lets a script or a model read the alerts and Heartbeats of your organization. It cannot change anything.",
+    "created": "Created {time}",
+    "lastUsed": "Last used {time}",
+    "neverUsed": "Never used",
+    "revoked": "Revoked {time}",
+    "empty": {
+      "title": "No API tokens yet",
+      "text": "Create a token to read the board with curl or with a model."
+    },
+    "create": {
+      "action": "Create token",
+      "title": "Create an API token",
+      "text": "The token reads alerts and Heartbeats.",
+      "nameHint": "Name what uses it, for example Model."
+    },
+    "secret": {
+      "title": "Token {name}",
+      "once": "Copy this now. The token is shown only this once.",
+      "value": "Token",
+      "example": "Read the open alerts"
+    },
+    "revoke": {
+      "action": "Revoke",
+      "title": "Revoke the token {name}?",
+      "text": "Whatever uses it can no longer read, at once.",
+      "done": "The token is revoked."
+    }
+  },
   "settings": {
+    "account": {
+      "title": "Account",
+      "text": "Your name and address come from the sign-in provider.",
+      "name": "Name",
+      "email": "E-mail",
+      "organization": "Organization",
+      "none": "Not set"
+    },
     "appearance": {
       "title": "Appearance",
       "text": "Choose the language and the color mode of this browser. Both are stored here and apply to every page of the app. System follows the setting of your device."
@@ -38,31 +365,31 @@
     }
   },
   "errors": {
-    "network": "The API does not answer. Check that it runs and that api_url in config.json points to it, then try again.",
-    "invalidName": "The API refused the name. Use 1 to 64 characters.",
-    "server": "The API reported an error. Try again in a moment.",
-    "toStart": "Go to the start page",
+    "network": "The API does not answer. Check your connection, then try again.",
+    "toStart": "Go to the board",
+    "code": {
+      "invalidRequest": "The API refused the input. Check the fields and try again.",
+      "unauthenticated": "Your session has ended. Sign in again.",
+      "forbidden": "You are not allowed to do this. Ask an owner of the organization.",
+      "notFound": "This entry no longer exists. Go back and reload the list.",
+      "conflict": "The entry changed in the meantime. Reload the page and try again.",
+      "tooLarge": "The input is too large. Shorten it and try again.",
+      "rateLimited": "Too many requests. Wait a minute, then try again.",
+      "channelFailed": "Telegram did not accept the message. Check the bot token and the chat ID.",
+      "unavailable": "The server cannot do this right now. Try again in a moment.",
+      "server": "The API reported an error. Try again in a moment."
+    },
     "settings": {
       "title": "The settings are missing",
       "text": "The app could not read config.json or its api_url. Set STATIC_SERVER_VAR_API_URL when you start the container, then reload."
     },
+    "unreachable": {
+      "title": "The API does not answer",
+      "text": "Check that the API runs and that api_url in config.json points to it, then try again."
+    },
     "page": {
       "title": "This page does not exist",
-      "text": "The address has no page in this app. Go to the start page and continue from there."
-    }
-  },
-  "hello": {
-    "title": "Hello",
-    "greet": "Greet",
-    "answer": "Answer of the API",
-    "name": {
-      "label": "Name",
-      "hint": "Leave it empty to greet the world. The API accepts up to 64 characters."
-    },
-    "empty": {
-      "title": "No greeting yet",
-      "text": "Enter a name and choose Greet to ask the API for a greeting. The name goes into the address of this page.",
-      "action": "Greet the world"
+      "text": "The address has no page in this app. Go to the board and continue from there."
     }
   }
 }

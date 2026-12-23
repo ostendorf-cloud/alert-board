@@ -1,18 +1,25 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { Hand, Settings } from '@lucide/vue'
+import { HeartPulse, KeyRound, LayoutList, Plug, Send } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
 
 const items = [
-  { to: '/', icon: Hand, labelKey: 'nav.hello' },
-  { to: '/settings', icon: Settings, labelKey: 'nav.settings' },
+  { to: '/', icon: LayoutList, labelKey: 'nav.board' },
+  { to: '/heartbeats', icon: HeartPulse, labelKey: 'nav.heartbeats' },
+  { to: '/sources', icon: Plug, labelKey: 'nav.sources' },
+  { to: '/notifications', icon: Send, labelKey: 'nav.notifications' },
+  { to: '/tokens', icon: KeyRound, labelKey: 'nav.tokens' },
 ]
 
+// The page of one alert belongs to the board.
 function active(path: string): boolean {
-  return path === '/' ? route.path === localePath('/') : route.path.startsWith(localePath(path))
+  if (path !== '/') return route.path.startsWith(localePath(path))
+  const board = localePath('/').replace(/\/$/, '')
+  const here = route.path.replace(/\/$/, '')
+  return here === board || here.startsWith(`${board}/alerts/`)
 }
 </script>
 
@@ -43,7 +50,10 @@ function active(path: string): boolean {
       </UiSidebarGroup>
     </UiSidebarContent>
     <UiSidebarFooter>
-      <PreferencesMenu />
+      <div class="px-2">
+        <LegalLinks />
+      </div>
+      <UserMenu />
     </UiSidebarFooter>
     <CustomSidebarRail :label="t('nav.toggle')" />
   </UiSidebar>

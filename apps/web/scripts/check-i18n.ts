@@ -7,6 +7,14 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  alertStates,
+  endings,
+  heartbeatStates,
+  severities,
+  sourceKinds,
+} from '../../../packages/api-client/src/index.ts'
+import {
+  checkFamilies,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -55,6 +63,15 @@ const findings: Finding[] = [
     locales.filter((locale) => locale !== source),
   ),
   ...findUnused(sourceKeys, findUsage(sources, sourceKeys)),
+  // Every value of an enum of the contract has a text.
+  ...checkFamilies(sourceKeys, [
+    { prefix: 'severity', values: severities },
+    { prefix: 'alertState', values: alertStates },
+    { prefix: 'heartbeatState', values: heartbeatStates },
+    { prefix: 'ending', values: endings },
+    { prefix: 'sourceKind', values: sourceKinds, extra: ['heartbeat'] },
+    { prefix: 'board.row', values: alertStates, extra: ['lastSeen'] },
+  ]),
 ]
 const defined = new Set(sourceKeys)
 codeFiles.forEach((file, index) => {

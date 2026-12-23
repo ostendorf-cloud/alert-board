@@ -3,8 +3,8 @@
     "name": "alert-board"
   },
   "meta": {
-    "title": "alert-board, an HTTP API with a web app and documentation",
-    "description": "alert-board is an HTTP API described by an OpenAPI file, with a web app in English and German, documentation and container images."
+    "title": "alert-board, one board for Alertmanager and Uptime Kuma alerts",
+    "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that reads with a token."
   },
   "a11y": {
     "skip": "Skip to content"
@@ -26,60 +26,76 @@
     "system": "System"
   },
   "hero": {
-    "eyebrow": "HTTP API",
-    "title": "An API, a web app and documentation in one repository",
-    "lead": "alert-board describes its API in api/openapi.yaml. The web app calls it through a generated TypeScript client and speaks English and German.",
+    "eyebrow": "Self-hosted alert board",
+    "title": "One board for the alerts of Alertmanager and Uptime Kuma",
+    "lead": "Both push to alert-board. A Heartbeat opens an alert when a service stops calling. Telegram gets a message, and an API token reads the same alerts.",
     "start": "Read the documentation",
-    "source": "View the source"
+    "source": "View the source",
+    "screenshot": "The board of alert-board with example data: open alerts grouped by source, critical ones first, each with since when and when it was last seen."
+  },
+  "run": {
+    "label": "Ways to run alert-board",
+    "compose": "Compose",
+    "helm": "Helm",
+    "composeNote": "Runs on your machine with a sign-in stub. You need mise and Podman or Docker.",
+    "helmNote": "No image or chart is published yet. Push the images to your registry and write values.yaml as the documentation describes."
   },
   "features": {
-    "eyebrow": "What it has",
-    "title": "One repository for the whole service",
-    "intro": "Each part has its own folder, its own checks and its own container image.",
-    "contract": {
-      "title": "One API contract",
-      "text": "api/openapi.yaml describes every operation. The Go server and the TypeScript client are generated from it."
+    "eyebrow": "What it does",
+    "title": "See what is wrong now",
+    "intro": "alert-board collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
+    "board": {
+      "title": "One board",
+      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives."
     },
-    "app": {
-      "title": "A web app",
-      "text": "The app shows loading, empty and error states, follows the language in the path and offers light, dark and system color modes."
+    "sources": {
+      "title": "Sources push",
+      "text": "Alertmanager and Uptime Kuma send webhooks with a token. alert-board needs no access into your network."
     },
-    "docs": {
-      "title": "Documentation",
-      "text": "The pages are Markdown in docs, in English and German. The site builds from them and links to the API reference."
+    "heartbeats": {
+      "title": "Heartbeats",
+      "text": "A service calls its address regularly. When the calls stop for longer than the grace period, a critical alert opens."
     },
-    "images": {
-      "title": "Container images",
-      "text": "The web app, this page and the documentation are static files on static-server. The API has its own image."
+    "messages": {
+      "title": "Telegram messages",
+      "text": "An alert that opens and an alert that resolves each send one message. Heartbeats always send, and each source has its own switch."
+    },
+    "api": {
+      "title": "An API that reads",
+      "text": "A token reads alerts and Heartbeats and cannot change anything, for a script or a model. api/openapi.yaml describes every field."
+    },
+    "states": {
+      "title": "Silence is not health",
+      "text": "An alert that a source stops repeating ends as no longer reported, never as resolved. An empty board shows when each source last delivered."
     }
   },
   "how": {
     "eyebrow": "How it works",
-    "title": "From the contract to the screen",
-    "intro": "A change starts in one file and reaches every part.",
-    "contract": {
-      "title": "Change the contract",
-      "text": "Add or change an operation in api/openapi.yaml. The check for the contract fails until the generated code is current."
+    "title": "From a webhook to the board",
+    "intro": "You connect a source once.",
+    "create": {
+      "title": "Create a source",
+      "text": "The app shows the token once, inside a ready configuration for Alertmanager or Uptime Kuma."
     },
-    "client": {
-      "title": "Generate the client",
-      "text": "Run task generate:web-client. The TypeScript client in packages/api-client follows the contract."
+    "deliver": {
+      "title": "Copy the configuration",
+      "text": "Paste it into the source. Each delivery opens, updates or resolves an alert."
     },
-    "app": {
-      "title": "Use it in the app",
-      "text": "A query in apps/web calls the client. The view shows the answer, the empty state or the error."
+    "read": {
+      "title": "Read the board",
+      "text": "Open the web app, wait for the Telegram message, or read the alerts with an API token."
     }
   },
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "The repository holds the container images and a Helm chart. You choose the host, the domain and the API address.",
-    "security": "The web app is static files and holds no secret. It calls the API at an address that you set when you start the container.",
-    "license": "The license is in the repository"
+    "intro": "The repository builds the container images and holds a Helm chart. The data stays in your PostgreSQL database.",
+    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
+    "license": "The source is available under the Elastic License 2.0"
   },
   "cta": {
-    "title": "Start with the documentation",
-    "text": "The first guide runs the service on your machine and calls the API from the app."
+    "title": "Run it on your machine",
+    "text": "The first guide starts alert-board with Compose and signs you in."
   },
   "footer": {
     "text": "The source and the license are in the repository.",
