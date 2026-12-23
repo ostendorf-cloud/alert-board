@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,4 +48,36 @@ func TestUnknownPingsDoNotStopValidOnes(t *testing.T) {
 	want(t, f.send(t, unknown), http.StatusTooManyRequests)
 
 	ping(t, f, hb, http.MethodPost)
+}
+
+// Go cannot write a year outside 0 to 9999 as JSON, so such a time would break the list of alerts.
+func TestExtremeTimes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "alertmanager", false)
+	kuma := p.source(t, "uptime_kuma", false)
+	send := func(body string) {
+		t.Helper()
+		want(t, f.deliver(t, src, []byte(body)), http.StatusNoContent)
+	}
+	before := f.clock.Now().Truncate(time.Microsecond)
+	for name, value := range map[string]string{"late": "9999-12-31T23:59:59-10:00", "early": "0000-01-01T00:00:00+10:00"} {
+		alert := `{"version":"4","alerts":[{"fingerprint":"` + name + `","labels":{},"status":"STATUS","startsAt":"` + value + `","endsAt":"` + value + `"}]}`
+		send(strings.Replace(alert, "STATUS", "firing", 1))
+		send(strings.Replace(alert, "STATUS", "resolved", 1))
+		// An alert that is new and already over stores both times.
+		send(strings.Replace(strings.Replace(alert, "STATUS", "resolved", 1), name, name+"-over", 1))
+	}
+	want(t, f.deliver(t, kuma, []byte(`{"msg":"down","heartbeat":{"status":0,"time":"0000-01-01 00:00:00"},"monitor":{"id":1,"name":"Web"}}`)), http.StatusNoContent)
+
+	alerts := p.alerts(t, "")
+	if len(alerts) != 5 {
+		t.Fatalf("alerts = %d", len(alerts))
+	}
+	for _, a := range alerts {
+		if got := p.alert(t, a.Id); got.StartedAt.Before(before) || got.StartedAt.After(f.clock.Now()) {
+			t.Errorf("%s: started %v, want the time of receipt", got.Title, got.StartedAt)
+		}
+	}
 }

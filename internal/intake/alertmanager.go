@@ -28,7 +28,7 @@ type alertmanagerPayload struct {
 
 func sortedKeys(m map[string]string) []string { return slices.Sorted(maps.Keys(m)) }
 
-// ParseAlertmanager reads a delivery of Alertmanager. now stands for a time that is missing.
+// ParseAlertmanager reads a delivery of Alertmanager. now stands for a time that is missing or out of range.
 func ParseAlertmanager(body []byte, now time.Time) (Delivery, error) {
 	var p alertmanagerPayload
 	if err := json.Unmarshal(body, &p); err != nil || p.Version != "4" || len(p.Alerts) == 0 {
@@ -52,21 +52,14 @@ func ParseAlertmanager(body []byte, now time.Time) (Delivery, error) {
 		default:
 			severity = alert.SeverityUnknown
 		}
-		started := a.StartsAt
-		if started.IsZero() {
-			started = now
-		}
 		report := alert.Report{
 			Key: text(a.Fingerprint, maxKey), Title: text(title, maxTitle),
 			Description: text(a.Annotations["description"], maxDescription), Severity: severity,
 			Labels: labels(a.Labels), Link: link(a.GeneratorURL), GoesStale: true,
-			Firing: a.Status == "firing", Started: started,
+			Firing: a.Status == "firing", Started: sensible(a.StartsAt, now),
 		}
 		if !report.Firing {
-			report.Ended = a.EndsAt
-			if report.Ended.IsZero() {
-				report.Ended = now
-			}
+			report.Ended = sensible(a.EndsAt, now)
 		}
 		d.Reports = append(d.Reports, report)
 	}

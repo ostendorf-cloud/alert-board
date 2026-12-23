@@ -39,7 +39,7 @@ type kumaPayload struct {
 	} `json:"monitor"`
 }
 
-// ParseUptimeKuma reads a delivery of Uptime Kuma. now stands for a time that is missing.
+// ParseUptimeKuma reads a delivery of Uptime Kuma. now stands for a time that is missing or out of range.
 func ParseUptimeKuma(body []byte, now time.Time) (Delivery, error) {
 	var p kumaPayload
 	if err := json.Unmarshal(body, &p); err != nil || p.Msg == nil {
@@ -66,6 +66,7 @@ func ParseUptimeKuma(body []byte, now time.Time) (Delivery, error) {
 	if err != nil {
 		at = now
 	}
+	at = sensible(at, now)
 	title := p.Monitor.Name
 	if title == "" {
 		title = *p.Msg

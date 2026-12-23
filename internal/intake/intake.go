@@ -90,6 +90,19 @@ func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Deli
 	return result, err
 }
 
+// earliest is the oldest time that a source can name.
+var earliest = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+
+// sensible returns at, or now when at is missing or cannot be right: before 2000 or more than a day
+// ahead. Go cannot write a year outside 0 to 9999 as JSON, so one stored time of that kind would
+// break every list that holds it.
+func sensible(at, now time.Time) time.Time {
+	if at.Before(earliest) || at.After(now.Add(24*time.Hour)) {
+		return now
+	}
+	return at.UTC()
+}
+
 // text makes a value storable: valid UTF-8 without the zero byte, cut to limit characters.
 func text(value string, limit int) string {
 	value = strings.ReplaceAll(strings.ToValidUTF8(value, "�"), "\x00", "")
