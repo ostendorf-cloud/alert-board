@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Elastic-2.0
+# Pull requests are squash merged: one commit on the default branch is one entry.
+changelog-source: squash
+# The only file that holds the version. The images take it from the tag, so the chart is the
+# one place a release rewrites.
+files:
+  - path: charts/alert-board/Chart.yaml
+    updater: helm
+  - path: charts/alert-board/Chart.yaml
+    updater: yaml
+    key: appVersion

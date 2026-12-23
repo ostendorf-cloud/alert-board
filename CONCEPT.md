@@ -1,0 +1,36 @@
+# Concept of alert-board
+
+## Purpose
+
+Alerts arrive in several places: Alertmanager, Uptime Kuma and the scripts that report nothing when they stop. alert-board collects them in one place that a person can read at a glance and that an AI model can read through an API.
+
+## Users
+
+People who run their own systems and want one overview of what is wrong. Anyone can host alert-board. An allow list of e-mail addresses decides who signs in, and each account has an organization of its own.
+
+## What it does
+
+- Takes alerts from Alertmanager and Uptime Kuma, which push them with a token of their own.
+- Keeps one alert per problem of a source, with the history of each time it lasted.
+- Watches services through Heartbeats: a service calls an address, and an alert opens when the calls stop.
+- Sends a Telegram message when an alert opens and when it is resolved.
+- Shows the open alerts on a board in English and German, and resolves an alert by hand.
+- Lets a token read alerts and Heartbeats through the API, so that a model reads the same data as the person.
+
+## What it does not do
+
+- It does not poll sources or write anything back, so it needs no access into a private network. The reason is in [decision 0001](decisions/0001-sources-push-to-the-board.md).
+- It has no routing trees, receivers or inhibition, because Alertmanager does that before it sends.
+- It has no on-call plans and no escalation, so that it does not become a second Alertmanager.
+- It does not evaluate metrics. That is the job of Prometheus.
+- It has no status page. The board is for the people who run the systems, not for their users.
+- It has no open registration, because the allow list is how a host controls who gets in.
+- It does not notify while it is down. Another monitor has to watch it.
+
+## Basics
+
+- A source pushes. Silence says nothing about health, so the board shows when each source last delivered and Heartbeats raise the alarm.
+- One alert per source and source key. An episode is one time the problem lasted.
+- `resolved` means the source said the problem is over or a person resolved it. `stale` means the source no longer reports it, which does not show that it is solved.
+- Data belongs to an organization.
+- The API is defined in `api/openapi.yaml` first. A person and a model read the same data.

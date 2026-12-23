@@ -1,0 +1,21 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- $ctx := dict "root" . "component" "api" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "alert-board.fullname" . }}
+  labels:
+    {{- include "alert-board.labels" $ctx | nindent 4 }}
+  {{- with include "alert-board.annotations" (dict "root" . "extra" .Values.serviceAnnotations) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.serviceType }}
+  selector:
+    {{- include "alert-board.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.servicePort }}
+      targetPort: http
+      protocol: TCP

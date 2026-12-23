@@ -1,0 +1,113 @@
+# alert-board
+
+The alert-board API server.
+
+**Homepage:** <https://github.com/ostendorf-cloud/alert-board>
+
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client. The documentation and the landing page have images of their own and are not part of the chart.
+
+Create the three Secrets first. The values name them, and the chart never holds their content:
+
+```sh
+kubectl --namespace my-namespace create secret generic alert-board-database \
+  --from-literal=url='postgres://alertboard:PASSWORD@db.example.com:5432/alertboard?sslmode=verify-full'
+kubectl --namespace my-namespace create secret generic alert-board-oidc --from-literal=clientSecret=CLIENT_SECRET
+kubectl --namespace my-namespace create secret generic alert-board-key --from-literal=key="$(openssl rand -base64 32)"
+```
+
+Install it from the OCI registry once a release has published it, or from the checkout:
+
+```sh
+helm install my-release charts/alert-board --namespace my-namespace \
+  --values my-values.yaml
+helm test my-release --namespace my-namespace
+```
+
+The file `ci/minimal-values.yaml` shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
+
+The value `extraEnv` takes the `OTEL_*` variables of OpenTelemetry, for example `OTEL_EXPORTER_OTLP_ENDPOINT` to send the metrics over OTLP.
+
+## Source Code
+
+* <https://github.com/ostendorf-cloud/alert-board>
+
+## Requirements
+
+Kubernetes: `>=1.30.0-0`
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
+| additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
+| affinity | object | `{}` | Affinity of the pod. |
+| allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
+| allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
+| appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
+| databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
+| databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required. |
+| encryptionKeySecretKey | string | `"key"` | Key in that Secret. |
+| encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. |
+| extraEnv | list | `[]` | More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. `OTEL_*` variables configure the telemetry, for example `[{name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.example.com:4318"}]` sends the metrics over OTLP. |
+| extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
+| extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
+| fullnameOverride | string | `""` | Replaces the whole resource name. |
+| hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
+| httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
+| httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `ingressHost`. |
+| httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| imageDigest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
+| imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
+| imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
+| imageRepository | string | `"ghcr.io/ostendorf-cloud/alert-board-api"` | Repository of the API image. |
+| imageTag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
+| imprintUrl | string | `""` | Address of the imprint, which the web app links. Empty means no link. |
+| ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
+| ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
+| ingressEnabled | bool | `false` | Create an Ingress. It needs `ingressHost`. |
+| ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
+| ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/v1`, so the path stays `/`. |
+| ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
+| logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
+| migrationDeadlineSeconds | int | `240` |  |
+| nameOverride | string | `""` | Replaces the chart name in resource names. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It limits ingress only. |
+| networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
+| networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
+| nodeSelector | object | `{}` | Node selector of the pod. |
+| oidcClientId | string | `""` | Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. |
+| oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
+| oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required. |
+| oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required. |
+| podAnnotations | object | `{}` | Annotations of the pod. |
+| podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
+| podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
+| priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
+| privacyUrl | string | `""` | Address of the privacy policy, which the web app links. Empty means no link. |
+| publicUrl | string | `""` | Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`. |
+| replicaCount | int | `1` | Number of API pods. The state is in the database, so more than one is fine. |
+| resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |
+| securityContext | object | `{}` | Container security context. Used only with `hardeningEnabled: false`. |
+| serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount. |
+| serviceAccountCreate | bool | `true` | Create a ServiceAccount. The pod mounts no token. |
+| serviceAccountName | string | `""` | Name of the ServiceAccount. Empty means the name of the release. |
+| serviceAnnotations | object | `{}` | Annotations of the Service. |
+| servicePort | int | `8080` | Port of the Service for the API. |
+| serviceType | string | `"ClusterIP"` | Type of the Service. |
+| sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days. |
+| shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| tolerations | list | `[]` | Tolerations of the pod. |
+| topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
+| trustedProxyHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |
+| webBehindTlsProxy | bool | `true` | A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| webEnabled | bool | `true` | Install the web app. |
+| webImageDigest | string | `""` | Digest of the web app image. It replaces the tag. |
+| webImagePullPolicy | string | `"IfNotPresent"` | Pull policy of the web app image. |
+| webImageRepository | string | `"ghcr.io/ostendorf-cloud/alert-board-web"` | Repository of the web app image. |
+| webImageTag | string | `""` | Tag of the web app image. Empty means the `appVersion` of the chart. |
+| webIngressHost | string | `""` | Host of the web app Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none. |
+| webIngressTlsSecret | string | `""` | Name of the TLS Secret of the web app host. Empty adds no TLS block. |
+| webReplicaCount | int | `1` | Number of web app pods. |
+| webResources | object | `{}` | Resources of the web app container. |
+| webServicePort | int | `8080` | Port of the Service of the web app. |

@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package notify
+
+import (
+	"fmt"
+	"html"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// facts is what one message says.
+type facts struct {
+	Kind     string
+	AlertID  uuid.UUID
+	Title    string
+	Severity string
+	Source   string
+	Started  time.Time
+	Ended    *time.Time
+}
+
+type words struct {
+	opened, resolved, test, source, since, until, open string
+	severity                                           map[string]string
+	layout                                             string
+}
+
+var languages = map[string]words{
+	"en-US": {
+		opened: "New alert", resolved: "Resolved", test: "Test message from alert-board", source: "Source",
+		since: "Since", until: "Resolved at", open: "Open in alert-board", layout: "Jan 2, 2006, 15:04 UTC",
+		severity: map[string]string{"critical": "critical", "warning": "warning", "info": "info", "unknown": "unknown severity"},
+	},
+	"de-DE": {
+		opened: "Neuer Alert", resolved: "Behoben", test: "Testnachricht von alert-board", source: "Quelle",
+		since: "Seit", until: "Behoben am", open: "In alert-board öffnen", layout: "02.01.2006, 15:04 UTC",
+		severity: map[string]string{"critical": "kritisch", "warning": "Warnung", "info": "Info", "unknown": "Schwere unbekannt"},
+	},
+}
+
+func wordsFor(language string) words {
+	if w, ok := languages[language]; ok {
+		return w
+	}
+	return languages["en-US"]
+}
+
+// text writes the HTML of a message. Every value of a source is escaped. The title is at most 500
+// characters, so the message stays far below the limit of Telegram.
+func text(f facts, language, appURL string) string {
+	w := wordsFor(language)
+	var b strings.Builder
+	head := w.opened
+	if f.Kind == "resolved" {
+		head = w.resolved
+	}
+	fmt.Fprintf(&b, "<b>%s: %s</b>\n%s\n", html.EscapeString(head), html.EscapeString(w.severity[f.Severity]), html.EscapeString(f.Title))
+	fmt.Fprintf(&b, "%s: %s\n", w.source, html.EscapeString(f.Source))
+	fmt.Fprintf(&b, "%s: %s\n", w.since, f.Started.UTC().Format(w.layout))
+	if f.Kind == "resolved" && f.Ended != nil {
+		fmt.Fprintf(&b, "%s: %s\n", w.until, f.Ended.UTC().Format(w.layout))
+	}
+	fmt.Fprintf(&b, "<a href=\"%s\">%s</a>", html.EscapeString(appURL+"/"+localeOf(language)+"/alerts/"+f.AlertID.String()), html.EscapeString(w.open))
+	return b.String()
+}
+
+func localeOf(language string) string {
+	if _, ok := languages[language]; ok {
+		return language
+	}
+	return "en-US"
+}

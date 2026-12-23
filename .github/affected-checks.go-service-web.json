@@ -1,0 +1,165 @@
+{
+  "docs-build": [
+    "apps/docs/**",
+    "docs/**",
+    "api/openapi.yaml",
+    "build/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "docs-i18n": [
+    "apps/docs/**",
+    "docs/**"
+  ],
+  "docs-lint": [
+    "apps/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "docs-links": [
+    "apps/docs/**",
+    "docs/**",
+    "api/openapi.yaml",
+    "build/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "docs-test": [
+    "apps/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "docs-typecheck": [
+    "apps/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-build": [
+    "apps/landing/**",
+    "apps/web/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/landing/**"
+  ],
+  "landing-e2e": [
+    "apps/landing/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/landing/**"
+  ],
+  "landing-i18n": [
+    "apps/landing/**",
+    "apps/web/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-lint": [
+    "apps/landing/**",
+    "apps/web/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-test": [
+    "apps/landing/**",
+    "apps/web/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-typecheck": [
+    "apps/landing/**",
+    "apps/web/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-build": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/web/**"
+  ],
+  "web-e2e": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "build/web/**"
+  ],
+  "web-format": [
+    "apps/**",
+    "packages/**",
+    ".prettierrc.json",
+    ".prettierignore",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-generate": [
+    "packages/api-client/**",
+    "api/openapi.yaml",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-i18n": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-lint": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-test": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "web-typecheck": [
+    "apps/web/**",
+    "packages/api-client/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "api/openapi.yaml"
+  ]
+}

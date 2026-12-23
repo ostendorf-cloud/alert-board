@@ -1,0 +1,31 @@
+{
+  "receiver": "alert-board",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {"alertname": "KubePodCrashLooping", "namespace": "shop", "pod": "api-6d4f", "severity": "warning"},
+      "annotations": {"summary": "Pod is crash looping.", "description": "Pod shop/api-6d4f restarts again and again.", "runbook_url": "https://runbooks.example.com/kubepodcrashlooping"},
+      "startsAt": "2026-01-01T10:00:00.123456789Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=up",
+      "fingerprint": "3b1a6f1c9d2e4a5b"
+    },
+    {
+      "status": "firing",
+      "labels": {"alertname": "Watchdog", "severity": "none"},
+      "annotations": {},
+      "startsAt": "2026-01-01T09:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "",
+      "fingerprint": "e5f6a7b8c9d0e1f2"
+    }
+  ],
+  "groupLabels": {},
+  "commonLabels": {},
+  "commonAnnotations": {},
+  "externalURL": "https://alertmanager.example.com",
+  "version": "4",
+  "groupKey": "{}:{}",
+  "truncatedAlerts": 0
+}

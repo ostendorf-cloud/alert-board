@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: Elastic-2.0
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+# -- Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key.
+additionalLabels: {}
+# -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
+additionalAnnotations: {}
+
+# The settings of the server. The addresses, the sign-in and the three Secrets are required.
+
+# -- Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`.
+publicUrl: ""
+# -- Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`.
+appUrl: ""
+# -- Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`).
+allowedHosts: []
+# -- Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required.
+oidcIssuer: ""
+# -- Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`.
+oidcClientId: ""
+# -- E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required.
+allowedEmails: []
+# -- Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required.
+databaseUrlSecretName: ""
+# -- Key in that Secret.
+databaseUrlSecretKey: "url"
+# -- Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required.
+oidcClientSecretName: ""
+# -- Key in that Secret.
+oidcClientSecretKey: "clientSecret"
+# -- Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required.
+encryptionKeySecretName: ""
+# -- Key in that Secret.
+encryptionKeySecretKey: "key"
+# -- Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days.
+sessionTtl: ""
+# -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection.
+trustedProxyHeader: ""
+# -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
+migrationDeadlineSeconds: 240
+
+# -- Repository of the API image.
+imageRepository: "ghcr.io/ostendorf-cloud/alert-board-api"
+# -- Tag of the API image. Empty means the `appVersion` of the chart.
+imageTag: ""
+# -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+imageDigest: ""
+# -- Pull policy of the API image.
+imagePullPolicy: "IfNotPresent"
+
+# -- Number of API pods. The state is in the database, so more than one is fine.
+replicaCount: 1
+# -- Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`).
+logLevel: "info"
+# -- Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
+shutdownDrainSeconds: 5
+# -- More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. `OTEL_*` variables configure the telemetry, for example `[{name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.example.com:4318"}]` sends the metrics over OTLP.
+extraEnv: []
+
+# -- Type of the Service.
+serviceType: "ClusterIP"
+# -- Port of the Service for the API.
+servicePort: 8080
+# -- Annotations of the Service.
+serviceAnnotations: {}
+
+# -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+hardeningEnabled: true
+# -- Pod security context. Used only with `hardeningEnabled: false`.
+podSecurityContext: {}
+# -- Container security context. Used only with `hardeningEnabled: false`.
+securityContext: {}
+
+# -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+resources: {}
+# -- Annotations of the pod.
+podAnnotations: {}
+# -- Labels of the pod, added to the labels of the chart.
+podLabels: {}
+# -- Node selector of the pod.
+nodeSelector: {}
+# -- Affinity of the pod.
+affinity: {}
+# -- Tolerations of the pod.
+tolerations: []
+# -- Topology spread constraints of the pod.
+topologySpreadConstraints: []
+# -- Name of the PriorityClass of the pod. Empty sets none.
+priorityClassName: ""
+# -- More volumes of the pod, in the form of a pod `volumes` list.
+extraVolumes: []
+# -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+extraVolumeMounts: []
+
+# -- Create a ServiceAccount. The pod mounts no token.
+serviceAccountCreate: true
+# -- Name of the ServiceAccount. Empty means the name of the release.
+serviceAccountName: ""
+# -- Annotations of the ServiceAccount.
+serviceAccountAnnotations: {}
+
+# -- Create an Ingress. It needs `ingressHost`.
+ingressEnabled: false
+# -- Class of the Ingress. Empty uses the default class of the cluster.
+ingressClassName: ""
+# -- Host name of the Ingress and the HTTPRoute.
+ingressHost: ""
+# -- Path of the Ingress and the HTTPRoute. The server answers below `/v1`, so the path stays `/`.
+ingressPath: "/"
+# -- Annotations of the Ingress, for example the ones of the certificate issuer.
+ingressAnnotations: {}
+# -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+ingressTlsSecret: ""
+
+# -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `ingressHost`.
+httpRouteEnabled: false
+# -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+httpRouteParentRefs: []
+# -- Annotations of the HTTPRoute.
+httpRouteAnnotations: {}
+
+# -- Create a NetworkPolicy. It limits ingress only.
+networkPolicyEnabled: false
+# -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
+networkPolicyIngressFrom: []
+# -- Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
+networkPolicyMetricsFrom: []
+
+# The web app, a static site that calls the API from the browser.
+
+# -- Install the web app.
+webEnabled: true
+# -- Repository of the web app image.
+webImageRepository: "ghcr.io/ostendorf-cloud/alert-board-web"
+# -- Tag of the web app image. Empty means the `appVersion` of the chart.
+webImageTag: ""
+# -- Digest of the web app image. It replaces the tag.
+webImageDigest: ""
+# -- Pull policy of the web app image.
+webImagePullPolicy: "IfNotPresent"
+# -- Number of web app pods.
+webReplicaCount: 1
+# -- Resources of the web app container.
+webResources: {}
+# -- Port of the Service of the web app.
+webServicePort: 8080
+# -- A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+webBehindTlsProxy: true
+# -- Host of the web app Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none.
+webIngressHost: ""
+# -- Name of the TLS Secret of the web app host. Empty adds no TLS block.
+webIngressTlsSecret: ""
+# -- Address of the imprint, which the web app links. Empty means no link.
+imprintUrl: ""
+# -- Address of the privacy policy, which the web app links. Empty means no link.
+privacyUrl: ""

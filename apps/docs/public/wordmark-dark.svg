@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 24" role="img" aria-label="alert-board">
+  <g fill="oklch(0.78 0.12 305)">
+    <path d="M12 2 L21 7 L21 17 L12 22 L3 17 L3 7 Z M12 6.2 L7 9 L7 15 L12 17.8 L17 15 L17 9 Z" fill-rule="evenodd" />
+    <circle cx="12" cy="12" r="2" />
+  </g>
+  <text x="32" y="17.5" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" font-weight="600" letter-spacing="-0.2" fill="oklch(0.96 0.003 250)">alert-board</text>
+</svg>

@@ -1,0 +1,116 @@
+{
+  "app": {
+    "name": "alert-board"
+  },
+  "meta": {
+    "title": "alert-board, one board for Alertmanager and Uptime Kuma alerts",
+    "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that reads with a token."
+  },
+  "a11y": {
+    "skip": "Skip to content"
+  },
+  "nav": {
+    "label": "Main",
+    "home": "alert-board, start page",
+    "docs": "Documentation",
+    "repository": "Source code on GitHub"
+  },
+  "preferences": {
+    "theme": "Color mode",
+    "themeCurrent": "Color mode: {name}",
+    "languageCurrent": "Language: {name}"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "hero": {
+    "eyebrow": "Self-hosted alert board",
+    "title": "One board for the alerts of Alertmanager and Uptime Kuma",
+    "lead": "Both push to alert-board. A Heartbeat opens an alert when a service stops calling. Telegram gets a message, and an API token reads the same alerts.",
+    "start": "Read the documentation",
+    "source": "View the source",
+    "screenshot": "The board of alert-board with example data: open alerts grouped by source, critical ones first, each with since when and when it was last seen."
+  },
+  "run": {
+    "label": "Ways to run alert-board",
+    "compose": "Compose",
+    "helm": "Helm",
+    "composeNote": "Runs on your machine with a sign-in stub. You need mise and Podman or Docker.",
+    "helmNote": "No image or chart is published yet. Push the images to your registry and write values.yaml as the documentation describes."
+  },
+  "features": {
+    "eyebrow": "What it does",
+    "title": "See what is wrong now",
+    "intro": "alert-board collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
+    "board": {
+      "title": "One board",
+      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives."
+    },
+    "sources": {
+      "title": "Sources push",
+      "text": "Alertmanager and Uptime Kuma send webhooks with a token. alert-board needs no access into your network."
+    },
+    "heartbeats": {
+      "title": "Heartbeats",
+      "text": "A service calls its address regularly. When the calls stop for longer than the grace period, a critical alert opens."
+    },
+    "messages": {
+      "title": "Telegram messages",
+      "text": "An alert that opens and an alert that resolves each send one message. Heartbeats always send, and each source has its own switch."
+    },
+    "api": {
+      "title": "An API that reads",
+      "text": "A token reads alerts and Heartbeats and cannot change anything, for a script or a model. api/openapi.yaml describes every field."
+    },
+    "states": {
+      "title": "Silence is not health",
+      "text": "An alert that a source stops repeating ends as no longer reported, never as resolved. An empty board shows when each source last delivered."
+    }
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "From a webhook to the board",
+    "intro": "You connect a source once.",
+    "create": {
+      "title": "Create a source",
+      "text": "The app shows the token once, inside a ready configuration for Alertmanager or Uptime Kuma."
+    },
+    "deliver": {
+      "title": "Copy the configuration",
+      "text": "Paste it into the source. Each delivery opens, updates or resolves an alert."
+    },
+    "read": {
+      "title": "Read the board",
+      "text": "Open the web app, wait for the Telegram message, or read the alerts with an API token."
+    }
+  },
+  "hosting": {
+    "eyebrow": "Self hosting",
+    "title": "You run it yourself",
+    "intro": "The repository builds the container images and holds a Helm chart. The data stays in your PostgreSQL database.",
+    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
+    "license": "The source is available under the Elastic License 2.0"
+  },
+  "cta": {
+    "title": "Run it on your machine",
+    "text": "The first guide starts alert-board with Compose and signs you in."
+  },
+  "footer": {
+    "text": "The source and the license are in the repository.",
+    "label": "Links",
+    "legalLabel": "Legal",
+    "docs": "Documentation",
+    "github": "GitHub",
+    "licenseLink": "License",
+    "imprint": "Imprint",
+    "privacy": "Privacy policy",
+    "newTab": "(opens in a new tab)"
+  },
+  "error": {
+    "title": "This page does not exist",
+    "text": "The address has no page on this site. Go to the start page and continue from there.",
+    "home": "Go to the start page"
+  }
+}

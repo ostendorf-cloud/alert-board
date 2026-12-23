@@ -1,0 +1,5 @@
+{
+  "heartbeat": {"monitorID": 7, "status": 1, "time": "2026-01-01 10:05:00.000", "msg": "200 - OK", "important": true, "duration": 60, "retries": 1, "timezone": "Europe/Berlin", "timezoneOffset": "+01:00", "localDateTime": "2026-01-01 11:00:00"},
+  "monitor": {"id": 7, "name": "Website", "pathName": "Website", "url": "https://user:pw@www.example.com/health", "hostname": null, "port": null, "type": "http", "interval": 60},
+  "msg": "[Website] [✅ Up] 200 - OK"
+}
