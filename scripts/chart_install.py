@@ -47,13 +47,11 @@ K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
     "df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"
 )
-# Compose builds this image. The engines name it differently (Podman adds localhost/), so the
-# check tags it as localhost/<name>:local and loads that name into the cluster.
-BUILT_IMAGE = "alert-board-api:local"
-IMAGE = f"localhost/{BUILT_IMAGE}"
+# Compose builds these images. The engines name them differently (Podman adds localhost/), so the
+# check tags each as localhost/<name>:local and loads that name into the cluster.
+BUILT_IMAGES = ("alert-board-api:local", "alert-board-web:local", "alert-board-oidc-stub:local")
+IMAGE, WEB_IMAGE, STUB_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
-WEB_IMAGE = "localhost/alert-board-web:local"
-STUB_IMAGE = "localhost/alert-board-oidc-stub:local"
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
     "docker.io/library/postgres:18.7-alpine3.25@sha256:"
@@ -206,7 +204,10 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
     namespaced = [*kubectl, "--namespace", NAMESPACE]
     images: list[Step] = [
-        Step(f"tag {IMAGE}", [engine, "tag", BUILT_IMAGE, IMAGE]),
+        *(
+            Step(f"tag localhost/{built}", [engine, "tag", built, f"localhost/{built}"])
+            for built in BUILT_IMAGES
+        ),
         Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
         Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
         Step("pull curl", [engine, "pull", CURL_SOURCE]),

@@ -134,6 +134,22 @@ class RunInstallTest(unittest.TestCase):
         self.assertEqual(len(imports), 5)
         self.assertLess(max(imports), install)
 
+    def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:
+        # Compose names what it builds without a registry. Docker does not add localhost/ to
+        # such a name, so an image that no step tagged does not exist under that name.
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        run = Recorder()
+        run.go()
+        tagged: set[str] = set()
+        for command in run.commands:
+            if command[1] == "tag":
+                source, target = command[2], command[3]
+                if "@sha256:" not in source:
+                    self.assertIn(f"image: {source}\n", compose)
+                tagged.add(target)
+            elif command[1] == "save":
+                self.assertIn(command[-1], tagged)
+
     def test_installs_with_the_flags_that_roll_back_a_failure(self) -> None:
         run = Recorder()
         run.go()
