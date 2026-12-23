@@ -67,6 +67,8 @@ func TestHeartbeatMissedAndBack(t *testing.T) {
 	if p.beat(t).State != gen.Up || b.State != gen.AlertStateResolved {
 		t.Fatalf("back: %s", b.State)
 	}
+	// One round for the start and one for the end, which waits for it.
+	f.sendDue(t)
 	f.sendDue(t)
 	if sent := f.telegram.sent(); len(sent) != 2 {
 		t.Errorf("messages = %q, want one for the start and one for the end", sent)

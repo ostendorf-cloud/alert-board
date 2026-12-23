@@ -3,10 +3,13 @@
 package notify
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
@@ -45,6 +48,10 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 	if err != nil {
 		return out, fmt.Errorf("claim the messages: %w", err)
 	}
+	// UPDATE ... RETURNING gives no order. The oldest change goes first.
+	slices.SortFunc(claimed, func(a, b sqlcgen.ClaimNotificationsRow) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), bytes.Compare(a.EpisodeID[:], b.EpisodeID[:]), cmp.Compare(a.Kind, b.Kind))
+	})
 	for _, n := range claimed {
 		err := s.deliver(ctx, q, n)
 		mark := sqlcgen.MarkNotificationParams{

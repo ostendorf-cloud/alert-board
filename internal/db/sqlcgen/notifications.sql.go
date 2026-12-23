@@ -17,10 +17,18 @@ UPDATE notifications SET next_try_at = $1, updated_at = now()
 WHERE id IN (
     SELECT n.id FROM notifications n
     WHERE n.state = 'pending' AND n.next_try_at <= $2
+        AND NOT EXISTS (
+            SELECT 1 FROM alert_episodes mine
+            JOIN alert_episodes theirs ON theirs.organization_id = mine.organization_id AND theirs.alert_id = mine.alert_id
+            JOIN notifications o ON o.organization_id = theirs.organization_id AND o.episode_id = theirs.id
+            WHERE mine.organization_id = n.organization_id AND mine.id = n.episode_id
+                AND o.channel_id = n.channel_id AND o.state = 'pending'
+                AND (o.created_at, o.episode_id, o.kind) < (n.created_at, n.episode_id, n.kind)
+        )
     ORDER BY n.next_try_at LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, channel_id, episode_id, kind, tries
+RETURNING id, organization_id, channel_id, episode_id, kind, tries, created_at
 `
 
 type ClaimNotificationsParams struct {
@@ -36,9 +44,13 @@ type ClaimNotificationsRow struct {
 	EpisodeID      uuid.UUID
 	Kind           string
 	Tries          int32
+	CreatedAt      time.Time
 }
 
 // A claimed message is hidden until the lease ends, so another pod does not send it too.
+// The messages of one alert go to a channel in the order of their changes: a message waits while
+// an earlier one of the same alert is pending. The creation time is the clock of the database. Two
+// changes of one transaction share it, then the episode and "opened" before "resolved" decide.
 func (q *Queries) ClaimNotifications(ctx context.Context, arg ClaimNotificationsParams) ([]ClaimNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, claimNotifications, arg.LeaseUntil, arg.Now, arg.MaxRows)
 	if err != nil {
@@ -55,6 +67,7 @@ func (q *Queries) ClaimNotifications(ctx context.Context, arg ClaimNotifications
 			&i.EpisodeID,
 			&i.Kind,
 			&i.Tries,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

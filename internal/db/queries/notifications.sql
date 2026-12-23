@@ -41,14 +41,25 @@ SELECT id FROM channels WHERE organization_id = @organization_id AND deleted_at 
 
 -- name: ClaimNotifications :many
 -- A claimed message is hidden until the lease ends, so another pod does not send it too.
+-- The messages of one alert go to a channel in the order of their changes: a message waits while
+-- an earlier one of the same alert is pending. The creation time is the clock of the database. Two
+-- changes of one transaction share it, then the episode and "opened" before "resolved" decide.
 UPDATE notifications SET next_try_at = @lease_until, updated_at = now()
 WHERE id IN (
     SELECT n.id FROM notifications n
     WHERE n.state = 'pending' AND n.next_try_at <= @now
+        AND NOT EXISTS (
+            SELECT 1 FROM alert_episodes mine
+            JOIN alert_episodes theirs ON theirs.organization_id = mine.organization_id AND theirs.alert_id = mine.alert_id
+            JOIN notifications o ON o.organization_id = theirs.organization_id AND o.episode_id = theirs.id
+            WHERE mine.organization_id = n.organization_id AND mine.id = n.episode_id
+                AND o.channel_id = n.channel_id AND o.state = 'pending'
+                AND (o.created_at, o.episode_id, o.kind) < (n.created_at, n.episode_id, n.kind)
+        )
     ORDER BY n.next_try_at LIMIT @max_rows
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, channel_id, episode_id, kind, tries;
+RETURNING id, organization_id, channel_id, episode_id, kind, tries, created_at;
 
 -- name: GetMessageFacts :one
 SELECT a.id AS alert_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at

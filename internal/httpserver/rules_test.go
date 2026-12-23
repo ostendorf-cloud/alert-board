@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,42 @@ func TestPingFromAClockThatIsBehind(t *testing.T) {
 	run(t, f, 3*time.Minute)
 	if got := only(t, p, ""); got.State != gen.AlertStateOpen || len(got.Episodes) != 2 {
 		t.Errorf("after the next miss: %s %v", got.State, endings(got))
+	}
+}
+
+func TestResolvedNeverOvertakesNew(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.channel(t)
+	src := p.source(t, "alertmanager", true)
+	start := f.clock.Now().Add(-time.Hour)
+	f.telegram.answer(http.StatusInternalServerError)
+	want(t, f.deliver(t, src, fire("f1", "firing", start, time.Time{})), http.StatusNoContent)
+	if out := f.sendDue(t); out.Retried != 1 {
+		t.Fatalf("first try = %+v", out)
+	}
+	f.telegram.answer(0)
+	want(t, f.deliver(t, src, fire("f1", "resolved", start, f.clock.Now())), http.StatusNoContent)
+	// A second episode of the same alert waits behind the first.
+	want(t, f.deliver(t, src, fire("f1", "firing", f.clock.Now().Add(time.Second), time.Time{})), http.StatusNoContent)
+	for range 5 {
+		f.sendDue(t)
+	}
+	if sent := f.telegram.sent(); len(sent) != 0 {
+		t.Fatalf("sent before the first message: %q", sent)
+	}
+	f.clock.Advance(2 * time.Minute)
+	for range 5 {
+		f.sendDue(t)
+	}
+	var heads []string
+	for _, m := range f.telegram.sent() {
+		head, _, _ := strings.Cut(m, "\n")
+		heads = append(heads, head)
+	}
+	wanted := []string{"<b>New alert: critical</b>", "<b>Resolved: critical</b>", "<b>New alert: critical</b>"}
+	if diff := cmp.Diff(wanted, heads); diff != "" {
+		t.Errorf("messages (-want +got):\n%s", diff)
 	}
 }
