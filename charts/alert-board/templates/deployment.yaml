@@ -96,6 +96,22 @@ spec:
             - name: API_TRUSTED_PROXY_HEADER
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.githubAppSlug }}
+            - name: API_GITHUB_APP_SLUG
+              value: {{ . | quote }}
+            - name: API_GITHUB_APP_CLIENT_ID
+              value: {{ required "set githubAppClientId" $.Values.githubAppClientId | quote }}
+            - name: API_GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set githubAppSecretName" $.Values.githubAppSecretName | quote }}
+                  key: {{ $.Values.githubAppClientSecretKey | quote }}
+            - name: API_GITHUB_APP_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.githubAppSecretName | quote }}
+                  key: {{ $.Values.githubAppPrivateKeyKey | quote }}
+            {{- end }}
             {{- with .Values.aiProvider }}
             - name: API_AI_PROVIDER
               value: {{ . | quote }}

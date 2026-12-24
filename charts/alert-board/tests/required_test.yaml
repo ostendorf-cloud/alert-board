@@ -9,3 +9,33 @@ tests:
       appUrl: "https://app.example.com"
     asserts:
       - failedTemplate: { errorMessage: "set databaseUrlSecretName" }
+
+  - it: fails for a GitHub App without a client ID
+    set:
+      publicUrl: "https://api.example.com"
+      appUrl: "https://app.example.com"
+      oidcIssuer: "https://id.example.com"
+      oidcClientId: alert-board
+      allowedEmails: [user@example.com]
+      databaseUrlSecretName: database
+      oidcClientSecretName: oidc
+      encryptionKeySecretName: key
+      githubAppSlug: board
+      githubAppSecretName: github
+    asserts:
+      - failedTemplate: { errorMessage: "set githubAppClientId" }
+
+  - it: fails for a GitHub App without its Secret
+    set:
+      publicUrl: "https://api.example.com"
+      appUrl: "https://app.example.com"
+      oidcIssuer: "https://id.example.com"
+      oidcClientId: alert-board
+      allowedEmails: [user@example.com]
+      databaseUrlSecretName: database
+      oidcClientSecretName: oidc
+      encryptionKeySecretName: key
+      githubAppSlug: board
+      githubAppClientId: Iv1.example
+    asserts:
+      - failedTemplate: { errorMessage: "set githubAppSecretName" }

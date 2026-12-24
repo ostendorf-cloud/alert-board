@@ -17,6 +17,11 @@ aiBaseUrl: "https://api.anthropic.com"
 aiApiKeySecretName: "alert-board-ai"
 aiApiKeySecretKey: "apiKey"
 aiDailyTokenBudget: 2000000
+githubAppSlug: "alert-board-example"
+githubAppClientId: "Iv1.0000000000000000"
+githubAppSecretName: "alert-board-github"
+githubAppClientSecretKey: "clientSecret"
+githubAppPrivateKeyKey: "privateKey"
 summaryTime: "07:30"
 trustedProxyHeader: "CF-Connecting-IP"
 webReplicaCount: 2
