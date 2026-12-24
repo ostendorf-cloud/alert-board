@@ -11,6 +11,13 @@ oidcClientSecretName: "alert-board-oidc"
 encryptionKeySecretName: "alert-board-key"
 allowedHosts: [alert-board-api.example.com]
 sessionTtl: "24h"
+aiProvider: "claude"
+aiModel: "claude-haiku-5-5"
+aiBaseUrl: "https://api.anthropic.com"
+aiApiKeySecretName: "alert-board-ai"
+aiApiKeySecretKey: "apiKey"
+aiDailyTokenBudget: 2000000
+summaryTime: "07:30"
 trustedProxyHeader: "CF-Connecting-IP"
 webReplicaCount: 2
 webResources:

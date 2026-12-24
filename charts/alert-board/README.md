@@ -42,6 +42,12 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | affinity | object | `{}` | Affinity of the pod. |
+| aiApiKeySecretKey | string | `"apiKey"` | Key in that Secret. |
+| aiApiKeySecretName | string | `""` | Name of the existing Secret that holds the API key of the provider (`API_AI_API_KEY`). Required with `claude`. Empty sends no key. |
+| aiBaseUrl | string | `""` | Address of the API of the provider (`API_AI_BASE_URL`), for example `http://ollama.example.com:11434/v1`. Empty means `https://api.anthropic.com` with `claude`. Required with `openai_compatible`. |
+| aiDailyTokenBudget | int | `1000000` | Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit. |
+| aiModel | string | `""` | Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`. |
+| aiProvider | string | `""` | Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert. |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
 | appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
@@ -97,6 +103,7 @@ Kubernetes: `>=1.30.0-0`
 | serviceType | string | `"ClusterIP"` | Type of the Service. |
 | sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| summaryTime | string | `"08:00"` | Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Used with a provider. |
 | tolerations | list | `[]` | Tolerations of the pod. |
 | topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | trustedProxyHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |

@@ -91,3 +91,64 @@ tests:
     set: { replicaCount: 3 }
     asserts:
       - equal: { path: spec.replicas, value: 3 }
+
+  - it: sorts nothing by default
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME }, any: true }
+
+  - it: sets the model settings of claude
+    set: { aiProvider: claude, aiApiKeySecretName: ai }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER, value: claude } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_AI_API_KEY, valueFrom: { secretKeyRef: { name: ai, key: apiKey } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_DAILY_TOKEN_BUDGET, value: "1000000" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME, value: "08:00" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_MODEL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_BASE_URL }, any: true }
+
+  - it: takes every model setting from the values
+    set:
+      aiProvider: claude
+      aiModel: claude-sonnet-5-6
+      aiBaseUrl: "https://proxy.example.com"
+      aiApiKeySecretName: ai
+      aiApiKeySecretKey: token
+      aiDailyTokenBudget: 0
+      summaryTime: "23:05"
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_MODEL, value: claude-sonnet-5-6 } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_BASE_URL, value: "https://proxy.example.com" } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_AI_API_KEY, valueFrom: { secretKeyRef: { name: ai, key: token } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_DAILY_TOKEN_BUDGET, value: "0" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME, value: "23:05" } }
+
+  - it: needs no key for a compatible server
+    set: { aiProvider: openai_compatible, aiModel: local, aiBaseUrl: "http://llm.example.com/v1" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_MODEL, value: local } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_API_KEY }, any: true }
+
+  - it: fails for claude without the Secret of the key
+    set: { aiProvider: claude }
+    asserts:
+      - failedTemplate: { errorMessage: "set aiApiKeySecretName" }
+
+  - it: fails for a compatible server without a model
+    set: { aiProvider: openai_compatible, aiBaseUrl: "http://llm.example.com/v1" }
+    asserts:
+      - failedTemplate: { errorMessage: "set aiModel" }
+
+  - it: fails for a compatible server without an address
+    set: { aiProvider: openai_compatible, aiModel: local }
+    asserts:
+      - failedTemplate: { errorMessage: "set aiBaseUrl" }
+
+  - it: rejects an unknown provider
+    set: { aiProvider: other }
+    asserts:
+      - failedTemplate: {}
