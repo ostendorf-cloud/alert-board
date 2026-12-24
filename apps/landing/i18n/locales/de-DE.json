@@ -4,7 +4,7 @@
   },
   "meta": {
     "title": "alert-board, ein Board für Alerts von Alertmanager und Uptime Kuma",
-    "description": "Ein selbst betriebenes Board für die Alerts von Alertmanager und Uptime Kuma, mit Heartbeats, Telegram-Nachrichten und einer API, die mit einem Token liest."
+    "description": "Ein selbst betriebenes Board für die Alerts von Alertmanager und Uptime Kuma, mit Heartbeats, Telegram-Nachrichten und einer API, die ein Modell lesen kann."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -58,11 +58,11 @@
     },
     "messages": {
       "title": "Telegram-Nachrichten",
-      "text": "Ein Alert, der öffnet, und einer, der behoben ist, senden je eine Nachricht. Heartbeats senden immer, und jede Quelle hat ihren eigenen Schalter."
+      "text": "Ein Alert, der öffnet oder behoben ist, sendet eine Nachricht. Ist ein Modellanbieter gesetzt, senden nur die Alerts sofort, die eine Person brauchen, und die übrigen kommen in einer täglichen Übersicht. Heartbeats senden immer."
     },
     "api": {
-      "title": "Eine API zum Lesen",
-      "text": "Ein Token liest Alerts und Heartbeats und kann nichts ändern, für ein Skript oder ein Modell. api/openapi.yaml beschreibt jedes Feld."
+      "title": "Eine API für dein Modell",
+      "text": "Ein Token liest Alerts, Heartbeats und die Übersicht, für ein Skript oder ein Modell. Mit eigenem Zugriff schreibt er auch Einschätzungen. api/openapi.yaml beschreibt jedes Feld."
     },
     "states": {
       "title": "Stille heißt nicht gesund",
@@ -89,7 +89,7 @@
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Das Repository baut die Container-Images und enthält ein Helm-Chart. Die Daten bleiben in deiner PostgreSQL-Datenbank.",
+    "intro": "Das Repository baut die Container-Images und enthält ein Helm-Chart. Die Daten bleiben in deiner PostgreSQL-Datenbank. Setzt du einen Modellanbieter, geht der Text der Alerts auch an ihn.",
     "security": "Anmelden können sich nur die E-Mail-Adressen deiner Erlaubnisliste, über deinen OpenID-Connect-Anbieter. Tokens sind als Hash gespeichert und der Bot-Token für Telegram ist verschlüsselt.",
     "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
