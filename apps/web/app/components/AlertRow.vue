@@ -25,6 +25,16 @@ const marked = computed(() => needsPerson(props.alert))
       <UiBadge v-if="marked" variant="outline" class="ml-2 align-middle">
         {{ t('board.needsPerson') }}
       </UiBadge>
+      <UiBadge
+        v-if="alert.state === 'open' && alert.acknowledged_at"
+        variant="outline"
+        class="ml-2 align-middle"
+      >
+        {{ t('board.acknowledged') }}
+      </UiBadge>
+      <UiBadge v-if="alert.silenced_until" variant="outline" class="ml-2 align-middle whitespace-normal">
+        {{ t('board.silencedUntil', { time: dateTime(alert.silenced_until) }) }}
+      </UiBadge>
       <p v-if="alert.description" class="line-clamp-2 text-sm break-words text-muted-foreground">
         {{ alert.description }}
       </p>

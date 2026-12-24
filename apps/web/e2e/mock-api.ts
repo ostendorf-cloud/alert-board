@@ -138,6 +138,15 @@ createServer(async (request, response) => {
       alert.episodes[0]!.ending = 'manual'
       publish('alerts')
     }
+    if (action === 'acknowledgment' || action === 'silence') {
+      if (action === 'acknowledgment') {
+        if (method === 'DELETE') delete alert.acknowledged_at
+        else alert.acknowledged_at ??= now()
+      } else if (method === 'DELETE') delete alert.silenced_until
+      else alert.silenced_until = ((await read(request)) as unknown as { until: string }).until
+      publish('alerts')
+      if (method === 'DELETE') return send(response, 204)
+    }
     return send(response, 200, alert)
   }
 

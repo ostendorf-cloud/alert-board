@@ -20,7 +20,21 @@ const labels = computed(() =>
   Object.entries(alert.value?.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
 )
 
-const { resolveAlert } = useMutations()
+const { resolveAlert, acknowledgeAlert, removeAcknowledgment, endSilence } = useMutations()
+const silencing = ref(false)
+/** Sends a change that can be undone and says what happened. */
+async function change(mutate: (id: string) => Promise<unknown>, done: string) {
+  try {
+    await mutate(id.value)
+    notify.success(t(done))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+const acknowledge = () => change(acknowledgeAlert.mutateAsync, 'alert.acknowledge.done')
+const unacknowledge = () => change(removeAcknowledgment.mutateAsync, 'alert.acknowledge.removed')
+const unsilence = () => change(endSilence.mutateAsync, 'alert.silence.ended')
+
 const confirming = ref(false)
 async function resolve() {
   try {
@@ -50,8 +64,27 @@ async function resolve() {
       :empty-text="t('errors.code.notFound')"
       @retry="query.refetch()"
     >
-      <template v-if="alert?.state === 'open'" #filters>
-        <UiButton variant="outline" class="max-md:h-11" @click="confirming = true">
+      <template v-if="alert" #filters>
+        <template v-if="alert.state === 'open'">
+          <UiButton v-if="alert.acknowledged_at" variant="outline" class="max-md:h-11" @click="unacknowledge">
+            {{ t('alert.acknowledge.remove') }}
+          </UiButton>
+          <UiButton v-else variant="outline" class="max-md:h-11" @click="acknowledge">
+            {{ t('alert.acknowledge.action') }}
+          </UiButton>
+        </template>
+        <UiButton variant="outline" class="max-md:h-11" @click="silencing = true">
+          {{ alert.silenced_until ? t('alert.silence.change') : t('alert.silence.action') }}
+        </UiButton>
+        <UiButton v-if="alert.silenced_until" variant="outline" class="max-md:h-11" @click="unsilence">
+          {{ t('alert.silence.end') }}
+        </UiButton>
+        <UiButton
+          v-if="alert.state === 'open'"
+          variant="outline"
+          class="max-md:h-11"
+          @click="confirming = true"
+        >
           {{ t('alert.resolve.action') }}
         </UiButton>
       </template>
@@ -91,6 +124,14 @@ async function resolve() {
           </template>
           <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
           <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
+          <template v-if="alert.acknowledged_at">
+            <dt class="text-muted-foreground">{{ t('alert.acknowledged') }}</dt>
+            <dd>{{ dateTime(alert.acknowledged_at) }}</dd>
+          </template>
+          <template v-if="alert.silenced_until">
+            <dt class="text-muted-foreground">{{ t('alert.silencedUntil') }}</dt>
+            <dd>{{ dateTime(alert.silenced_until) }}</dd>
+          </template>
         </dl>
 
         <JudgmentList v-if="alert.judgments.length > 0" :alert="alert" />
@@ -132,6 +173,7 @@ async function resolve() {
       </template>
 
       <template #dialogs>
+        <SilenceDialog v-model:open="silencing" :alert-id="id" :title="alert?.title ?? ''" />
         <ConfirmDialog
           v-model:open="confirming"
           :title="t('alert.resolve.title', { title: alert?.title ?? '' })"

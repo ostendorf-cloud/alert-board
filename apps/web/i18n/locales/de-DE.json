@@ -116,7 +116,9 @@
       "lastPing": "Letzter Ping",
       "neverPinged": "Noch nie gepingt"
     },
-    "needsPerson": "Braucht eine Person"
+    "needsPerson": "Braucht eine Person",
+    "acknowledged": "Quittiert",
+    "silencedUntil": "Stumm bis {time}"
   },
   "alert": {
     "title": "Alert",
@@ -161,6 +163,29 @@
         "no": "Flattert nicht"
       },
       "related": "Alerts mit wahrscheinlich derselben Ursache"
+    },
+    "acknowledged": "Quittiert",
+    "silencedUntil": "Stumm bis",
+    "acknowledge": {
+      "action": "Quittieren",
+      "remove": "Quittierung entfernen",
+      "done": "Der Alert ist quittiert.",
+      "removed": "Der Alert ist nicht mehr quittiert."
+    },
+    "silence": {
+      "action": "Stummschalten",
+      "change": "Stummschaltung ändern",
+      "end": "Stummschaltung beenden",
+      "title": "{title} stummschalten?",
+      "text": "Bis zum gewählten Zeitpunkt wird keine Nachricht zu diesem Alert gesendet, auch wenn er erneut öffnet. Die Quelle erfährt davon nichts.",
+      "duration": "Dauer",
+      "custom": "Bis Datum und Uhrzeit",
+      "until": "Stumm bis",
+      "untilHint": "Höchstens 30 Tage ab jetzt, in deiner Ortszeit.",
+      "past": "Wähle einen Zeitpunkt in der Zukunft.",
+      "tooFar": "Wähle einen Zeitpunkt, der höchstens 30 Tage entfernt ist.",
+      "done": "Der Alert ist bis {time} stumm.",
+      "ended": "Der Alert ist nicht mehr stumm."
     }
   },
   "actions": {
@@ -300,7 +325,7 @@
   },
   "channels": {
     "title": "Benachrichtigungen",
-    "text": "Telegram-Chats, die eine Nachricht bekommen, wenn ein Alert öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen, und die übrigen in einer täglichen Übersicht. Heartbeats senden immer. Eine Quelle sendet nur, wenn ihr Schalter Benachrichtigungen senden an ist.",
+    "text": "Telegram-Chats, die eine Nachricht bekommen, wenn ein Alert öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen, und die übrigen in einer täglichen Übersicht. Heartbeats senden immer. Ein stummgeschalteter Alert sendet nichts. Eine Quelle sendet nur, wenn ihr Schalter Benachrichtigungen senden an ist.",
     "summary": "Telegram-Chat {chat}, Nachrichten auf {language}",
     "lastError": "Eine Nachricht ist gescheitert, {time}:",
     "empty": {
