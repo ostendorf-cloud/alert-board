@@ -38,7 +38,7 @@
     "compose": "Compose",
     "helm": "Helm",
     "composeNote": "Läuft auf deinem Rechner mit einem Anmelde-Stub. Du brauchst mise und Podman oder Docker.",
-    "helmNote": "Noch sind weder Images noch Chart veröffentlicht. Lade die Images in deine Registry und schreibe values.yaml wie in der Dokumentation beschrieben."
+    "helmNote": "Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt."
   },
   "features": {
     "eyebrow": "Was es tut",

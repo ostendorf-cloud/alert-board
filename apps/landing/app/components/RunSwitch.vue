@@ -11,10 +11,7 @@ const commands = computed(() => {
   return {
     compose: [...clone, 'mise exec -- task up'].join('\n'),
     helm: [
-      ...clone,
-      'mise exec -- task image:api',
-      'mise exec -- task image:web',
-      'helm install alert-board charts/alert-board \\',
+      'helm install alert-board oci://ghcr.io/ostendorf-cloud/charts/alert-board \\',
       '  --namespace alert-board --values values.yaml',
     ].join('\n'),
   }

@@ -15,11 +15,11 @@ kubectl --namespace my-namespace create secret generic alert-board-oidc --from-l
 kubectl --namespace my-namespace create secret generic alert-board-key --from-literal=key="$(openssl rand -base64 32)"
 ```
 
-Install it from the OCI registry once a release has published it, or from the checkout:
+Install it from the OCI registry. `<version>` is the number of a [release](https://github.com/ostendorf-cloud/alert-board/releases) without the `v`:
 
 ```sh
-helm install my-release charts/alert-board --namespace my-namespace \
-  --values my-values.yaml
+helm install my-release oci://ghcr.io/ostendorf-cloud/charts/alert-board --version <version> \
+  --namespace my-namespace --values my-values.yaml
 helm test my-release --namespace my-namespace
 ```
 

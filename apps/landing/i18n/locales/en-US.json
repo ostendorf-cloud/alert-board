@@ -38,7 +38,7 @@
     "compose": "Compose",
     "helm": "Helm",
     "composeNote": "Runs on your machine with a sign-in stub. You need mise and Podman or Docker.",
-    "helmNote": "No image or chart is published yet. Push the images to your registry and write values.yaml as the documentation describes."
+    "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
   },
   "features": {
     "eyebrow": "What it does",
