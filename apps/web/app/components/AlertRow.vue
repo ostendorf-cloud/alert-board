@@ -9,7 +9,7 @@ const localePath = useLocalePath()
 const { dateTime, relative } = useFormat()
 
 const since = computed(() => (props.alert.state === 'open' ? props.alert.started_at : props.alert.ended_at))
-const needsPerson = computed(() => props.alert.judgments.some((judgment) => judgment.needs_person))
+const marked = computed(() => needsPerson(props.alert))
 </script>
 
 <template>
@@ -22,7 +22,7 @@ const needsPerson = computed(() => props.alert.judgments.some((judgment) => judg
         class="rounded-sm font-medium break-words underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >{{ alert.title }}</NuxtLink
       >
-      <UiBadge v-if="needsPerson" variant="outline" class="ml-2 align-middle">
+      <UiBadge v-if="marked" variant="outline" class="ml-2 align-middle">
         {{ t('board.needsPerson') }}
       </UiBadge>
       <p v-if="alert.description" class="line-clamp-2 text-sm break-words text-muted-foreground">

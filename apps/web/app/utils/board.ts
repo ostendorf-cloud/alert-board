@@ -66,3 +66,8 @@ export function groupBySource(alerts: Alert[]): AlertGroup[] {
       rank(a.alerts[0]!.severity) - rank(b.alerts[0]!.severity) || a.source.name.localeCompare(b.source.name),
   )
 }
+
+/** Whether any judge of an alert says that a person has to look at it now. */
+export function needsPerson(alert: Alert): boolean {
+  return alert.judgments.some((judgment) => judgment.needs_person)
+}
