@@ -3,9 +3,11 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"runtime/debug"
 	"time"
@@ -85,12 +87,32 @@ func (s *server) mcpHandler() http.Handler {
 			" with the cursor."+untrustedText,
 		a.getSummaryTool)
 
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
+	return singleMessage(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{
 		// Any replica answers a call, and no answer is a stream that the write timeout would cut.
 		Stateless:    true,
 		JSONResponse: true,
 		// hostMiddleware checks the host. The check of the SDK would refuse a proxy on the same machine.
 		DisableLocalhostProtection: true,
+	}))
+}
+
+// singleMessage refuses a JSON-RPC batch. The SDK takes one from a client that names an old version
+// of the protocol, runs its calls at once and holds all answers, so one request could fill the memory.
+func singleMessage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			requestError(w, r, err)
+			return
+		}
+		// One message is an object. Everything else is refused, not only what starts like a batch.
+		if !bytes.HasPrefix(bytes.TrimLeft(body, " \t\r\n"), []byte("{")) {
+			WriteProblem(w, http.StatusBadRequest, gen.InvalidRequest, "The request is not valid",
+				"Send one JSON-RPC message, not a batch.")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(w, r)
 	})
 }
 

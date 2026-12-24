@@ -323,3 +323,50 @@ func TestMCPLog(t *testing.T) {
 		}
 	}
 }
+
+// The SDK runs the calls of a batch at once and holds all answers, so one request could fill the
+// memory. No batch reaches it, whatever version of the protocol the client names.
+func TestMCPRefusesABatch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	token := f.signIn(t, ada).token(t, auth.ScopeRead)
+	// A call that runs fails on the missing table, which the log shows.
+	if _, err := f.pool.Exec(t.Context(), "ALTER TABLE heartbeats RENAME TO gone"); err != nil {
+		t.Fatal(err)
+	}
+	const one = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_heartbeats","arguments":{}}}`
+	ran := func() bool {
+		return slices.ContainsFunc(f.logLines(t), func(line map[string]any) bool { return line["msg"] == "MCP tool failed" })
+	}
+
+	for name, tc := range map[string]struct{ version, body string }{
+		"no version":    {"", "[" + one + "]"},
+		"2025-03-26":    {"2025-03-26", "[" + one + "]"},
+		"2025-06-18":    {"2025-06-18", "[" + one + "]"},
+		"leading space": {"", " \t\r\n[" + one + "]"},
+	} {
+		c := mcpCall(token, "", nil)
+		c.body = tc.body
+		if tc.version != "" {
+			c.header.Set("MCP-Protocol-Version", tc.version)
+		}
+		got := decode[gen.Problem](t, f.send(t, c), http.StatusBadRequest)
+		if got.Code != gen.InvalidRequest {
+			t.Errorf("%s: code = %q", name, got.Code)
+		}
+	}
+	if ran() {
+		t.Fatalf("a batch ran a tool: %s", f.log.String())
+	}
+
+	c := mcpCall(token, "", nil)
+	c.body = " \n" + one
+	c.header.Set("MCP-Protocol-Version", "2025-03-26")
+	want(t, f.send(t, c), http.StatusOK)
+	if !ran() {
+		t.Error("a single call ran no tool")
+	}
+
+	c.body = strings.Repeat(" ", 1<<20) + one
+	want(t, f.send(t, c), http.StatusRequestEntityTooLarge)
+}
