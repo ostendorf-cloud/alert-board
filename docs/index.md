@@ -4,7 +4,7 @@ description: One board for the alerts of Alertmanager and Uptime Kuma, with Hear
 icon: lucide:house
 ---
 
-alert-board collects the alerts of several sources on one board. Alertmanager and Uptime Kuma push to it. A Heartbeat opens an alert when a service stops calling. A person reads the board in the web app, and a model reads the same alerts through the API with a token that can only read.
+alert-board collects the alerts of several sources on one board. Alertmanager and Uptime Kuma push to it. A Heartbeat opens an alert when a service stops calling. A person reads the board in the web app, and a model reads the same alerts through the API with a token. A model can also [sort the alerts](/guides/sort-alerts-with-a-model), so that only those that need a person send at once.
 
 - [Run alert-board](/getting-started/run-alert-board) on your machine with Compose.
 - [Install alert-board with Helm](/getting-started/install-with-helm) in a Kubernetes cluster.
