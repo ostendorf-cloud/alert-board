@@ -39,6 +39,7 @@ type Alert struct {
 	Revision       int64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SilencedUntil  *time.Time
 }
 
 type AlertEpisode struct {
@@ -52,6 +53,7 @@ type AlertEpisode struct {
 	EndReceivedAt  *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	AcknowledgedAt *time.Time
 }
 
 type ApiToken struct {
@@ -170,6 +172,7 @@ type Notification struct {
 	LastError      string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Silenced       bool
 }
 
 type Organization struct {

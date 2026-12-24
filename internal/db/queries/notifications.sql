@@ -68,13 +68,43 @@ WHERE id IN (
 RETURNING id, organization_id, channel_id, episode_id, kind, tries, created_at;
 
 -- name: GetMessageFacts :one
-SELECT a.id AS alert_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+SELECT a.id AS alert_id, a.title, a.severity, a.silenced_until, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
 FROM alert_episodes e
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE e.organization_id = @organization_id AND e.id = @episode_id;
 
+-- name: HoldNotifications :exec
+-- Every message of the alert that waits to be sent is held back by its silence.
+UPDATE notifications n SET state = 'held', silenced = true, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = @organization_id AND e.alert_id = @alert_id AND n.state = 'pending';
+
+-- name: ReleaseNotifications :exec
+-- The silence is over: the message about the open episode that it held back becomes due. A message
+-- that still waits for a judgment keeps waiting. A longer wait, of a claim or a retry, ends.
+UPDATE notifications n SET state = 'pending', silenced = false, tries = 0, last_error = '',
+    next_try_at = CASE WHEN n.tries = 0 AND n.next_try_at > sqlc.arg(now)::timestamptz AND n.next_try_at <= sqlc.arg(waiting_until)::timestamptz
+        THEN n.next_try_at ELSE sqlc.arg(now)::timestamptz END,
+    updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = @organization_id AND e.alert_id = @alert_id AND e.ended_at IS NULL
+    AND n.kind = 'opened' AND n.state = 'held' AND n.silenced;
+
+-- name: ForgetSilence :exec
+-- After a silence, what it held back about the open episode and did not release no longer counts as
+-- held by it, so a later silence does not send it. An ended episode keeps the mark: nothing sends
+-- such a message anymore.
+UPDATE notifications n SET silenced = false, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = @organization_id AND e.alert_id = @alert_id AND e.ended_at IS NULL
+    AND n.silenced AND n.state = 'held';
+
 -- name: MarkNotification :exec
-UPDATE notifications SET state = @state, tries = @tries, next_try_at = @next_try_at, last_error = @last_error, updated_at = now()
+-- A message that a silence held back while it was being sent is not tried again.
+UPDATE notifications SET state = CASE WHEN state = 'held' AND @state::text = 'pending' THEN state ELSE @state::text END, tries = @tries, next_try_at = @next_try_at, last_error = @last_error, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id;

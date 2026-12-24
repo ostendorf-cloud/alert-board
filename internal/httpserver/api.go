@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -108,6 +109,14 @@ func (a *api) ListOrganizations(ctx context.Context, req gen.ListOrganizationsRe
 	return gen.ListOrganizations200JSONResponse{Items: orgs, NextCursor: optional(next)}, nil
 }
 
+// utc returns a stored time in UTC, or nil.
+func utc(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	return ptr(t.UTC())
+}
+
 func alertOf(r sqlcgen.ListAlertsRow) (gen.Alert, error) {
 	labels := map[string]string{}
 	if err := json.Unmarshal(r.Alert.Labels, &labels); err != nil {
@@ -124,6 +133,7 @@ func alertOf(r sqlcgen.ListAlertsRow) (gen.Alert, error) {
 		Severity: gen.Severity(r.Alert.Severity), State: gen.AlertState(r.Alert.State),
 		Labels: labels, Link: optional(r.Alert.Link), StartedAt: r.StartedAt.UTC(), EndedAt: r.EndedAt,
 		LastSeenAt: r.Alert.LastSeenAt.UTC(), Revision: r.Alert.Revision, Judgments: []gen.Judgment{},
+		AcknowledgedAt: utc(r.AcknowledgedAt), SilencedUntil: utc(r.Alert.SilencedUntil),
 	}, nil
 }
 
@@ -202,6 +212,7 @@ func (a *api) detail(ctx context.Context, organizationID, id uuid.UUID) (gen.Ale
 		Id: x.Id, Source: x.Source, Title: x.Title, Description: x.Description, Severity: x.Severity, State: x.State,
 		Labels: x.Labels, Link: x.Link, StartedAt: x.StartedAt, EndedAt: x.EndedAt, LastSeenAt: x.LastSeenAt,
 		Revision: x.Revision, Judgments: x.Judgments, Episodes: make([]gen.Episode, len(episodes)),
+		AcknowledgedAt: x.AcknowledgedAt, SilencedUntil: x.SilencedUntil,
 	}
 	for i, e := range episodes {
 		d.Episodes[i] = gen.Episode{Id: e.ID, StartedAt: e.StartedAt.UTC(), EndedAt: e.EndedAt}
@@ -241,6 +252,79 @@ func (a *api) ResolveAlert(ctx context.Context, req gen.ResolveAlertRequestObjec
 		return nil, err
 	}
 	return gen.ResolveAlert200JSONResponse(d), nil
+}
+
+// maxSilence is how far ahead a silence may end, so that a forgotten one ends.
+const maxSilence = 30 * 24 * time.Hour
+
+func notOpenProblem() gen.Problem {
+	return problem(http.StatusConflict, gen.Conflict, "The alert is not open", "")
+}
+
+// AcknowledgeAlert implements gen.StrictServerInterface.
+func (a *api) AcknowledgeAlert(ctx context.Context, req gen.AcknowledgeAlertRequestObject) (gen.AcknowledgeAlertResponseObject, error) {
+	err := alert.Acknowledge(ctx, a.Pool, req.OrganizationId, req.AlertId, a.Now())
+	switch {
+	case errors.Is(err, alert.ErrNotFound):
+		return gen.AcknowledgeAlert404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	case errors.Is(err, alert.ErrNotOpen):
+		return gen.AcknowledgeAlert409ApplicationProblemPlusJSONResponse(notOpenProblem()), nil
+	case err != nil:
+		return nil, err
+	}
+	d, _, err := a.detail(ctx, req.OrganizationId, req.AlertId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AcknowledgeAlert200JSONResponse(d), nil
+}
+
+// RemoveAcknowledgment implements gen.StrictServerInterface.
+func (a *api) RemoveAcknowledgment(ctx context.Context, req gen.RemoveAcknowledgmentRequestObject) (gen.RemoveAcknowledgmentResponseObject, error) {
+	err := alert.RemoveAcknowledgment(ctx, a.Pool, req.OrganizationId, req.AlertId)
+	switch {
+	case errors.Is(err, alert.ErrNotFound):
+		return gen.RemoveAcknowledgment404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	case errors.Is(err, alert.ErrNotOpen):
+		return gen.RemoveAcknowledgment409ApplicationProblemPlusJSONResponse(notOpenProblem()), nil
+	case err != nil:
+		return nil, err
+	}
+	return gen.RemoveAcknowledgment204Response{}, nil
+}
+
+// SilenceAlert implements gen.StrictServerInterface.
+func (a *api) SilenceAlert(ctx context.Context, req gen.SilenceAlertRequestObject) (gen.SilenceAlertResponseObject, error) {
+	now, until := a.Now(), req.Body.Until
+	if !until.After(now) || until.Sub(now) > maxSilence {
+		return gen.SilenceAlert400ApplicationProblemPlusJSONResponse{
+			ProblemApplicationProblemPlusJSONResponse: invalid("until needs to be in the future and at most 30 days ahead."),
+		}, nil
+	}
+	err := alert.Silence(ctx, a.Pool, req.OrganizationId, req.AlertId, until)
+	if errors.Is(err, alert.ErrNotFound) {
+		return gen.SilenceAlert404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, _, err := a.detail(ctx, req.OrganizationId, req.AlertId)
+	if err != nil {
+		return nil, err
+	}
+	return gen.SilenceAlert200JSONResponse(d), nil
+}
+
+// EndSilence implements gen.StrictServerInterface.
+func (a *api) EndSilence(ctx context.Context, req gen.EndSilenceRequestObject) (gen.EndSilenceResponseObject, error) {
+	err := alert.EndSilence(ctx, a.Pool, req.OrganizationId, req.AlertId, a.Now())
+	if errors.Is(err, alert.ErrNotFound) {
+		return gen.EndSilence404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.EndSilence204Response{}, nil
 }
 
 func (a *api) sourceOf(s source.Source) gen.Source {

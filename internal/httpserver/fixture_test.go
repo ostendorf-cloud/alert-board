@@ -87,6 +87,8 @@ type telegramStub struct {
 	mu       sync.Mutex
 	status   int
 	messages []string
+	// during runs once, while the next message is answered.
+	during func()
 }
 
 func (s *telegramStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -94,6 +96,13 @@ func (s *telegramStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Text string `json:"text"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	s.mu.Lock()
+	during := s.during
+	s.during = nil
+	s.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.status != 0 {
@@ -539,6 +548,9 @@ func (f *fixture) check(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := alert.ExpireStale(t.Context(), f.pool, f.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alert.EndSilences(t.Context(), f.pool, f.clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

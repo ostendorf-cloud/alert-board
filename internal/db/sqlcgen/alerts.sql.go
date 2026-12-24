@@ -13,6 +13,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const acknowledgeEpisode = `-- name: AcknowledgeEpisode :exec
+UPDATE alert_episodes SET acknowledged_at = coalesce(acknowledged_at, $1::timestamptz), updated_at = now()
+WHERE organization_id = $2 AND id = $3
+`
+
+type AcknowledgeEpisodeParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+// A second acknowledgment keeps the time of the first.
+func (q *Queries) AcknowledgeEpisode(ctx context.Context, arg AcknowledgeEpisodeParams) error {
+	_, err := q.db.Exec(ctx, acknowledgeEpisode, arg.Now, arg.OrganizationID, arg.ID)
+	return err
+}
+
 const endEpisode = `-- name: EndEpisode :exec
 UPDATE alert_episodes SET ended_at = $1, ending = $2, end_received_at = $3, updated_at = now()
 WHERE organization_id = $4 AND id = $5
@@ -119,7 +136,7 @@ func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) er
 }
 
 const latestEpisode = `-- name: LatestEpisode :one
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
 ORDER BY id DESC LIMIT 1
 `
@@ -143,18 +160,19 @@ func (q *Queries) LatestEpisode(ctx context.Context, arg LatestEpisodeParams) (A
 		&i.EndReceivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AcknowledgedAt,
 	)
 	return i, err
 }
 
 const listAlerts = `-- name: ListAlerts :many
-SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
-    e.id AS episode_id, e.started_at, e.ended_at
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
+    e.id AS episode_id, e.started_at, e.ended_at, e.acknowledged_at
 FROM alerts a
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 JOIN LATERAL (
-    SELECT id, started_at, ended_at FROM alert_episodes
+    SELECT id, started_at, ended_at, acknowledged_at FROM alert_episodes
     WHERE organization_id = a.organization_id AND alert_id = a.id
     ORDER BY id DESC LIMIT 1
 ) e ON true
@@ -178,12 +196,13 @@ type ListAlertsParams struct {
 }
 
 type ListAlertsRow struct {
-	Alert      Alert
-	SourceKind string
-	SourceName string
-	EpisodeID  uuid.UUID
-	StartedAt  time.Time
-	EndedAt    *time.Time
+	Alert          Alert
+	SourceKind     string
+	SourceName     string
+	EpisodeID      uuid.UUID
+	StartedAt      time.Time
+	EndedAt        *time.Time
+	AcknowledgedAt *time.Time
 }
 
 func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListAlertsRow, error) {
@@ -220,11 +239,13 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 			&i.Alert.Revision,
 			&i.Alert.CreatedAt,
 			&i.Alert.UpdatedAt,
+			&i.Alert.SilencedUntil,
 			&i.SourceKind,
 			&i.SourceName,
 			&i.EpisodeID,
 			&i.StartedAt,
 			&i.EndedAt,
+			&i.AcknowledgedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -237,7 +258,7 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 }
 
 const listEpisodes = `-- name: ListEpisodes :many
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
 ORDER BY id DESC LIMIT $3
 `
@@ -268,6 +289,7 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 			&i.EndReceivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AcknowledgedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -280,7 +302,7 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 }
 
 const lockAlert = `-- name: LockAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE
 `
 
 type LockAlertParams struct {
@@ -308,12 +330,67 @@ func (q *Queries) LockAlert(ctx context.Context, arg LockAlertParams) (Alert, er
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SilencedUntil,
 	)
 	return i, err
 }
 
+const lockEndedSilences = `-- name: LockEndedSilences :many
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until FROM alerts a
+WHERE a.silenced_until <= $1::timestamptz
+ORDER BY a.silenced_until, a.id LIMIT $2
+FOR NO KEY UPDATE SKIP LOCKED
+`
+
+type LockEndedSilencesParams struct {
+	Now     time.Time
+	MaxRows int32
+}
+
+type LockEndedSilencesRow struct {
+	Alert Alert
+}
+
+func (q *Queries) LockEndedSilences(ctx context.Context, arg LockEndedSilencesParams) ([]LockEndedSilencesRow, error) {
+	rows, err := q.db.Query(ctx, lockEndedSilences, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockEndedSilencesRow{}
+	for rows.Next() {
+		var i LockEndedSilencesRow
+		if err := rows.Scan(
+			&i.Alert.ID,
+			&i.Alert.OrganizationID,
+			&i.Alert.SourceID,
+			&i.Alert.HeartbeatID,
+			&i.Alert.SourceKey,
+			&i.Alert.Title,
+			&i.Alert.Description,
+			&i.Alert.Severity,
+			&i.Alert.State,
+			&i.Alert.Labels,
+			&i.Alert.Link,
+			&i.Alert.GoesStale,
+			&i.Alert.LastSeenAt,
+			&i.Alert.Revision,
+			&i.Alert.CreatedAt,
+			&i.Alert.UpdatedAt,
+			&i.Alert.SilencedUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockHeartbeatAlert = `-- name: LockHeartbeatAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND source_key = $3
 FOR NO KEY UPDATE
 `
@@ -344,12 +421,13 @@ func (q *Queries) LockHeartbeatAlert(ctx context.Context, arg LockHeartbeatAlert
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SilencedUntil,
 	)
 	return i, err
 }
 
 const lockOpenAlertsOfHeartbeat = `-- name: LockOpenAlertsOfHeartbeat :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE
 `
@@ -385,6 +463,7 @@ func (q *Queries) LockOpenAlertsOfHeartbeat(ctx context.Context, arg LockOpenAle
 			&i.Revision,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SilencedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -397,7 +476,7 @@ func (q *Queries) LockOpenAlertsOfHeartbeat(ctx context.Context, arg LockOpenAle
 }
 
 const lockOpenAlertsOfSource = `-- name: LockOpenAlertsOfSource :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE
 `
@@ -433,6 +512,7 @@ func (q *Queries) LockOpenAlertsOfSource(ctx context.Context, arg LockOpenAlerts
 			&i.Revision,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SilencedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -445,7 +525,7 @@ func (q *Queries) LockOpenAlertsOfSource(ctx context.Context, arg LockOpenAlerts
 }
 
 const lockSourceAlert = `-- name: LockSourceAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND source_key = $3
 FOR NO KEY UPDATE
 `
@@ -478,12 +558,13 @@ func (q *Queries) LockSourceAlert(ctx context.Context, arg LockSourceAlertParams
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SilencedUntil,
 	)
 	return i, err
 }
 
 const lockStaleAlerts = `-- name: LockStaleAlerts :many
-SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at FROM alerts a
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until FROM alerts a
 JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 WHERE a.state = 'open' AND a.goes_stale AND a.last_seen_at < $1::timestamptz - make_interval(hours => s.stale_after_hours)
 ORDER BY a.id LIMIT $2
@@ -525,6 +606,7 @@ func (q *Queries) LockStaleAlerts(ctx context.Context, arg LockStaleAlertsParams
 			&i.Alert.Revision,
 			&i.Alert.CreatedAt,
 			&i.Alert.UpdatedAt,
+			&i.Alert.SilencedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -547,6 +629,21 @@ type NotifyParams struct {
 
 func (q *Queries) Notify(ctx context.Context, arg NotifyParams) error {
 	_, err := q.db.Exec(ctx, notify, arg.Channel, arg.Payload)
+	return err
+}
+
+const removeAcknowledgment = `-- name: RemoveAcknowledgment :exec
+UPDATE alert_episodes SET acknowledged_at = NULL, updated_at = now()
+WHERE organization_id = $1 AND id = $2
+`
+
+type RemoveAcknowledgmentParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) RemoveAcknowledgment(ctx context.Context, arg RemoveAcknowledgmentParams) error {
+	_, err := q.db.Exec(ctx, removeAcknowledgment, arg.OrganizationID, arg.ID)
 	return err
 }
 
@@ -601,5 +698,21 @@ type SetReportedStartParams struct {
 
 func (q *Queries) SetReportedStart(ctx context.Context, arg SetReportedStartParams) error {
 	_, err := q.db.Exec(ctx, setReportedStart, arg.ReportedStart, arg.OrganizationID, arg.ID)
+	return err
+}
+
+const setSilence = `-- name: SetSilence :exec
+UPDATE alerts SET silenced_until = $1, updated_at = now()
+WHERE organization_id = $2 AND id = $3
+`
+
+type SetSilenceParams struct {
+	SilencedUntil  *time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) SetSilence(ctx context.Context, arg SetSilenceParams) error {
+	_, err := q.db.Exec(ctx, setSilence, arg.SilencedUntil, arg.OrganizationID, arg.ID)
 	return err
 }

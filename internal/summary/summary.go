@@ -59,8 +59,10 @@ func deref(s *string) string {
 	return *s
 }
 
-func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, since, until time.Time) (Counts, error) {
-	c, err := q.CountPeriod(ctx, sqlcgen.CountPeriodParams{OrganizationID: organizationID, Since: since, Until: until})
+func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, since, until time.Time, withoutSilenced bool) (Counts, error) {
+	c, err := q.CountPeriod(ctx, sqlcgen.CountPeriodParams{
+		OrganizationID: organizationID, Since: since, Until: until, WithoutSilenced: withoutSilenced,
+	})
 	if err != nil {
 		return Counts{}, fmt.Errorf("count the period: %w", err)
 	}
@@ -70,7 +72,7 @@ func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, si
 // Read returns what opened or ended from since until before until, the newest first.
 func Read(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time, p page.Request) (Summary, error) {
 	q := sqlcgen.New(pool)
-	counts, err := count(ctx, q, organizationID, since, until)
+	counts, err := count(ctx, q, organizationID, since, until, false)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -105,15 +107,16 @@ func Read(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, sin
 }
 
 // Unsent returns the counts of a period and the most severe alerts of it for which no message went
-// out, at most Listed.
+// out, at most Listed. It is what the daily message says, so it leaves silenced alerts out of both
+// the list and the count of those without a message.
 func Unsent(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time) (Counts, []Episode, error) {
 	q := sqlcgen.New(pool)
-	counts, err := count(ctx, q, organizationID, since, until)
+	counts, err := count(ctx, q, organizationID, since, until, true)
 	if err != nil || counts.NotSent == 0 {
 		return counts, nil, err
 	}
 	rows, err := q.ListUnsentEpisodes(ctx, sqlcgen.ListUnsentEpisodesParams{
-		OrganizationID: organizationID, Since: since, Until: until, MaxRows: Listed,
+		OrganizationID: organizationID, Since: since, Until: until, MaxRows: Listed, WithoutSilenced: true,
 	})
 	if err != nil {
 		return counts, nil, fmt.Errorf("list the episodes without a message: %w", err)

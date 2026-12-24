@@ -126,6 +126,27 @@ func (q *Queries) EnqueueNotification(ctx context.Context, arg EnqueueNotificati
 	return err
 }
 
+const forgetSilence = `-- name: ForgetSilence :exec
+UPDATE notifications n SET silenced = false, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = $1 AND e.alert_id = $2 AND e.ended_at IS NULL
+    AND n.silenced AND n.state = 'held'
+`
+
+type ForgetSilenceParams struct {
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+}
+
+// After a silence, what it held back about the open episode and did not release no longer counts as
+// held by it, so a later silence does not send it. An ended episode keeps the mark: nothing sends
+// such a message anymore.
+func (q *Queries) ForgetSilence(ctx context.Context, arg ForgetSilenceParams) error {
+	_, err := q.db.Exec(ctx, forgetSilence, arg.OrganizationID, arg.AlertID)
+	return err
+}
+
 const getChannel = `-- name: GetChannel :one
 SELECT id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at FROM channels WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -155,7 +176,7 @@ func (q *Queries) GetChannel(ctx context.Context, arg GetChannelParams) (Channel
 }
 
 const getMessageFacts = `-- name: GetMessageFacts :one
-SELECT a.id AS alert_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+SELECT a.id AS alert_id, a.title, a.severity, a.silenced_until, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
 FROM alert_episodes e
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
@@ -169,12 +190,13 @@ type GetMessageFactsParams struct {
 }
 
 type GetMessageFactsRow struct {
-	AlertID    uuid.UUID
-	Title      string
-	Severity   string
-	SourceName string
-	StartedAt  time.Time
-	EndedAt    *time.Time
+	AlertID       uuid.UUID
+	Title         string
+	Severity      string
+	SilencedUntil *time.Time
+	SourceName    string
+	StartedAt     time.Time
+	EndedAt       *time.Time
 }
 
 func (q *Queries) GetMessageFacts(ctx context.Context, arg GetMessageFactsParams) (GetMessageFactsRow, error) {
@@ -184,11 +206,30 @@ func (q *Queries) GetMessageFacts(ctx context.Context, arg GetMessageFactsParams
 		&i.AlertID,
 		&i.Title,
 		&i.Severity,
+		&i.SilencedUntil,
 		&i.SourceName,
 		&i.StartedAt,
 		&i.EndedAt,
 	)
 	return i, err
+}
+
+const holdNotifications = `-- name: HoldNotifications :exec
+UPDATE notifications n SET state = 'held', silenced = true, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = $1 AND e.alert_id = $2 AND n.state = 'pending'
+`
+
+type HoldNotificationsParams struct {
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+}
+
+// Every message of the alert that waits to be sent is held back by its silence.
+func (q *Queries) HoldNotifications(ctx context.Context, arg HoldNotificationsParams) error {
+	_, err := q.db.Exec(ctx, holdNotifications, arg.OrganizationID, arg.AlertID)
+	return err
 }
 
 const insertChannel = `-- name: InsertChannel :one
@@ -325,7 +366,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 }
 
 const markNotification = `-- name: MarkNotification :exec
-UPDATE notifications SET state = $1, tries = $2, next_try_at = $3, last_error = $4, updated_at = now()
+UPDATE notifications SET state = CASE WHEN state = 'held' AND $1::text = 'pending' THEN state ELSE $1::text END, tries = $2, next_try_at = $3, last_error = $4, updated_at = now()
 WHERE organization_id = $5 AND id = $6
 `
 
@@ -338,6 +379,7 @@ type MarkNotificationParams struct {
 	ID             uuid.UUID
 }
 
+// A message that a silence held back while it was being sent is not tried again.
 func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationParams) error {
 	_, err := q.db.Exec(ctx, markNotification,
 		arg.State,
@@ -346,6 +388,36 @@ func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationPara
 		arg.LastError,
 		arg.OrganizationID,
 		arg.ID,
+	)
+	return err
+}
+
+const releaseNotifications = `-- name: ReleaseNotifications :exec
+UPDATE notifications n SET state = 'pending', silenced = false, tries = 0, last_error = '',
+    next_try_at = CASE WHEN n.tries = 0 AND n.next_try_at > $1::timestamptz AND n.next_try_at <= $2::timestamptz
+        THEN n.next_try_at ELSE $1::timestamptz END,
+    updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = $3 AND e.alert_id = $4 AND e.ended_at IS NULL
+    AND n.kind = 'opened' AND n.state = 'held' AND n.silenced
+`
+
+type ReleaseNotificationsParams struct {
+	Now            time.Time
+	WaitingUntil   time.Time
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+}
+
+// The silence is over: the message about the open episode that it held back becomes due. A message
+// that still waits for a judgment keeps waiting. A longer wait, of a claim or a retry, ends.
+func (q *Queries) ReleaseNotifications(ctx context.Context, arg ReleaseNotificationsParams) error {
+	_, err := q.db.Exec(ctx, releaseNotifications,
+		arg.Now,
+		arg.WaitingUntil,
+		arg.OrganizationID,
+		arg.AlertID,
 	)
 	return err
 }

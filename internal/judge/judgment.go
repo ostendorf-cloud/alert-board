@@ -104,24 +104,9 @@ func store(ctx context.Context, q *sqlcgen.Queries, p sqlcgen.UpsertJudgmentPara
 	return nil
 }
 
-// notifies says whether the source of an alert still sends messages. It is the master switch.
-func notifies(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) (bool, error) {
-	if row.SourceID == nil {
-		return true, nil
-	}
-	source, err := q.GetSource(ctx, sqlcgen.GetSourceParams{OrganizationID: row.OrganizationID, ID: *row.SourceID})
-	if db.IsNoRows(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("find the source: %w", err)
-	}
-	return source.Notify, nil
-}
-
 // release makes the held and the waiting messages of an episode due.
 func release(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert, episodeID uuid.UUID, now time.Time) error {
-	on, err := notifies(ctx, q, row)
+	on, err := alert.Notifies(ctx, q, row)
 	if err != nil || !on {
 		return err
 	}
@@ -131,7 +116,7 @@ func release(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert, episode
 	if err != nil {
 		return fmt.Errorf("release the messages: %w", err)
 	}
-	return nil
+	return alert.HoldIfSilenced(ctx, q, row)
 }
 
 var (
