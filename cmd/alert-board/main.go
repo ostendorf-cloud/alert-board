@@ -199,7 +199,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Logger: logger, MeterProvider: tel.MeterProvider, Metrics: counters, Lifecycle: lifecycle,
 		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus, Tickets: tickets,
 		PublicURL: service.PublicURL, AppURL: service.AppURL, AllowedHosts: service.AllowedHosts,
-		TrustedProxyHeader: service.TrustedProxyHeader, Sorting: sorting != nil,
+		TrustedProxyHeader: service.TrustedProxyHeader, Sorting: sorting != nil, Version: version,
 	})
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, handler))

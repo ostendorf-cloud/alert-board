@@ -134,7 +134,7 @@ ingressEnabled: false
 ingressClassName: ""
 # -- Host name of the Ingress and the HTTPRoute.
 ingressHost: ""
-# -- Path of the Ingress and the HTTPRoute. The server answers below `/v1`, so the path stays `/`.
+# -- Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`.
 ingressPath: "/"
 # -- Annotations of the Ingress, for example the ones of the certificate issuer.
 ingressAnnotations: {}

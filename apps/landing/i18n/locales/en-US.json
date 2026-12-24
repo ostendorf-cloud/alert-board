@@ -62,7 +62,7 @@
     },
     "api": {
       "title": "An API for your model",
-      "text": "A token reads alerts, Heartbeats and the summary, for a script or a model. With its own access it also writes judgments. api/openapi.yaml describes every field."
+      "text": "A token reads alerts, Heartbeats and the summary, for a script or a model. With its own access it also writes judgments. An MCP client reads the same through /mcp. api/openapi.yaml describes every field."
     },
     "states": {
       "title": "Silence is not health",

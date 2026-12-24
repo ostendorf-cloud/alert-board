@@ -46,6 +46,8 @@ type Options struct {
 	Lifecycle *Lifecycle
 	// NewID makes a request ID. The default is 16 random bytes in hex.
 	NewID func() string
+	// Version is the version of the program, which the MCP server names. The default is dev.
+	Version string
 
 	Pool       *pgxpool.Pool
 	Auth       *auth.Service
@@ -92,6 +94,9 @@ func New(opts Options) http.Handler {
 	if opts.NewID == nil {
 		opts.NewID = newRequestID
 	}
+	if opts.Version == "" {
+		opts.Version = "dev"
+	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
@@ -109,6 +114,7 @@ func New(opts Options) http.Handler {
 	guarded.HandleFunc("GET /healthz", healthz)
 	guarded.HandleFunc("GET /readyz", readyz(opts.Lifecycle, ping))
 	s.mountByHand(guarded)
+	guarded.HandleFunc(mcpRoute, s.mcpHandler().ServeHTTP)
 
 	strict := gen.NewStrictHandlerWithOptions(&api{s}, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestError,

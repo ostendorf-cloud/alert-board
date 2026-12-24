@@ -36,6 +36,10 @@ var publicRoutes = []string{
 // judgmentRoute writes a judgment. Only external models write them, so it takes no session.
 const judgmentRoute = "POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments"
 
+// mcpRoute is the MCP server. Its path names no organization, so it is the one of the token, and only
+// a token opens it.
+const mcpRoute = "POST /mcp"
+
 // tokenRoutes are what an API token may call, with the scope each needs.
 var tokenRoutes = map[string]string{
 	"GET /v1/organizations/{organization_id}/alerts":            auth.ScopeRead,
@@ -43,6 +47,7 @@ var tokenRoutes = map[string]string{
 	"GET /v1/organizations/{organization_id}/heartbeats":        auth.ScopeRead,
 	"GET /v1/organizations/{organization_id}/summary":           auth.ScopeRead,
 	judgmentRoute: auth.ScopeJudge,
+	mcpRoute:      auth.ScopeRead,
 }
 
 // guardedMux registers every route behind the check of who calls.
@@ -90,7 +95,6 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 	if slices.Contains(publicRoutes, pattern) {
 		return next
 	}
-	scope := tokenRoutes[pattern]
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" && origin != s.AppURL {
@@ -107,7 +111,11 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			organizationID = id
 		}
 		if value, ok := bearer(r); ok {
-			s.withToken(w, r, value, scope, organizationID, next)
+			s.withToken(w, r, pattern, value, organizationID, next)
+			return
+		}
+		if pattern == mcpRoute {
+			writeUnauthenticated(w)
 			return
 		}
 		cookie, err := r.Cookie(s.Auth.SessionCookieName())
@@ -150,8 +158,8 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// withToken lets an API token call a route that needs scope. No scope means that no token may.
-func (s *server) withToken(w http.ResponseWriter, r *http.Request, value, scope string, organizationID uuid.UUID, next http.HandlerFunc) {
+// withToken lets an API token call a route of tokenRoutes. No token may call another route.
+func (s *server) withToken(w http.ResponseWriter, r *http.Request, pattern, value string, organizationID uuid.UUID, next http.HandlerFunc) {
 	token, err := s.Auth.Token(r.Context(), value)
 	if errors.Is(err, auth.ErrUnauthenticated) {
 		s.refuseToken(w, r)
@@ -161,11 +169,12 @@ func (s *server) withToken(w http.ResponseWriter, r *http.Request, value, scope 
 		writeInternal(w, r, "checking the token failed", err)
 		return
 	}
+	scope := tokenRoutes[pattern]
 	if scope == "" || !auth.Allows(token.Scope, scope) {
 		writeForbidden(w, "An API token of this scope may not do this.")
 		return
 	}
-	if token.OrganizationID != organizationID {
+	if pattern != mcpRoute && token.OrganizationID != organizationID {
 		writeNotFound(w)
 		return
 	}
