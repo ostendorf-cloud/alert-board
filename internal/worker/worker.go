@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package worker runs what happens without a request: the check of the Heartbeats, the end of
-// alerts that are no longer reported, the judging of alerts, the daily summary and the sending of
+// alerts that are no longer reported and of silences, the judging of alerts, the daily summary and the sending of
 // messages.
 package worker
 
@@ -64,6 +64,8 @@ func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeat
 			stale, err := alert.ExpireStale(ctx, pool, time.Now())
 			report("ending stale alerts failed", err)
 			counters.Changes(ctx, map[string]int{alert.EndingStale: stale})
+			_, err = alert.EndSilences(ctx, pool, time.Now())
+			report("ending silences failed", err)
 		})
 	})
 	wg.Go(func() {

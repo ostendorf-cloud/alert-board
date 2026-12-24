@@ -10,17 +10,17 @@ ON CONFLICT DO NOTHING;
 -- Alert rows are locked FOR NO KEY UPDATE, here and below: the key of an alert never changes, and
 -- a stronger lock would deadlock with a judgment that names the alert as related to another.
 -- name: LockSourceAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = @organization_id AND source_id = @source_id AND source_key = @source_key
 FOR NO KEY UPDATE;
 
 -- name: LockHeartbeatAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = @organization_id AND heartbeat_id = @heartbeat_id AND source_key = @source_key
 FOR NO KEY UPDATE;
 
 -- name: LockAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = @organization_id AND id = @id FOR NO KEY UPDATE;
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts WHERE organization_id = @organization_id AND id = @id FOR NO KEY UPDATE;
 
 -- name: SaveAlert :exec
 UPDATE alerts SET title = @title, description = @description, severity = @severity, state = @state,
@@ -36,12 +36,12 @@ ORDER BY a.id LIMIT @max_rows
 FOR NO KEY UPDATE OF a SKIP LOCKED;
 
 -- name: LockOpenAlertsOfSource :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = @organization_id AND source_id = @source_id AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE;
 
 -- name: LockOpenAlertsOfHeartbeat :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
 WHERE organization_id = @organization_id AND heartbeat_id = @heartbeat_id AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE;
 
@@ -51,7 +51,7 @@ INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_
 VALUES (@id, @organization_id, @alert_id, @started_at, @reported_start, @ended_at, @ending, @end_received_at, @created_at);
 
 -- name: LatestEpisode :one
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
 WHERE organization_id = @organization_id AND alert_id = @alert_id
 ORDER BY id DESC LIMIT 1;
 
@@ -64,18 +64,37 @@ UPDATE alert_episodes SET reported_start = @reported_start, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id;
 
 -- name: ListEpisodes :many
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
 WHERE organization_id = @organization_id AND alert_id = @alert_id
 ORDER BY id DESC LIMIT @max_rows;
 
+-- name: AcknowledgeEpisode :exec
+-- A second acknowledgment keeps the time of the first.
+UPDATE alert_episodes SET acknowledged_at = coalesce(acknowledged_at, sqlc.arg(now)::timestamptz), updated_at = now()
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: RemoveAcknowledgment :exec
+UPDATE alert_episodes SET acknowledged_at = NULL, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: SetSilence :exec
+UPDATE alerts SET silenced_until = @silenced_until, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: LockEndedSilences :many
+SELECT sqlc.embed(a) FROM alerts a
+WHERE a.silenced_until <= sqlc.arg(now)::timestamptz
+ORDER BY a.silenced_until, a.id LIMIT @max_rows
+FOR NO KEY UPDATE SKIP LOCKED;
+
 -- name: ListAlerts :many
 SELECT sqlc.embed(a), coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
-    e.id AS episode_id, e.started_at, e.ended_at
+    e.id AS episode_id, e.started_at, e.ended_at, e.acknowledged_at
 FROM alerts a
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 JOIN LATERAL (
-    SELECT id, started_at, ended_at FROM alert_episodes
+    SELECT id, started_at, ended_at, acknowledged_at FROM alert_episodes
     WHERE organization_id = a.organization_id AND alert_id = a.id
     ORDER BY id DESC LIMIT 1
 ) e ON true

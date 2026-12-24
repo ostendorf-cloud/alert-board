@@ -116,7 +116,9 @@
       "lastPing": "Last ping",
       "neverPinged": "Never pinged"
     },
-    "needsPerson": "Needs a person"
+    "needsPerson": "Needs a person",
+    "acknowledged": "Acknowledged",
+    "silencedUntil": "Silenced until {time}"
   },
   "alert": {
     "title": "Alert",
@@ -161,6 +163,29 @@
         "no": "Not flapping"
       },
       "related": "Alerts that likely have the same cause"
+    },
+    "acknowledged": "Acknowledged",
+    "silencedUntil": "Silenced until",
+    "acknowledge": {
+      "action": "Acknowledge",
+      "remove": "Remove acknowledgment",
+      "done": "The alert is acknowledged.",
+      "removed": "The alert is no longer acknowledged."
+    },
+    "silence": {
+      "action": "Silence",
+      "change": "Change silence",
+      "end": "End silence",
+      "title": "Silence {title}?",
+      "text": "No message about this alert is sent until the time you choose, also if it opens again. The source is not told.",
+      "duration": "Duration",
+      "custom": "Until a date and time",
+      "until": "Silenced until",
+      "untilHint": "At most 30 days from now, in your local time.",
+      "past": "Choose a time in the future.",
+      "tooFar": "Choose a time at most 30 days from now.",
+      "done": "The alert is silenced until {time}.",
+      "ended": "The alert is no longer silenced."
     }
   },
   "actions": {
@@ -300,7 +325,7 @@
   },
   "channels": {
     "title": "Notifications",
-    "text": "Telegram chats that get a message when an alert opens or resolves. If a model sorts the alerts, only those that need a person are sent at once, and the others arrive in a daily summary. Heartbeats always send. A source sends only when its switch Send notifications is on.",
+    "text": "Telegram chats that get a message when an alert opens or resolves. If a model sorts the alerts, only those that need a person are sent at once, and the others arrive in a daily summary. Heartbeats always send. A silenced alert sends nothing. A source sends only when its switch Send notifications is on.",
     "summary": "Telegram chat {chat}, messages in {language}",
     "lastError": "A message failed {time}:",
     "empty": {

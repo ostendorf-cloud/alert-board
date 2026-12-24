@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
@@ -188,6 +189,7 @@ func TestOrganizationsAreApart(t *testing.T) {
 		"POST heartbeats": map[string]any{"name": "x", "interval_seconds": 60, "grace_seconds": 0}, "PATCH heartbeats": map[string]any{"paused": true},
 		"POST channels":  map[string]any{"name": "x", "chat_id": "1", "language": "en-US", "bot_token": botToken},
 		"PATCH channels": map[string]any{"name": "x"}, "POST tokens": map[string]any{"name": "x"},
+		"POST alerts": map[string]any{"until": f.clock.Now().Add(time.Hour)},
 	}
 	checked := 0
 	for _, r := range contract(t) {

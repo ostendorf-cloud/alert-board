@@ -76,9 +76,11 @@ WITH period AS (
     SELECT e.created_at >= $2::timestamptz AND e.created_at < $3::timestamptz AS opened,
         CASE WHEN e.end_received_at >= $2::timestamptz AND e.end_received_at < $3::timestamptz
             THEN e.ending ELSE '' END AS ending,
-        NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent') AS not_sent
+        NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
+            AND (NOT $4::boolean OR a.silenced_until IS NULL) AS not_sent
     FROM period p
     JOIN alert_episodes e ON e.id = p.id
+    JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 )
 SELECT count(*) FILTER (WHERE opened) AS opened,
     count(*) FILTER (WHERE ending = 'resolved') AS resolved,
@@ -91,9 +93,10 @@ FROM counted
 `
 
 type CountPeriodParams struct {
-	OrganizationID uuid.UUID
-	Since          time.Time
-	Until          time.Time
+	OrganizationID  uuid.UUID
+	Since           time.Time
+	Until           time.Time
+	WithoutSilenced bool
 }
 
 type CountPeriodRow struct {
@@ -107,7 +110,12 @@ type CountPeriodRow struct {
 }
 
 func (q *Queries) CountPeriod(ctx context.Context, arg CountPeriodParams) (CountPeriodRow, error) {
-	row := q.db.QueryRow(ctx, countPeriod, arg.OrganizationID, arg.Since, arg.Until)
+	row := q.db.QueryRow(ctx, countPeriod,
+		arg.OrganizationID,
+		arg.Since,
+		arg.Until,
+		arg.WithoutSilenced,
+	)
 	var i CountPeriodRow
 	err := row.Scan(
 		&i.Opened,
@@ -273,10 +281,10 @@ func (q *Queries) ListPeriodEpisodes(ctx context.Context, arg ListPeriodEpisodes
 const listUnsentEpisodes = `-- name: ListUnsentEpisodes :many
 WITH period AS (
     SELECT o.id FROM alert_episodes o
-    WHERE o.organization_id = $2 AND o.created_at >= $3::timestamptz AND o.created_at < $4::timestamptz
+    WHERE o.organization_id = $3 AND o.created_at >= $4::timestamptz AND o.created_at < $5::timestamptz
     UNION
     SELECT c.id FROM alert_episodes c
-    WHERE c.organization_id = $2 AND c.end_received_at >= $3::timestamptz AND c.end_received_at < $4::timestamptz
+    WHERE c.organization_id = $3 AND c.end_received_at >= $4::timestamptz AND c.end_received_at < $5::timestamptz
 )
 SELECT a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
 FROM period p
@@ -285,15 +293,17 @@ JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
+    AND (NOT $1::boolean OR a.silenced_until IS NULL)
 ORDER BY array_position(ARRAY['critical', 'warning', 'unknown', 'info'], a.severity), e.id DESC
-LIMIT $1
+LIMIT $2
 `
 
 type ListUnsentEpisodesParams struct {
-	MaxRows        int32
-	OrganizationID uuid.UUID
-	Since          time.Time
-	Until          time.Time
+	WithoutSilenced bool
+	MaxRows         int32
+	OrganizationID  uuid.UUID
+	Since           time.Time
+	Until           time.Time
 }
 
 type ListUnsentEpisodesRow struct {
@@ -308,6 +318,7 @@ type ListUnsentEpisodesRow struct {
 // The episodes of the period for which no message went out, the most severe first.
 func (q *Queries) ListUnsentEpisodes(ctx context.Context, arg ListUnsentEpisodesParams) ([]ListUnsentEpisodesRow, error) {
 	rows, err := q.db.Query(ctx, listUnsentEpisodes,
+		arg.WithoutSilenced,
 		arg.MaxRows,
 		arg.OrganizationID,
 		arg.Since,

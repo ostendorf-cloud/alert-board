@@ -39,6 +39,9 @@ const (
 	stateSkipped = "skipped"
 )
 
+// errSilenced says that a claimed message is not sent, because its alert is silenced.
+var errSilenced = errors.New("the alert is silenced")
+
 // Outcome counts what one round did.
 type Outcome struct {
 	Sent, Retried, Failed int
@@ -91,7 +94,12 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), bytes.Compare(a.EpisodeID[:], b.EpisodeID[:]), cmp.Compare(a.Kind, b.Kind))
 	})
 	for _, n := range claimed {
-		r, stop := s.attempt(ctx, logger, n.ID, n.Tries, s.deliver(ctx, q, n), &out)
+		delivered := s.deliver(ctx, q, n)
+		// The silence has already held the message back: there is no result to store or count.
+		if errors.Is(delivered, errSilenced) {
+			continue
+		}
+		r, stop := s.attempt(ctx, logger, n.ID, n.Tries, delivered, &out)
 		if stop {
 			return out, nil
 		}
@@ -160,6 +168,10 @@ func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.Cla
 	m, err := q.GetMessageFacts(ctx, sqlcgen.GetMessageFactsParams{OrganizationID: n.OrganizationID, EpisodeID: n.EpisodeID})
 	if err != nil {
 		return fmt.Errorf("read the alert: %w", err)
+	}
+	// The message was claimed before the alert was silenced.
+	if m.SilencedUntil != nil {
+		return errSilenced
 	}
 	message := text(facts{
 		Kind: n.Kind, AlertID: m.AlertID, Title: m.Title, Severity: m.Severity, Source: m.SourceName,

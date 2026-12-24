@@ -36,22 +36,27 @@ ORDER BY channel_id LIMIT 100;
 
 -- name: HoldOpenedMessages :many
 -- Only a message that still waits for the judgment can be held: never tried, not yet due, and not
--- claimed by a sender, whose lease is longer than any wait.
-UPDATE notifications SET state = 'held', updated_at = now()
+-- claimed by a sender, whose lease is longer than any wait. One that a silence holds back meanwhile
+-- is held by the judgment from then on, and stays back when the silence ends.
+UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
 WHERE organization_id = @organization_id AND episode_id = @episode_id AND kind = 'opened'
-    AND state = 'pending' AND tries = 0 AND next_try_at > @now AND next_try_at <= @waiting_until
+    AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND next_try_at > @now AND next_try_at <= @waiting_until
 RETURNING channel_id;
 
 -- name: HoldResolvedMessages :exec
-UPDATE notifications SET state = 'held', updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
 WHERE organization_id = @organization_id AND episode_id = @episode_id AND kind = 'resolved'
-    AND state = 'pending' AND tries = 0 AND channel_id = ANY(@channel_ids::uuid[]);
+    AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND channel_id = ANY(@channel_ids::uuid[]);
 
 -- name: ReleaseMessages :exec
--- A held message and one that waits for a judgment become due.
-UPDATE notifications SET state = 'pending', next_try_at = @now, updated_at = now()
-WHERE organization_id = @organization_id AND episode_id = @episode_id
-    AND (state = 'held' OR (state = 'pending' AND tries = 0 AND next_try_at > @now AND next_try_at <= @waiting_until));
+-- A held message and one that waits for a judgment become due. What a silence held back about an
+-- episode that is over stays back.
+UPDATE notifications n SET state = 'pending', next_try_at = @now, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = @organization_id AND n.episode_id = @episode_id
+    AND NOT (n.silenced AND e.ended_at IS NOT NULL)
+    AND (n.state = 'held' OR (n.state = 'pending' AND n.tries = 0 AND n.next_try_at > @now AND n.next_try_at <= @waiting_until));
 
 -- name: WaitAgain :exec
 -- The content of an alert changed: its held messages wait for the new judgment.

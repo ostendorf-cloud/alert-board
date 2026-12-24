@@ -191,6 +191,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge an open alert
+         * @description Marks the current episode of an open alert as seen by a person. A second call keeps the
+         *     first time. When the alert opens again, the new episode is not acknowledged. It changes no
+         *     message, no `state` and no `revision`, and the source is not told. It needs a session.
+         */
+        post: operations["acknowledgeAlert"];
+        /**
+         * Remove the acknowledgment of an open alert
+         * @description Takes the mark from the current episode. It needs a session.
+         */
+        delete: operations["removeAcknowledgment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/alerts/{alert_id}/silence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Silence an alert until a time
+         * @description No message about the alert is sent until `until`, which is in the future and at most 30 days
+         *     ahead. It covers new episodes, and it works in every state. A second call replaces the
+         *     time. It changes no `state` and no `revision`, and the source is not told. It needs a
+         *     session.
+         */
+        post: operations["silenceAlert"];
+        /**
+         * End the silence of an alert
+         * @description Ends the silence early. When the alert is open and the "new alert" message of this episode
+         *     was held back by the silence, it is sent then, unless the source sends no messages. It
+         *     needs a session.
+         */
+        delete: operations["endSilence"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/alerts/{alert_id}/judgments": {
         parameters: {
             query?: never;
@@ -216,7 +293,8 @@ export interface paths {
          * @description What an external model says about an alert. It needs a token of the scope `judge`. `revision`
          *     is the one of the alert that was judged. A second judgment of the same token about the same
          *     episode replaces the first. With `needs_person: true` a message about the open alert that
-         *     was held or still waits is sent at once, unless its source sends no messages. A judgment of
+         *     was held or still waits is sent at once, unless its source sends no messages or the alert is
+         *     silenced. A judgment of
          *     an external model never holds a message back.
          */
         post: operations["createJudgment"];
@@ -854,8 +932,28 @@ export interface components {
              * @example 2
              */
             revision: number;
+            /**
+             * Format: date-time
+             * @description When a person acknowledged the current or last episode. Absent when nobody did.
+             * @example 2026-01-01T10:05:00Z
+             */
+            acknowledged_at?: string;
+            /**
+             * Format: date-time
+             * @description Until when a person silenced the alert. Absent when it is not silenced.
+             * @example 2026-01-01T12:00:00Z
+             */
+            silenced_until?: string;
             /** @description The judgments of the latest episode, one for each judge, the newest first. Empty when nobody judged. */
             judgments: components["schemas"]["Judgment"][];
+        };
+        AlertSilence: {
+            /**
+             * Format: date-time
+             * @description In the future and at most 30 days ahead.
+             * @example 2026-01-01T12:00:00Z
+             */
+            until: string;
         };
         /** @description Who judged. */
         Judge: {
@@ -1618,6 +1716,150 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    acknowledgeAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The acknowledged alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    removeAcknowledgment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert is not acknowledged. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    silenceAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "until": "2026-01-01T12:00:00Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AlertSilence"];
+            };
+        };
+        responses: {
+            /** @description The silenced alert. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    endSilence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The alert is not silenced. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     createJudgment: {

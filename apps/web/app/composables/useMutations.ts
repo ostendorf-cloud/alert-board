@@ -24,6 +24,45 @@ export function useMutations() {
     onSettled: () => refresh('alerts'),
   })
 
+  const acknowledgeAlert = useMutation({
+    mutation: async (id: string) =>
+      body(
+        await $api.POST('/v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment', {
+          params: { path: { ...path(), alert_id: id } },
+        }),
+      ),
+    onSettled: () => refresh('alerts'),
+  })
+
+  const removeAcknowledgment = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment', {
+        params: { path: { ...path(), alert_id: id } },
+      })
+    },
+    onSettled: () => refresh('alerts'),
+  })
+
+  const endSilence = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/organizations/{organization_id}/alerts/{alert_id}/silence', {
+        params: { path: { ...path(), alert_id: id } },
+      })
+    },
+    onSettled: () => refresh('alerts'),
+  })
+
+  const silenceAlert = useMutation({
+    mutation: async (input: { id: string; until: string }) =>
+      body(
+        await $api.POST('/v1/organizations/{organization_id}/alerts/{alert_id}/silence', {
+          params: { path: { ...path(), alert_id: input.id } },
+          body: { until: input.until },
+        }),
+      ),
+    onSettled: () => refresh('alerts'),
+  })
+
   const createSource = useMutation({
     mutation: async (input: Schemas['SourceCreate']) =>
       body(
@@ -168,6 +207,10 @@ export function useMutations() {
 
   return {
     resolveAlert,
+    acknowledgeAlert,
+    removeAcknowledgment,
+    silenceAlert,
+    endSilence,
     createSource,
     updateSource,
     deleteSource,

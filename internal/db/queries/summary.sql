@@ -37,6 +37,7 @@ JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
+    AND (NOT sqlc.arg(without_silenced)::boolean OR a.silenced_until IS NULL)
 ORDER BY array_position(ARRAY['critical', 'warning', 'unknown', 'info'], a.severity), e.id DESC
 LIMIT @max_rows;
 
@@ -51,9 +52,11 @@ WITH period AS (
     SELECT e.created_at >= sqlc.arg(since)::timestamptz AND e.created_at < sqlc.arg(until)::timestamptz AS opened,
         CASE WHEN e.end_received_at >= sqlc.arg(since)::timestamptz AND e.end_received_at < sqlc.arg(until)::timestamptz
             THEN e.ending ELSE '' END AS ending,
-        NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent') AS not_sent
+        NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
+            AND (NOT sqlc.arg(without_silenced)::boolean OR a.silenced_until IS NULL) AS not_sent
     FROM period p
     JOIN alert_episodes e ON e.id = p.id
+    JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 )
 SELECT count(*) FILTER (WHERE opened) AS opened,
     count(*) FILTER (WHERE ending = 'resolved') AS resolved,

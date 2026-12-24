@@ -169,7 +169,7 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 		return false, nil
 	}
 	if report.Firing {
-		return true, r.openEpisode(ctx, report, id, report.Started, 1)
+		return true, r.openEpisode(ctx, report, sqlcgen.Alert{ID: id, OrganizationID: r.OrganizationID, Revision: 1}, report.Started)
 	}
 	// The end arrived before the start, or the start was never delivered: it goes into the history.
 	ending := EndingResolved
@@ -184,10 +184,10 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 	return true, r.publish(ctx, report.HeartbeatID)
 }
 
-func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID, startedAt time.Time, revision int64) error {
+func (r *Recorder) openEpisode(ctx context.Context, report Report, row sqlcgen.Alert, startedAt time.Time) error {
 	id := newID()
 	err := r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
-		ID: id, OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: startedAt, ReportedStart: report.Started,
+		ID: id, OrganizationID: r.OrganizationID, AlertID: row.ID, StartedAt: startedAt, ReportedStart: report.Started,
 		CreatedAt: r.Now,
 	})
 	if err != nil {
@@ -196,12 +196,15 @@ func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.
 	r.Changed[opened]++
 	due := r.Now
 	if report.Judge {
-		if due, err = r.request(ctx, alertID, id, revision); err != nil {
+		if due, err = r.request(ctx, row.ID, id, row.Revision); err != nil {
 			return err
 		}
 	}
 	if report.Notify {
 		if err := r.enqueue(ctx, id, opened, due); err != nil {
+			return err
+		}
+		if err := HoldIfSilenced(ctx, r.Q, row); err != nil {
 			return err
 		}
 	}
@@ -273,7 +276,7 @@ func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row
 		if startedAt.Before(*episode.EndedAt) {
 			startedAt = later(r.Now, *episode.EndedAt)
 		}
-		return r.openEpisode(ctx, report, row.ID, startedAt, row.Revision)
+		return r.openEpisode(ctx, report, row, startedAt)
 	}
 	if changed && row.State == StateOpen && report.Judge {
 		if err := r.judgeAgain(ctx, report, row, episode.ID); err != nil {
@@ -306,7 +309,7 @@ func (r *Recorder) judgeAgain(ctx context.Context, report Report, row sqlcgen.Al
 	if err != nil {
 		return fmt.Errorf("let the held messages wait again: %w", err)
 	}
-	return nil
+	return HoldIfSilenced(ctx, r.Q, row)
 }
 
 func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
@@ -362,6 +365,9 @@ func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.A
 	r.Changed[ending]++
 	if notify && row.State == StateResolved {
 		if err := r.enqueue(ctx, episode.ID, resolved, r.Now); err != nil {
+			return err
+		}
+		if err := HoldIfSilenced(ctx, r.Q, row); err != nil {
 			return err
 		}
 	}
@@ -442,7 +448,7 @@ func sameLabels(stored []byte, labels map[string]string) bool {
 // ErrNotFound says that the organization has no such alert.
 var ErrNotFound = errors.New("no such alert")
 
-// ErrNotOpen says that an alert cannot be resolved, because it is not open.
+// ErrNotOpen says that an action needs an open alert.
 var ErrNotOpen = errors.New("the alert is not open")
 
 // Resolve ends an open alert by hand.
@@ -468,6 +474,174 @@ func Resolve(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UU
 		}
 		return NewRecorder(q, organizationID, now).End(ctx, row, EndingManual, notify)
 	})
+}
+
+// HoldIfSilenced holds back what waits to be sent about a silenced alert. Every change that lets a
+// message wait calls it in its transaction, under the lock of the alert. An alert is silenced while
+// the time of its silence is stored, also after that time: only the end of the silence clears it.
+// So no "resolved" message goes out before the "new alert" message that the silence held back.
+func HoldIfSilenced(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) error {
+	if row.SilencedUntil == nil {
+		return nil
+	}
+	err := q.HoldNotifications(ctx, sqlcgen.HoldNotificationsParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+	if err != nil {
+		return fmt.Errorf("hold the messages of a silenced alert: %w", err)
+	}
+	return nil
+}
+
+// change runs do in a transaction that has locked the alert, and tells the listeners.
+func change(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, do func(*sqlcgen.Queries, sqlcgen.Alert) error) error {
+	return db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		row, err := q.LockAlert(ctx, sqlcgen.LockAlertParams{OrganizationID: organizationID, ID: id})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find the alert: %w", err)
+		}
+		if err := do(q, row); err != nil {
+			return err
+		}
+		return events.Publish(ctx, q, organizationID, events.Alerts)
+	})
+}
+
+// current returns the episode of an open alert.
+func current(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) (uuid.UUID, error) {
+	if row.State != StateOpen {
+		return uuid.Nil, ErrNotOpen
+	}
+	episode, err := q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("find the last episode: %w", err)
+	}
+	return episode.ID, nil
+}
+
+// Acknowledge marks the current episode of an open alert as seen by a person.
+func Acknowledge(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, now time.Time) error {
+	return change(ctx, pool, organizationID, id, func(q *sqlcgen.Queries, row sqlcgen.Alert) error {
+		episodeID, err := current(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		err = q.AcknowledgeEpisode(ctx, sqlcgen.AcknowledgeEpisodeParams{
+			OrganizationID: organizationID, ID: episodeID, Now: now.UTC().Truncate(time.Microsecond),
+		})
+		if err != nil {
+			return fmt.Errorf("acknowledge the episode: %w", err)
+		}
+		return nil
+	})
+}
+
+// RemoveAcknowledgment takes the mark from the current episode of an open alert.
+func RemoveAcknowledgment(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID) error {
+	return change(ctx, pool, organizationID, id, func(q *sqlcgen.Queries, row sqlcgen.Alert) error {
+		episodeID, err := current(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		err = q.RemoveAcknowledgment(ctx, sqlcgen.RemoveAcknowledgmentParams{OrganizationID: organizationID, ID: episodeID})
+		if err != nil {
+			return fmt.Errorf("remove the acknowledgment: %w", err)
+		}
+		return nil
+	})
+}
+
+// Silence holds back every message about an alert until a time. A second call replaces the time.
+func Silence(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, until time.Time) error {
+	until = until.UTC().Truncate(time.Microsecond)
+	return change(ctx, pool, organizationID, id, func(q *sqlcgen.Queries, row sqlcgen.Alert) error {
+		err := q.SetSilence(ctx, sqlcgen.SetSilenceParams{OrganizationID: organizationID, ID: id, SilencedUntil: &until})
+		if err != nil {
+			return fmt.Errorf("silence the alert: %w", err)
+		}
+		row.SilencedUntil = &until
+		return HoldIfSilenced(ctx, q, row)
+	})
+}
+
+// EndSilence ends the silence of an alert. An alert without one stays as it is.
+func EndSilence(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, now time.Time) error {
+	return change(ctx, pool, organizationID, id, func(q *sqlcgen.Queries, row sqlcgen.Alert) error {
+		return endSilence(ctx, q, row, now)
+	})
+}
+
+// endSilence ends the silence of a locked alert. The message about the open episode that it held
+// back becomes due, unless the source sends no messages anymore. Nothing else that it held back is
+// ever sent.
+func endSilence(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert, now time.Time) error {
+	if row.SilencedUntil == nil {
+		return nil
+	}
+	notify, err := Notifies(ctx, q, row)
+	if err != nil {
+		return err
+	}
+	if notify {
+		now = now.UTC().Truncate(time.Microsecond)
+		err := q.ReleaseNotifications(ctx, sqlcgen.ReleaseNotificationsParams{
+			OrganizationID: row.OrganizationID, AlertID: row.ID, Now: now, WaitingUntil: now.Add(JudgmentWait),
+		})
+		if err != nil {
+			return fmt.Errorf("release the messages: %w", err)
+		}
+	}
+	err = q.ForgetSilence(ctx, sqlcgen.ForgetSilenceParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+	if err != nil {
+		return fmt.Errorf("forget the held messages: %w", err)
+	}
+	err = q.SetSilence(ctx, sqlcgen.SetSilenceParams{OrganizationID: row.OrganizationID, ID: row.ID})
+	if err != nil {
+		return fmt.Errorf("end the silence: %w", err)
+	}
+	return nil
+}
+
+// Notifies says whether the source of an alert still sends messages. It is the master switch. A
+// Heartbeat always does.
+func Notifies(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) (bool, error) {
+	if row.SourceID == nil {
+		return true, nil
+	}
+	source, err := q.GetSource(ctx, sqlcgen.GetSourceParams{OrganizationID: row.OrganizationID, ID: *row.SourceID})
+	if db.IsNoRows(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find the source: %w", err)
+	}
+	return source.Notify, nil
+}
+
+// silenceBatch is how many silences one transaction ends.
+const silenceBatch = 200
+
+// EndSilences ends the silences whose time has come. It returns how many.
+func EndSilences(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
+	var count int
+	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		rows, err := q.LockEndedSilences(ctx, sqlcgen.LockEndedSilencesParams{Now: now, MaxRows: silenceBatch})
+		if err != nil {
+			return fmt.Errorf("find the ended silences: %w", err)
+		}
+		for _, row := range rows {
+			if err := endSilence(ctx, q, row.Alert, now); err != nil {
+				return err
+			}
+			if err := events.Publish(ctx, q, row.Alert.OrganizationID, events.Alerts); err != nil {
+				return err
+			}
+		}
+		count = len(rows)
+		return nil
+	})
+	return count, err
 }
 
 // staleBatch is how many alerts one transaction ends as stale.

@@ -304,6 +304,11 @@ func (e TokenScope) Valid() bool {
 
 // Alert defines model for Alert.
 type Alert struct {
+	// AcknowledgedAt When a person acknowledged the current or last episode. Absent when nobody did.
+	//
+	// Example: 2026-01-01T10:05:00Z
+	AcknowledgedAt *time.Time `json:"acknowledged_at,omitempty"`
+
 	// Description More text from the source. May be empty.
 	//
 	// Example: Pod shop/api-7d4 restarted 5 times in 10 minutes.
@@ -347,6 +352,11 @@ type Alert struct {
 	// Example: warning
 	Severity Severity `json:"severity"`
 
+	// SilencedUntil Until when a person silenced the alert. Absent when it is not silenced.
+	//
+	// Example: 2026-01-01T12:00:00Z
+	SilencedUntil *time.Time `json:"silenced_until,omitempty"`
+
 	// Source Who reports the alert.
 	Source AlertSource `json:"source"`
 
@@ -371,6 +381,11 @@ type Alert struct {
 
 // AlertDetail defines model for AlertDetail.
 type AlertDetail struct {
+	// AcknowledgedAt When a person acknowledged the current or last episode. Absent when nobody did.
+	//
+	// Example: 2026-01-01T10:05:00Z
+	AcknowledgedAt *time.Time `json:"acknowledged_at,omitempty"`
+
 	// Description More text from the source. May be empty.
 	//
 	// Example: Pod shop/api-7d4 restarted 5 times in 10 minutes.
@@ -415,6 +430,11 @@ type AlertDetail struct {
 	// Example: warning
 	Severity Severity `json:"severity"`
 
+	// SilencedUntil Until when a person silenced the alert. Absent when it is not silenced.
+	//
+	// Example: 2026-01-01T12:00:00Z
+	SilencedUntil *time.Time `json:"silenced_until,omitempty"`
+
 	// Source Who reports the alert.
 	Source AlertSource `json:"source"`
 
@@ -443,6 +463,14 @@ type AlertList struct {
 
 	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// AlertSilence defines model for AlertSilence.
+type AlertSilence struct {
+	// Until In the future and at most 30 days ahead.
+	//
+	// Example: 2026-01-01T12:00:00Z
+	Until time.Time `json:"until"`
 }
 
 // AlertSource Who reports the alert.
@@ -1160,6 +1188,9 @@ type ListTokensParams struct {
 // CreateJudgmentJSONRequestBody defines body for CreateJudgment for application/json ContentType.
 type CreateJudgmentJSONRequestBody = JudgmentCreate
 
+// SilenceAlertJSONRequestBody defines body for SilenceAlert for application/json ContentType.
+type SilenceAlertJSONRequestBody = AlertSilence
+
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = ChannelCreate
 
@@ -1195,12 +1226,24 @@ type ServerInterface interface {
 	// GetAlert One alert with its history
 	// (GET /v1/organizations/{organization_id}/alerts/{alert_id})
 	GetAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// RemoveAcknowledgment Remove the acknowledgment of an open alert
+	// (DELETE /v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment)
+	RemoveAcknowledgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// AcknowledgeAlert Acknowledge an open alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment)
+	AcknowledgeAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// CreateJudgment Write a judgment about an alert
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments)
 	CreateJudgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// ResolveAlert Resolve an alert by hand
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/resolve)
 	ResolveAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// EndSilence End the silence of an alert
+	// (DELETE /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
+	EndSilence(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// SilenceAlert Silence an alert until a time
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
+	SilenceAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// ListChannels List channels
 	// (GET /v1/organizations/{organization_id}/channels)
 	ListChannels(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListChannelsParams)
@@ -1458,6 +1501,76 @@ func (siw *ServerInterfaceWrapper) GetAlert(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveAcknowledgment operation middleware
+func (siw *ServerInterfaceWrapper) RemoveAcknowledgment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveAcknowledgment(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcknowledgeAlert operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeAlert(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateJudgment operation middleware
 func (siw *ServerInterfaceWrapper) CreateJudgment(w http.ResponseWriter, r *http.Request) {
 
@@ -1519,6 +1632,76 @@ func (siw *ServerInterfaceWrapper) ResolveAlert(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResolveAlert(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndSilence operation middleware
+func (siw *ServerInterfaceWrapper) EndSilence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndSilence(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SilenceAlert operation middleware
+func (siw *ServerInterfaceWrapper) SilenceAlert(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SilenceAlert(w, r, organizationId, alertId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2408,6 +2591,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts", wrapper.ListAlerts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}", wrapper.GetAlert)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/resolve", wrapper.ResolveAlert)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment", wrapper.RemoveAcknowledgment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment", wrapper.AcknowledgeAlert)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/silence", wrapper.EndSilence)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/silence", wrapper.SilenceAlert)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/judgments", wrapper.CreateJudgment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/summary", wrapper.GetSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.ListSources)
@@ -2702,6 +2889,162 @@ func (response GetAlert429ApplicationProblemPlusJSONResponse) VisitGetAlertRespo
 	return err
 }
 
+type RemoveAcknowledgmentRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+}
+
+type RemoveAcknowledgmentResponseObject interface {
+	VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error
+}
+
+type RemoveAcknowledgment204Response struct {
+}
+
+func (response RemoveAcknowledgment204Response) VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveAcknowledgment401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveAcknowledgment401ApplicationProblemPlusJSONResponse) VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAcknowledgment403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAcknowledgment403ApplicationProblemPlusJSONResponse) VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAcknowledgment404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAcknowledgment404ApplicationProblemPlusJSONResponse) VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAcknowledgment409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAcknowledgment409ApplicationProblemPlusJSONResponse) VisitRemoveAcknowledgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlertRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+}
+
+type AcknowledgeAlertResponseObject interface {
+	VisitAcknowledgeAlertResponse(w http.ResponseWriter) error
+}
+
+type AcknowledgeAlert200JSONResponse AlertDetail
+
+func (response AcknowledgeAlert200JSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AcknowledgeAlert401ApplicationProblemPlusJSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert403ApplicationProblemPlusJSONResponse Problem
+
+func (response AcknowledgeAlert403ApplicationProblemPlusJSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert404ApplicationProblemPlusJSONResponse Problem
+
+func (response AcknowledgeAlert404ApplicationProblemPlusJSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAlert409ApplicationProblemPlusJSONResponse Problem
+
+func (response AcknowledgeAlert409ApplicationProblemPlusJSONResponse) VisitAcknowledgeAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateJudgmentRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	AlertId        AlertId        `json:"alert_id"`
@@ -2900,6 +3243,149 @@ func (response ResolveAlert409ApplicationProblemPlusJSONResponse) VisitResolveAl
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndSilenceRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+}
+
+type EndSilenceResponseObject interface {
+	VisitEndSilenceResponse(w http.ResponseWriter) error
+}
+
+type EndSilence204Response struct {
+}
+
+func (response EndSilence204Response) VisitEndSilenceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EndSilence401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response EndSilence401ApplicationProblemPlusJSONResponse) VisitEndSilenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndSilence403ApplicationProblemPlusJSONResponse Problem
+
+func (response EndSilence403ApplicationProblemPlusJSONResponse) VisitEndSilenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndSilence404ApplicationProblemPlusJSONResponse Problem
+
+func (response EndSilence404ApplicationProblemPlusJSONResponse) VisitEndSilenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SilenceAlertRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+	Body           *SilenceAlertJSONRequestBody
+}
+
+type SilenceAlertResponseObject interface {
+	VisitSilenceAlertResponse(w http.ResponseWriter) error
+}
+
+type SilenceAlert200JSONResponse AlertDetail
+
+func (response SilenceAlert200JSONResponse) VisitSilenceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SilenceAlert400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SilenceAlert400ApplicationProblemPlusJSONResponse) VisitSilenceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SilenceAlert401ApplicationProblemPlusJSONResponse Problem
+
+func (response SilenceAlert401ApplicationProblemPlusJSONResponse) VisitSilenceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SilenceAlert403ApplicationProblemPlusJSONResponse Problem
+
+func (response SilenceAlert403ApplicationProblemPlusJSONResponse) VisitSilenceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SilenceAlert404ApplicationProblemPlusJSONResponse Problem
+
+func (response SilenceAlert404ApplicationProblemPlusJSONResponse) VisitSilenceAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4340,12 +4826,24 @@ type StrictServerInterface interface {
 	// GetAlert One alert with its history
 	// (GET /v1/organizations/{organization_id}/alerts/{alert_id})
 	GetAlert(ctx context.Context, request GetAlertRequestObject) (GetAlertResponseObject, error)
+	// RemoveAcknowledgment Remove the acknowledgment of an open alert
+	// (DELETE /v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment)
+	RemoveAcknowledgment(ctx context.Context, request RemoveAcknowledgmentRequestObject) (RemoveAcknowledgmentResponseObject, error)
+	// AcknowledgeAlert Acknowledge an open alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment)
+	AcknowledgeAlert(ctx context.Context, request AcknowledgeAlertRequestObject) (AcknowledgeAlertResponseObject, error)
 	// CreateJudgment Write a judgment about an alert
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments)
 	CreateJudgment(ctx context.Context, request CreateJudgmentRequestObject) (CreateJudgmentResponseObject, error)
 	// ResolveAlert Resolve an alert by hand
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/resolve)
 	ResolveAlert(ctx context.Context, request ResolveAlertRequestObject) (ResolveAlertResponseObject, error)
+	// EndSilence End the silence of an alert
+	// (DELETE /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
+	EndSilence(ctx context.Context, request EndSilenceRequestObject) (EndSilenceResponseObject, error)
+	// SilenceAlert Silence an alert until a time
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
+	SilenceAlert(ctx context.Context, request SilenceAlertRequestObject) (SilenceAlertResponseObject, error)
 	// ListChannels List channels
 	// (GET /v1/organizations/{organization_id}/channels)
 	ListChannels(ctx context.Context, request ListChannelsRequestObject) (ListChannelsResponseObject, error)
@@ -4551,6 +5049,60 @@ func (sh *strictHandler) GetAlert(w http.ResponseWriter, r *http.Request, organi
 	}
 }
 
+// RemoveAcknowledgment operation middleware
+func (sh *strictHandler) RemoveAcknowledgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request RemoveAcknowledgmentRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveAcknowledgment(ctx, request.(RemoveAcknowledgmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveAcknowledgment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveAcknowledgmentResponseObject); ok {
+		if err := validResponse.VisitRemoveAcknowledgmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcknowledgeAlert operation middleware
+func (sh *strictHandler) AcknowledgeAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request AcknowledgeAlertRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcknowledgeAlert(ctx, request.(AcknowledgeAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcknowledgeAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcknowledgeAlertResponseObject); ok {
+		if err := validResponse.VisitAcknowledgeAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateJudgment operation middleware
 func (sh *strictHandler) CreateJudgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
 	var request CreateJudgmentRequestObject
@@ -4605,6 +5157,67 @@ func (sh *strictHandler) ResolveAlert(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResolveAlertResponseObject); ok {
 		if err := validResponse.VisitResolveAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndSilence operation middleware
+func (sh *strictHandler) EndSilence(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request EndSilenceRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EndSilence(ctx, request.(EndSilenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndSilence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndSilenceResponseObject); ok {
+		if err := validResponse.VisitEndSilenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SilenceAlert operation middleware
+func (sh *strictHandler) SilenceAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request SilenceAlertRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	var body SilenceAlertJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SilenceAlert(ctx, request.(SilenceAlertRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SilenceAlert")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SilenceAlertResponseObject); ok {
+		if err := validResponse.VisitSilenceAlertResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

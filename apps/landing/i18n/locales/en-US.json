@@ -58,7 +58,7 @@
     },
     "messages": {
       "title": "Telegram messages",
-      "text": "An alert that opens or resolves sends a message. With a model provider set, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send."
+      "text": "An alert that opens or resolves sends a message. With a model provider set, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send. A person can silence an alert."
     },
     "api": {
       "title": "An API for your model",

@@ -211,9 +211,9 @@ func (q *Queries) GetAlertToJudge(ctx context.Context, arg GetAlertToJudgeParams
 }
 
 const holdOpenedMessages = `-- name: HoldOpenedMessages :many
-UPDATE notifications SET state = 'held', updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
 WHERE organization_id = $1 AND episode_id = $2 AND kind = 'opened'
-    AND state = 'pending' AND tries = 0 AND next_try_at > $3 AND next_try_at <= $4
+    AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND next_try_at > $3 AND next_try_at <= $4
 RETURNING channel_id
 `
 
@@ -225,7 +225,8 @@ type HoldOpenedMessagesParams struct {
 }
 
 // Only a message that still waits for the judgment can be held: never tried, not yet due, and not
-// claimed by a sender, whose lease is longer than any wait.
+// claimed by a sender, whose lease is longer than any wait. One that a silence holds back meanwhile
+// is held by the judgment from then on, and stays back when the silence ends.
 func (q *Queries) HoldOpenedMessages(ctx context.Context, arg HoldOpenedMessagesParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, holdOpenedMessages,
 		arg.OrganizationID,
@@ -252,9 +253,9 @@ func (q *Queries) HoldOpenedMessages(ctx context.Context, arg HoldOpenedMessages
 }
 
 const holdResolvedMessages = `-- name: HoldResolvedMessages :exec
-UPDATE notifications SET state = 'held', updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
 WHERE organization_id = $1 AND episode_id = $2 AND kind = 'resolved'
-    AND state = 'pending' AND tries = 0 AND channel_id = ANY($3::uuid[])
+    AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND channel_id = ANY($3::uuid[])
 `
 
 type HoldResolvedMessagesParams struct {
@@ -468,9 +469,12 @@ func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentReque
 }
 
 const releaseMessages = `-- name: ReleaseMessages :exec
-UPDATE notifications SET state = 'pending', next_try_at = $1, updated_at = now()
-WHERE organization_id = $2 AND episode_id = $3
-    AND (state = 'held' OR (state = 'pending' AND tries = 0 AND next_try_at > $1 AND next_try_at <= $4))
+UPDATE notifications n SET state = 'pending', next_try_at = $1, updated_at = now()
+FROM alert_episodes e
+WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
+    AND n.organization_id = $2 AND n.episode_id = $3
+    AND NOT (n.silenced AND e.ended_at IS NOT NULL)
+    AND (n.state = 'held' OR (n.state = 'pending' AND n.tries = 0 AND n.next_try_at > $1 AND n.next_try_at <= $4))
 `
 
 type ReleaseMessagesParams struct {
@@ -480,7 +484,8 @@ type ReleaseMessagesParams struct {
 	WaitingUntil   time.Time
 }
 
-// A held message and one that waits for a judgment become due.
+// A held message and one that waits for a judgment become due. What a silence held back about an
+// episode that is over stays back.
 func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams) error {
 	_, err := q.db.Exec(ctx, releaseMessages,
 		arg.Now,

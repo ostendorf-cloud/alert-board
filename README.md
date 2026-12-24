@@ -26,10 +26,11 @@ alert-board collects the alerts of Alertmanager and Uptime Kuma on one board. Yo
 - Sources push to it, so it needs no access into your network.
 - A Heartbeat opens an alert when a service stops calling.
 - Telegram gets a message when an alert opens and when it is resolved.
+- A person acknowledges an alert, or silences it until a time.
 - A model reads alerts and Heartbeats with an API token.
 - With a model provider set, only the alerts that need a person send at once. The others arrive in a daily summary.
 
-Alertmanager stays the better tool for routing, inhibition and silences, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what alert-board leaves out.
+Alertmanager stays the better tool for routing, inhibition and silences by label, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what alert-board leaves out.
 
 ## 🚀 Quick start
 

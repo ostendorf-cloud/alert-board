@@ -19,6 +19,9 @@ info:
     external one that writes through this API. It can have a message sent at once or keep it for the
     daily **summary**.
 
+    A person **acknowledges** an open alert to say that it is seen, and **silences** an alert until a
+    time, which holds back its messages. Both exist on the board only.
+
     Read the board with an API token: `Authorization: Bearer <token>`. A token belongs to one
     organization. With the scope `read` it may only read `alerts`, `heartbeats` and the `summary` of
     it. With the scope `judge` it may also write judgments. Everything else needs the session of a
@@ -215,6 +218,84 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/alerts/{alert_id}/acknowledgment:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+      - $ref: "#/components/parameters/alert_id"
+    post:
+      operationId: acknowledgeAlert
+      tags: [alerts]
+      summary: Acknowledge an open alert
+      description: |
+        Marks the current episode of an open alert as seen by a person. A second call keeps the
+        first time. When the alert opens again, the new episode is not acknowledged. It changes no
+        message, no `state` and no `revision`, and the source is not told. It needs a session.
+      responses:
+        "200":
+          description: The acknowledged alert.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetail" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeAcknowledgment
+      tags: [alerts]
+      summary: Remove the acknowledgment of an open alert
+      description: |
+        Takes the mark from the current episode. It needs a session.
+      responses:
+        "204":
+          description: The alert is not acknowledged.
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/alerts/{alert_id}/silence:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+      - $ref: "#/components/parameters/alert_id"
+    post:
+      operationId: silenceAlert
+      tags: [alerts]
+      summary: Silence an alert until a time
+      description: |
+        No message about the alert is sent until `until`, which is in the future and at most 30 days
+        ahead. It covers new episodes, and it works in every state. A second call replaces the
+        time. It changes no `state` and no `revision`, and the source is not told. It needs a
+        session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertSilence" }
+            example: { until: "2026-01-01T12:00:00Z" }
+      responses:
+        "200":
+          description: The silenced alert.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AlertDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: endSilence
+      tags: [alerts]
+      summary: End the silence of an alert
+      description: |
+        Ends the silence early. When the alert is open and the "new alert" message of this episode
+        was held back by the silence, it is sent then, unless the source sends no messages. It
+        needs a session.
+      responses:
+        "204":
+          description: The alert is not silenced.
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/alerts/{alert_id}/judgments:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -227,7 +308,8 @@ paths:
         What an external model says about an alert. It needs a token of the scope `judge`. `revision`
         is the one of the alert that was judged. A second judgment of the same token about the same
         episode replaces the first. With `needs_person: true` a message about the open alert that
-        was held or still waits is sent at once, unless its source sends no messages. A judgment of
+        was held or still waits is sent at once, unless its source sends no messages or the alert is
+        silenced. A judgment of
         an external model never holds a message back.
       security:
         - apiToken: []
@@ -942,11 +1024,30 @@ components:
           format: int64
           example: 2
           description: Goes up with every change of state or content, so a reader can tell which state it saw.
+        acknowledged_at:
+          type: string
+          format: date-time
+          description: When a person acknowledged the current or last episode. Absent when nobody did.
+          example: "2026-01-01T10:05:00Z"
+        silenced_until:
+          type: string
+          format: date-time
+          description: Until when a person silenced the alert. Absent when it is not silenced.
+          example: "2026-01-01T12:00:00Z"
         judgments:
           type: array
           maxItems: 10
           description: The judgments of the latest episode, one for each judge, the newest first. Empty when nobody judged.
           items: { $ref: "#/components/schemas/Judgment" }
+    AlertSilence:
+      type: object
+      required: [until]
+      properties:
+        until:
+          type: string
+          format: date-time
+          description: In the future and at most 30 days ahead.
+          example: "2026-01-01T12:00:00Z"
     Judge:
       type: object
       description: Who judged.
