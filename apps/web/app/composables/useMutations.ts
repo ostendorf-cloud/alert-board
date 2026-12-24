@@ -185,6 +185,36 @@ export function useMutations() {
     onSettled: () => refresh('channels'),
   })
 
+  const addGitHubTarget = useMutation({
+    mutation: async (input: Schemas['GitHubTargetCreate']) =>
+      body(
+        await $api.POST('/v1/organizations/{organization_id}/targets/github', {
+          params: { path: path() },
+          body: input,
+        }),
+      ),
+  })
+
+  const deleteTarget = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/organizations/{organization_id}/targets/{target_id}', {
+        params: { path: { ...path(), target_id: id } },
+      })
+    },
+    onSettled: () => refresh('targets'),
+  })
+
+  const createTicket = useMutation({
+    mutation: async (input: { alertId: string; ticket: Schemas['TicketCreate'] }) =>
+      body(
+        await $api.POST('/v1/organizations/{organization_id}/alerts/{alert_id}/tickets', {
+          params: { path: { ...path(), alert_id: input.alertId } },
+          body: input.ticket,
+        }),
+      ),
+    onSettled: () => refresh('alerts', 'targets'),
+  })
+
   const createToken = useMutation({
     mutation: async (input: Schemas['TokenCreate']) =>
       body(
@@ -223,6 +253,9 @@ export function useMutations() {
     updateChannel,
     deleteChannel,
     testChannel,
+    addGitHubTarget,
+    deleteTarget,
+    createTicket,
     createToken,
     revokeToken,
   }

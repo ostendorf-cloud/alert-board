@@ -14,7 +14,8 @@
     "sources": "Quellen",
     "notifications": "Benachrichtigungen",
     "tokens": "API-Tokens",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "issues": "Issues"
   },
   "userMenu": {
     "label": "Dein Menü öffnen",
@@ -186,6 +187,42 @@
       "tooFar": "Wähle einen Zeitpunkt, der höchstens 30 Tage entfernt ist.",
       "done": "Der Alert ist bis {time} stumm.",
       "ended": "Der Alert ist nicht mehr stumm."
+    },
+    "issue": {
+      "action": "GitHub-Issue anlegen",
+      "title": "GitHub-Issue anlegen",
+      "text": "Prüfe den Text, bevor du ihn sendest. Alle, die das Repository lesen können, können Titel und Text lesen.",
+      "repository": "Repository",
+      "field": {
+        "title": "Titel",
+        "text": "Text"
+      },
+      "done": "Das Issue {name} ist angelegt.",
+      "section": "GitHub-Issues",
+      "requested": "Angefragt {time}",
+      "unconfirmed": "GitHub hat ein Issue in {repository} nicht bestätigt. Sieh zuerst im Repository nach. Nach einer Minute kannst du es erneut anlegen.",
+      "look": "Issues von {repository} öffnen",
+      "again": "Erneut anlegen",
+      "words": {
+        "severity": "Schweregrad",
+        "source": "Quelle",
+        "started": "Begonnen",
+        "ended": "Beendet",
+        "sourceLink": "Link der Quelle",
+        "boardLink": "Alert auf dem Board",
+        "description": "Beschreibung",
+        "labels": "Labels",
+        "judgment": "Einschätzung"
+      },
+      "reason": {
+        "unclear": "GitHub hat nicht eindeutig geantwortet, das Issue kann also angelegt sein. Sieh im Repository nach, bevor du es erneut anlegst.",
+        "issuesOff": "Issues sind in diesem Repository abgeschaltet.",
+        "notPermitted": "Die GitHub-App darf in diesem Repository keine Issues anlegen.",
+        "repositoryUnavailable": "Das Repository ist für die GitHub-App nicht verfügbar.",
+        "refused": "GitHub hat den Titel oder den Text nicht angenommen.",
+        "limited": "GitHub begrenzt die Anfragen. Versuche es später erneut.",
+        "unreachable": "GitHub hat nicht geantwortet. Es wurde kein Issue angelegt."
+      }
     }
   },
   "actions": {
@@ -434,7 +471,8 @@
       "rateLimited": "Zu viele Anfragen. Warte eine Minute und versuche es erneut.",
       "channelFailed": "Telegram hat die Nachricht nicht angenommen. Prüfe den Bot-Token und die Chat-ID.",
       "unavailable": "Der Server kann das gerade nicht. Versuche es in einem Moment erneut.",
-      "server": "Die API meldet einen Fehler. Versuche es in einem Moment erneut."
+      "server": "Die API meldet einen Fehler. Versuche es in einem Moment erneut.",
+      "targetFailed": "GitHub hat das Issue nicht bestätigt. Zeigt der Alert einen unbestätigten Eintrag, sieh im Repository nach, bevor du das Issue erneut anlegst."
     },
     "settings": {
       "title": "Die Einstellungen fehlen",
@@ -447,6 +485,42 @@
     "page": {
       "title": "Diese Seite gibt es nicht",
       "text": "Unter dieser Adresse hat die App keine Seite. Gehe zum Board und mache von dort weiter."
+    }
+  },
+  "issues": {
+    "title": "Issues",
+    "text": "Die GitHub-Repositorys, in denen du aus einem Alert ein Issue anlegen kannst. Der Knopf dafür steht auf der Seite jedes Alerts.",
+    "install": "GitHub-App installieren",
+    "installHint": "Installiere die App bei GitHub auf einem Repository, bevor du es hier hinzufügst.",
+    "added": "Das Repository ist hinzugefügt.",
+    "failure": {
+      "denied": "Du hast bei GitHub nicht bestätigt, daher wurde nichts hinzugefügt. Füge das Repository erneut hinzu und bestätige.",
+      "notAvailable": "Das Repository wurde nicht hinzugefügt. Installiere die GitHub-App darauf und prüfe, ob dein GitHub-Konto Schreibzugriff darauf hat.",
+      "failed": "GitHub hat das Hinzufügen nicht abgeschlossen. Füge das Repository erneut hinzu."
+    },
+    "empty": {
+      "title": "Noch keine Repositorys",
+      "text": "Installiere die GitHub-App auf einem Repository und füge es dann hier hinzu."
+    },
+    "notSetUp": {
+      "title": "GitHub ist nicht eingerichtet",
+      "text": "Der Betreiber dieser Installation muss eine GitHub-App registrieren und auf dem Server eintragen.",
+      "guide": "Anleitung zur Einrichtung lesen"
+    },
+    "add": {
+      "action": "Repository hinzufügen",
+      "title": "Repository hinzufügen",
+      "text": "GitHub bittet dich zu bestätigen, wer du bist. Du brauchst Schreibzugriff auf das Repository.",
+      "field": "Repository",
+      "hint": "Gib Besitzer und Namen ein, zum Beispiel example/shop.",
+      "invalid": "Gib das Repository als besitzer/name ein.",
+      "submit": "Weiter bei GitHub"
+    },
+    "delete": {
+      "action": "Repository entfernen",
+      "title": "Repository {name} entfernen?",
+      "text": "Du kannst darin von hier aus keine Issues mehr anlegen. Die Links an den Alerts bleiben.",
+      "done": "Das Repository ist entfernt."
     }
   }
 }

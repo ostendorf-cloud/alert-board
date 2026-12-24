@@ -92,6 +92,23 @@ tests:
     asserts:
       - equal: { path: spec.replicas, value: 3 }
 
+  - it: has no GitHub App by default
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_GITHUB_APP_SLUG }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_GITHUB_APP_PRIVATE_KEY }, any: true }
+
+  - it: sets the GitHub App with both secrets from one Secret
+    set: { githubAppSlug: board, githubAppClientId: Iv1.example, githubAppSecretName: github }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_GITHUB_APP_SLUG, value: board } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_GITHUB_APP_CLIENT_ID, value: Iv1.example } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_GITHUB_APP_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: github, key: clientSecret } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_GITHUB_APP_PRIVATE_KEY, valueFrom: { secretKeyRef: { name: github, key: privateKey } } }
+
   - it: sorts nothing by default
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER }, any: true }

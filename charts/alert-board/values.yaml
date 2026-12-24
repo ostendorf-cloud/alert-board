@@ -53,6 +53,16 @@ aiApiKeySecretName: ""
 aiApiKeySecretKey: "apiKey"
 # -- Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit.
 aiDailyTokenBudget: 1000000
+# -- Name of the GitHub App in its address (`API_GITHUB_APP_SLUG`), which creates issues from alerts. Empty switches GitHub off.
+githubAppSlug: ""
+# -- Client ID of the GitHub App (`API_GITHUB_APP_CLIENT_ID`). Required with a slug.
+githubAppClientId: ""
+# -- Name of the existing Secret that holds the client secret and the private key of the GitHub App. Required with a slug.
+githubAppSecretName: ""
+# -- Key of the client secret (`API_GITHUB_APP_CLIENT_SECRET`) in that Secret.
+githubAppClientSecretKey: "clientSecret"
+# -- Key of the private key in PEM form (`API_GITHUB_APP_PRIVATE_KEY`) in that Secret.
+githubAppPrivateKeyKey: "privateKey"
 # -- Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Used with a provider.
 summaryTime: "08:00"
 # -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.

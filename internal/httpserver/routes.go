@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/intake"
 	"github.com/ostendorf-cloud/alert-board/internal/source"
+	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 )
 
 // The paths that the answers of the API name.
@@ -31,6 +32,7 @@ func (s *server) mountByHand(mux *guardedMux) {
 	mux.HandleFunc("GET /v1/auth/login", s.startSignIn)
 	mux.HandleFunc("GET /v1/auth/callback", s.finishSignIn)
 	mux.HandleFunc("POST /v1/auth/logout", s.signOut)
+	mux.HandleFunc("GET "+ticket.CallbackPath, s.finishGitHubTarget)
 	mux.HandleFunc("GET /v1/organizations/{organization_id}/events", s.streamEvents)
 	mux.HandleFunc("POST "+intakeAlertmanagerPath, s.receive(intake.KindAlertmanager, intake.ParseAlertmanager))
 	mux.HandleFunc("POST "+intakeUptimeKumaPath, s.receive(intake.KindUptimeKuma, intake.ParseUptimeKuma))

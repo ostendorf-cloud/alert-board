@@ -98,6 +98,24 @@ func (e Ending) Valid() bool {
 	}
 }
 
+// Defines values for GitHubTargetCreateLocale.
+const (
+	GitHubTargetCreateLocaleDeDE GitHubTargetCreateLocale = "de-DE"
+	GitHubTargetCreateLocaleEnUS GitHubTargetCreateLocale = "en-US"
+)
+
+// Valid indicates whether the value is a known member of the GitHubTargetCreateLocale enum.
+func (e GitHubTargetCreateLocale) Valid() bool {
+	switch e {
+	case GitHubTargetCreateLocaleDeDE:
+		return true
+	case GitHubTargetCreateLocaleEnUS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HeartbeatState.
 const (
 	Down    HeartbeatState = "down"
@@ -142,16 +160,16 @@ func (e JudgeKind) Valid() bool {
 
 // Defines values for Language.
 const (
-	DeDE Language = "de-DE"
-	EnUS Language = "en-US"
+	LanguageDeDE Language = "de-DE"
+	LanguageEnUS Language = "en-US"
 )
 
 // Valid indicates whether the value is a known member of the Language enum.
 func (e Language) Valid() bool {
 	switch e {
-	case DeDE:
+	case LanguageDeDE:
 		return true
-	case EnUS:
+	case LanguageEnUS:
 		return true
 	default:
 		return false
@@ -189,6 +207,7 @@ const (
 	MethodNotAllowed ProblemCode = "method_not_allowed"
 	NotFound         ProblemCode = "not_found"
 	RateLimited      ProblemCode = "rate_limited"
+	TargetFailed     ProblemCode = "target_failed"
 	TooLarge         ProblemCode = "too_large"
 	Unauthenticated  ProblemCode = "unauthenticated"
 	Unavailable      ProblemCode = "unavailable"
@@ -213,11 +232,46 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case RateLimited:
 		return true
+	case TargetFailed:
+		return true
 	case TooLarge:
 		return true
 	case Unauthenticated:
 		return true
 	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProblemReason.
+const (
+	IssuesOff             ProblemReason = "issues_off"
+	Limited               ProblemReason = "limited"
+	NotPermitted          ProblemReason = "not_permitted"
+	Refused               ProblemReason = "refused"
+	RepositoryUnavailable ProblemReason = "repository_unavailable"
+	Unclear               ProblemReason = "unclear"
+	Unreachable           ProblemReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the ProblemReason enum.
+func (e ProblemReason) Valid() bool {
+	switch e {
+	case IssuesOff:
+		return true
+	case Limited:
+		return true
+	case NotPermitted:
+		return true
+	case Refused:
+		return true
+	case RepositoryUnavailable:
+		return true
+	case Unclear:
+		return true
+	case Unreachable:
 		return true
 	default:
 		return false
@@ -260,6 +314,21 @@ func (e SourceKind) Valid() bool {
 	case SourceKindAlertmanager:
 		return true
 	case SourceKindUptimeKuma:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TargetKind.
+const (
+	Github TargetKind = "github"
+)
+
+// Valid indicates whether the value is a known member of the TargetKind enum.
+func (e TargetKind) Valid() bool {
+	switch e {
+	case Github:
 		return true
 	default:
 		return false
@@ -451,6 +520,9 @@ type AlertDetail struct {
 	// Example: open
 	State AlertState `json:"state"`
 
+	// Tickets What was created from this alert, the newest first.
+	Tickets []Ticket `json:"tickets"`
+
 	// Title A short line from the source.
 	//
 	// Example: Pod is crash looping.
@@ -597,6 +669,32 @@ type Episode struct {
 	// StartedAt Example: 2026-01-01T10:00:00Z
 	StartedAt time.Time `json:"started_at"`
 }
+
+// GitHubAuthorization defines model for GitHubAuthorization.
+type GitHubAuthorization struct {
+	// AuthorizeUrl The page of GitHub to send the browser to.
+	//
+	// Example: https://github.com/login/oauth/authorize?client_id=example
+	AuthorizeUrl string `json:"authorize_url"`
+}
+
+// GitHubTargetCreate defines model for GitHubTargetCreate.
+type GitHubTargetCreate struct {
+	// Locale The language of the web app to return to.
+	//
+	// Example: en-US
+	Locale *GitHubTargetCreateLocale `json:"locale,omitempty"`
+
+	// Repository As `owner/name`.
+	//
+	// Example: example/shop
+	Repository string `json:"repository"`
+}
+
+// GitHubTargetCreateLocale The language of the web app to return to.
+//
+// Example: en-US
+type GitHubTargetCreateLocale string
 
 // Heartbeat defines model for Heartbeat.
 type Heartbeat struct {
@@ -821,6 +919,13 @@ type Problem struct {
 	// Detail Example: The interval is at least 30 seconds.
 	Detail *string `json:"detail,omitempty"`
 
+	// Reason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+	// With `unclear` the issue may exist, with every other value there is none.
+	//
+	//
+	// Example: issues_off
+	Reason *ProblemReason `json:"reason,omitempty"`
+
 	// Status Example: 404
 	Status int `json:"status"`
 
@@ -832,6 +937,12 @@ type Problem struct {
 //
 // Example: not_found
 type ProblemCode string
+
+// ProblemReason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+// With `unclear` the issue may exist, with every other value there is none.
+//
+// Example: issues_off
+type ProblemReason string
 
 // Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
 // `info` is for information, `unknown` means the source gave no severity that alert-board knows.
@@ -1021,6 +1132,93 @@ type SummaryItem struct {
 	Title string `json:"title"`
 }
 
+// Target defines model for Target.
+type Target struct {
+	// CreatedAt Example: 2026-01-01T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind What a target is.
+	//
+	// Example: github
+	Kind TargetKind `json:"kind"`
+
+	// Repository The repository as `owner/name`.
+	//
+	// Example: example/shop
+	Repository string `json:"repository"`
+}
+
+// TargetKind What a target is.
+//
+// Example: github
+type TargetKind string
+
+// TargetList defines model for TargetList.
+type TargetList struct {
+	// GithubInstallUrl Where to install the GitHub App. Absent when the server has no App.
+	//
+	// Example: https://github.com/apps/alert-board-example/installations/new
+	GithubInstallUrl *string  `json:"github_install_url,omitempty"`
+	Items            []Target `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// Ticket The link from an episode of an alert to what was created in a target.
+type Ticket struct {
+	// CreatedAt When the issue was last asked for.
+	//
+	// Example: 2026-01-01T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// EpisodeId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	EpisodeId openapi_types.UUID `json:"episode_id"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind What a target is.
+	//
+	// Example: github
+	Kind TargetKind `json:"kind"`
+
+	// Number The number of the issue. Absent while GitHub has not confirmed it.
+	//
+	// Example: 12
+	Number *int64 `json:"number,omitempty"`
+
+	// Repository The repository when the ticket was created.
+	//
+	// Example: example/shop
+	Repository string `json:"repository"`
+
+	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	TargetId openapi_types.UUID `json:"target_id"`
+
+	// Url The page of the issue. Absent while GitHub has not confirmed it.
+	//
+	// Example: https://github.com/example/shop/issues/12
+	Url *string `json:"url,omitempty"`
+}
+
+// TicketCreate defines model for TicketCreate.
+type TicketCreate struct {
+	// Body Markdown.
+	//
+	// Example: The pod shop/api restarted 5 times.
+	Body string `json:"body"`
+
+	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	TargetId openapi_types.UUID `json:"target_id"`
+
+	// Title Example: Pod is crash looping
+	Title string `json:"title"`
+}
+
 // Token defines model for Token.
 type Token struct {
 	// CreatedAt Example: 2026-01-01T10:00:00Z
@@ -1101,6 +1299,9 @@ type OrganizationId = openapi_types.UUID
 // SourceId defines model for source_id.
 type SourceId = openapi_types.UUID
 
+// TargetId defines model for target_id.
+type TargetId = openapi_types.UUID
+
 // TokenId defines model for token_id.
 type TokenId = openapi_types.UUID
 
@@ -1176,6 +1377,15 @@ type GetSummaryParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListTargetsParams defines parameters for ListTargets.
+type ListTargetsParams struct {
+	// Limit The most items of one page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTokensParams defines parameters for ListTokens.
 type ListTokensParams struct {
 	// Limit The most items of one page.
@@ -1190,6 +1400,9 @@ type CreateJudgmentJSONRequestBody = JudgmentCreate
 
 // SilenceAlertJSONRequestBody defines body for SilenceAlert for application/json ContentType.
 type SilenceAlertJSONRequestBody = AlertSilence
+
+// CreateTicketJSONRequestBody defines body for CreateTicket for application/json ContentType.
+type CreateTicketJSONRequestBody = TicketCreate
 
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = ChannelCreate
@@ -1208,6 +1421,9 @@ type CreateSourceJSONRequestBody = SourceCreate
 
 // UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
 type UpdateSourceJSONRequestBody = SourceUpdate
+
+// AddGitHubTargetJSONRequestBody defines body for AddGitHubTarget for application/json ContentType.
+type AddGitHubTargetJSONRequestBody = GitHubTargetCreate
 
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
 type CreateTokenJSONRequestBody = TokenCreate
@@ -1244,6 +1460,9 @@ type ServerInterface interface {
 	// SilenceAlert Silence an alert until a time
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
 	SilenceAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// CreateTicket Create an issue from an alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/tickets)
+	CreateTicket(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// ListChannels List channels
 	// (GET /v1/organizations/{organization_id}/channels)
 	ListChannels(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListChannelsParams)
@@ -1292,6 +1511,15 @@ type ServerInterface interface {
 	// GetSummary What happened in a period and how it ended
 	// (GET /v1/organizations/{organization_id}/summary)
 	GetSummary(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params GetSummaryParams)
+	// ListTargets List the targets
+	// (GET /v1/organizations/{organization_id}/targets)
+	ListTargets(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListTargetsParams)
+	// AddGitHubTarget Start to add a GitHub repository
+	// (POST /v1/organizations/{organization_id}/targets/github)
+	AddGitHubTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// DeleteTarget Remove a target
+	// (DELETE /v1/organizations/{organization_id}/targets/{target_id})
+	DeleteTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, targetId TargetId)
 	// ListTokens List API tokens
 	// (GET /v1/organizations/{organization_id}/tokens)
 	ListTokens(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListTokensParams)
@@ -1702,6 +1930,41 @@ func (siw *ServerInterfaceWrapper) SilenceAlert(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SilenceAlert(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTicket operation middleware
+func (siw *ServerInterfaceWrapper) CreateTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTicket(w, r, organizationId, alertId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2350,6 +2613,122 @@ func (siw *ServerInterfaceWrapper) GetSummary(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListTargets operation middleware
+func (siw *ServerInterfaceWrapper) ListTargets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTargetsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTargets(w, r, organizationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddGitHubTarget operation middleware
+func (siw *ServerInterfaceWrapper) AddGitHubTarget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddGitHubTarget(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTarget operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTarget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "target_id" -------------
+	var targetId TargetId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "target_id", r.PathValue("target_id"), &targetId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTarget(w, r, organizationId, targetId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTokens operation middleware
 func (siw *ServerInterfaceWrapper) ListTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -2596,6 +2975,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/silence", wrapper.EndSilence)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/silence", wrapper.SilenceAlert)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/judgments", wrapper.CreateJudgment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets", wrapper.ListTargets)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/github", wrapper.AddGitHubTarget)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/{target_id}", wrapper.DeleteTarget)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/tickets", wrapper.CreateTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/summary", wrapper.GetSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.ListSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.CreateSource)
@@ -3386,6 +3769,130 @@ func (response SilenceAlert404ApplicationProblemPlusJSONResponse) VisitSilenceAl
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicketRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+	Body           *CreateTicketJSONRequestBody
+}
+
+type CreateTicketResponseObject interface {
+	VisitCreateTicketResponse(w http.ResponseWriter) error
+}
+
+type CreateTicket201JSONResponse Ticket
+
+func (response CreateTicket201JSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTicket400ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket401ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket403ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket404ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket409ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket429ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTicket502ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTicket502ApplicationProblemPlusJSONResponse) VisitCreateTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4603,6 +5110,229 @@ func (response GetSummary429ApplicationProblemPlusJSONResponse) VisitGetSummaryR
 	return err
 }
 
+type ListTargetsRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Params         ListTargetsParams
+}
+
+type ListTargetsResponseObject interface {
+	VisitListTargetsResponse(w http.ResponseWriter) error
+}
+
+type ListTargets200JSONResponse TargetList
+
+func (response ListTargets200JSONResponse) VisitListTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTargets400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTargets400ApplicationProblemPlusJSONResponse) VisitListTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTargets401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTargets401ApplicationProblemPlusJSONResponse) VisitListTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTargets404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTargets404ApplicationProblemPlusJSONResponse) VisitListTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTargetRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *AddGitHubTargetJSONRequestBody
+}
+
+type AddGitHubTargetResponseObject interface {
+	VisitAddGitHubTargetResponse(w http.ResponseWriter) error
+}
+
+type AddGitHubTarget200JSONResponse GitHubAuthorization
+
+func (response AddGitHubTarget200JSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTarget400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddGitHubTarget400ApplicationProblemPlusJSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTarget401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddGitHubTarget401ApplicationProblemPlusJSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTarget403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddGitHubTarget403ApplicationProblemPlusJSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTarget404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddGitHubTarget404ApplicationProblemPlusJSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddGitHubTarget429ApplicationProblemPlusJSONResponse Problem
+
+func (response AddGitHubTarget429ApplicationProblemPlusJSONResponse) VisitAddGitHubTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTargetRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	TargetId       TargetId       `json:"target_id"`
+}
+
+type DeleteTargetResponseObject interface {
+	VisitDeleteTargetResponse(w http.ResponseWriter) error
+}
+
+type DeleteTarget204Response struct {
+}
+
+func (response DeleteTarget204Response) VisitDeleteTargetResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTarget401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTarget401ApplicationProblemPlusJSONResponse) VisitDeleteTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTarget403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTarget403ApplicationProblemPlusJSONResponse) VisitDeleteTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTarget404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTarget404ApplicationProblemPlusJSONResponse) VisitDeleteTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTokensRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	Params         ListTokensParams
@@ -4844,6 +5574,9 @@ type StrictServerInterface interface {
 	// SilenceAlert Silence an alert until a time
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
 	SilenceAlert(ctx context.Context, request SilenceAlertRequestObject) (SilenceAlertResponseObject, error)
+	// CreateTicket Create an issue from an alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/tickets)
+	CreateTicket(ctx context.Context, request CreateTicketRequestObject) (CreateTicketResponseObject, error)
 	// ListChannels List channels
 	// (GET /v1/organizations/{organization_id}/channels)
 	ListChannels(ctx context.Context, request ListChannelsRequestObject) (ListChannelsResponseObject, error)
@@ -4892,6 +5625,15 @@ type StrictServerInterface interface {
 	// GetSummary What happened in a period and how it ended
 	// (GET /v1/organizations/{organization_id}/summary)
 	GetSummary(ctx context.Context, request GetSummaryRequestObject) (GetSummaryResponseObject, error)
+	// ListTargets List the targets
+	// (GET /v1/organizations/{organization_id}/targets)
+	ListTargets(ctx context.Context, request ListTargetsRequestObject) (ListTargetsResponseObject, error)
+	// AddGitHubTarget Start to add a GitHub repository
+	// (POST /v1/organizations/{organization_id}/targets/github)
+	AddGitHubTarget(ctx context.Context, request AddGitHubTargetRequestObject) (AddGitHubTargetResponseObject, error)
+	// DeleteTarget Remove a target
+	// (DELETE /v1/organizations/{organization_id}/targets/{target_id})
+	DeleteTarget(ctx context.Context, request DeleteTargetRequestObject) (DeleteTargetResponseObject, error)
 	// ListTokens List API tokens
 	// (GET /v1/organizations/{organization_id}/tokens)
 	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
@@ -5218,6 +5960,40 @@ func (sh *strictHandler) SilenceAlert(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SilenceAlertResponseObject); ok {
 		if err := validResponse.VisitSilenceAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTicket operation middleware
+func (sh *strictHandler) CreateTicket(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request CreateTicketRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	var body CreateTicketJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTicket(ctx, request.(CreateTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTicketResponseObject); ok {
+		if err := validResponse.VisitCreateTicketResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5689,6 +6465,93 @@ func (sh *strictHandler) GetSummary(w http.ResponseWriter, r *http.Request, orga
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetSummaryResponseObject); ok {
 		if err := validResponse.VisitGetSummaryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTargets operation middleware
+func (sh *strictHandler) ListTargets(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListTargetsParams) {
+	var request ListTargetsRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTargets(ctx, request.(ListTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTargetsResponseObject); ok {
+		if err := validResponse.VisitListTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddGitHubTarget operation middleware
+func (sh *strictHandler) AddGitHubTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request AddGitHubTargetRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body AddGitHubTargetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddGitHubTarget(ctx, request.(AddGitHubTargetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddGitHubTarget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddGitHubTargetResponseObject); ok {
+		if err := validResponse.VisitAddGitHubTargetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTarget operation middleware
+func (sh *strictHandler) DeleteTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, targetId TargetId) {
+	var request DeleteTargetRequestObject
+
+	request.OrganizationId = organizationId
+	request.TargetId = targetId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTarget(ctx, request.(DeleteTargetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTarget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTargetResponseObject); ok {
+		if err := validResponse.VisitDeleteTargetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -46,7 +46,7 @@
     "intro": "alert-board sammelt, was dein Monitoring schon meldet. Es wertet keine Metriken aus und ersetzt den Alertmanager nicht.",
     "board": {
       "title": "Ein Board",
-      "text": "Offene Alerts sind nach Quelle gruppiert, die kritischen zuerst. Die Seite aktualisiert sich, wenn eine Lieferung ankommt."
+      "text": "Offene Alerts sind nach Quelle gruppiert, die kritischen zuerst. Die Seite aktualisiert sich, wenn eine Lieferung ankommt. Ist eine GitHub-App eingerichtet, legt ein Mensch aus einem Alert ein GitHub-Issue an."
     },
     "sources": {
       "title": "Quellen senden",

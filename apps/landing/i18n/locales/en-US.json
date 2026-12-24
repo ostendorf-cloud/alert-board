@@ -46,7 +46,7 @@
     "intro": "alert-board collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
-      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives."
+      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. With a GitHub App set up, a person turns an alert into a GitHub issue."
     },
     "sources": {
       "title": "Sources push",

@@ -22,6 +22,10 @@ info:
     A person **acknowledges** an open alert to say that it is seen, and **silences** an alert until a
     time, which holds back its messages. Both exist on the board only.
 
+    A **target** is a place where a person creates an issue from an alert, today a GitHub repository.
+    A **ticket** links one episode of an alert to what was created there. Only a signed-in person
+    adds a target or creates a ticket.
+
     Read the board with an API token: `Authorization: Bearer <token>`. A token belongs to one
     organization. With the scope `read` it may only read `alerts`, `heartbeats` and the `summary` of
     it. With the scope `judge` it may also write judgments. Everything else needs the session of a
@@ -40,6 +44,10 @@ tags:
     description: The signed-in person and their organizations.
   - name: alerts
     description: The board.
+  - name: tickets
+    description: Issues that a person creates from an alert.
+  - name: github
+    description: The return address of GitHub.
   - name: sources
     description: The systems that push alerts.
   - name: heartbeats
@@ -337,6 +345,144 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/TooManyWrongTokens" }
+  /v1/organizations/{organization_id}/targets:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    get:
+      operationId: listTargets
+      tags: [tickets]
+      summary: List the targets
+      description: |
+        The repositories in which a person can create issues. `github_install_url` is present only
+        when the server has a GitHub App. It needs a session.
+      parameters:
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TargetList" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/targets/github:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    post:
+      operationId: addGitHubTarget
+      tags: [tickets]
+      summary: Start to add a GitHub repository
+      description: |
+        Returns the address at GitHub where the person confirms who they are. The repository is saved
+        when GitHub returns to `/v1/github/callback`, and only when the GitHub App is installed on it
+        and the person has write access. It needs a session. At most 10 calls per minute and
+        organization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GitHubTargetCreate" }
+            example: { repository: example/shop }
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GitHubAuthorization" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/targets/{target_id}:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+      - $ref: "#/components/parameters/target_id"
+    delete:
+      operationId: deleteTarget
+      tags: [tickets]
+      summary: Remove a target
+      description: No new issue can be created there. The tickets stay. It needs a session.
+      responses:
+        "204":
+          description: The target is removed.
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/alerts/{alert_id}/tickets:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+      - $ref: "#/components/parameters/alert_id"
+    post:
+      operationId: createTicket
+      tags: [tickets]
+      summary: Create an issue from an alert
+      description: |
+        Creates an issue in the repository of the target and links it to the latest episode of the
+        alert. There is one ticket per episode and target: a second call answers `409`. Everyone who
+        can read the repository can read the title and the text.
+
+        `502` with the code `target_failed` means that the issue was not created, or, when GitHub did
+        not answer clearly, that it may exist. In the second case the alert has a ticket without
+        `url`, and the call can be repeated one minute later. The server never repeats it by itself.
+        It needs a session. At most 10 calls per minute and organization.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TicketCreate" }
+            example:
+              target_id: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
+              title: Pod is crash looping
+              body: The pod shop/api restarted 5 times.
+      responses:
+        "201":
+          description: The created ticket.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /v1/github/callback:
+    get:
+      operationId: finishGitHubTarget
+      tags: [github]
+      summary: Return from GitHub
+      description: |
+        The return address of the GitHub App. It needs the session that started the call. It saves
+        the repository and redirects to the page Issues of the web app with `added=1`, or with
+        `error` as `denied`, `not_available` or `failed`.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: The value that the start sent to GitHub.
+          schema: { type: string }
+          example: k3n9
+        - name: code
+          in: query
+          required: false
+          description: The one-time code of GitHub.
+          schema: { type: string }
+          example: 9d1f
+        - name: error
+          in: query
+          required: false
+          description: Set by GitHub when the person does not confirm.
+          schema: { type: string }
+          example: access_denied
+      responses:
+        "302": { description: To the web app. }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/summary:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -877,6 +1023,13 @@ components:
       description: The channel.
       example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
       schema: { type: string, format: uuid }
+    target_id:
+      name: target_id
+      in: path
+      required: true
+      description: The target.
+      example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
+      schema: { type: string, format: uuid }
     token_id:
       name: token_id
       in: path
@@ -942,9 +1095,24 @@ components:
             - too_large
             - rate_limited
             - channel_failed
+            - target_failed
             - unavailable
             - internal
         detail: { type: string, example: "The interval is at least 30 seconds." }
+        reason:
+          type: string
+          example: issues_off
+          description: |
+            Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+            With `unclear` the issue may exist, with every other value there is none.
+          enum:
+            - unclear
+            - issues_off
+            - not_permitted
+            - repository_unavailable
+            - refused
+            - limited
+            - unreachable
     Me:
       type: object
       required: [id, organizations]
@@ -1142,11 +1310,16 @@ components:
       allOf:
         - $ref: "#/components/schemas/Alert"
         - type: object
-          required: [episodes]
+          required: [episodes, tickets]
           properties:
             episodes:
               type: array
               items: { $ref: "#/components/schemas/Episode" }
+            tickets:
+              type: array
+              maxItems: 50
+              description: What was created from this alert, the newest first.
+              items: { $ref: "#/components/schemas/Ticket" }
     AlertList:
       type: object
       required: [items]
@@ -1155,6 +1328,67 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Alert" }
         next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+    TargetKind:
+      type: string
+      description: What a target is.
+      example: github
+      enum: [github]
+    Target:
+      type: object
+      required: [id, kind, repository, created_at]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        kind: { $ref: "#/components/schemas/TargetKind" }
+        repository: { type: string, description: The repository as `owner/name`., example: example/shop }
+        created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+    TargetList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Target" }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        github_install_url:
+          type: string
+          description: Where to install the GitHub App. Absent when the server has no App.
+          example: https://github.com/apps/alert-board-example/installations/new
+    GitHubTargetCreate:
+      type: object
+      required: [repository]
+      properties:
+        repository: { type: string, minLength: 3, maxLength: 140, description: As `owner/name`., example: example/shop }
+        locale:
+          type: string
+          enum: [en-US, de-DE]
+          default: en-US
+          description: The language of the web app to return to.
+          example: en-US
+    GitHubAuthorization:
+      type: object
+      required: [authorize_url]
+      properties:
+        authorize_url: { type: string, description: The page of GitHub to send the browser to., example: "https://github.com/login/oauth/authorize?client_id=example" }
+    Ticket:
+      type: object
+      description: The link from an episode of an alert to what was created in a target.
+      required: [id, episode_id, target_id, kind, repository, created_at]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        episode_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        kind: { $ref: "#/components/schemas/TargetKind" }
+        repository: { type: string, description: The repository when the ticket was created., example: example/shop }
+        number: { type: integer, format: int64, description: The number of the issue. Absent while GitHub has not confirmed it., example: 12 }
+        url: { type: string, description: The page of the issue. Absent while GitHub has not confirmed it., example: "https://github.com/example/shop/issues/12" }
+        created_at: { type: string, format: date-time, description: When the issue was last asked for., example: "2026-01-01T10:00:00Z" }
+    TicketCreate:
+      type: object
+      required: [target_id, title, body]
+      properties:
+        target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        title: { type: string, minLength: 1, maxLength: 256, example: Pod is crash looping }
+        body: { type: string, maxLength: 60000, description: Markdown., example: The pod shop/api restarted 5 times. }
     SourceKind:
       type: string
       description: Which program delivers.

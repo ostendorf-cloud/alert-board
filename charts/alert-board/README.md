@@ -59,6 +59,11 @@ Kubernetes: `>=1.30.0-0`
 | extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
 | extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
 | fullnameOverride | string | `""` | Replaces the whole resource name. |
+| githubAppClientId | string | `""` | Client ID of the GitHub App (`API_GITHUB_APP_CLIENT_ID`). Required with a slug. |
+| githubAppClientSecretKey | string | `"clientSecret"` | Key of the client secret (`API_GITHUB_APP_CLIENT_SECRET`) in that Secret. |
+| githubAppPrivateKeyKey | string | `"privateKey"` | Key of the private key in PEM form (`API_GITHUB_APP_PRIVATE_KEY`) in that Secret. |
+| githubAppSecretName | string | `""` | Name of the existing Secret that holds the client secret and the private key of the GitHub App. Required with a slug. |
+| githubAppSlug | string | `""` | Name of the GitHub App in its address (`API_GITHUB_APP_SLUG`), which creates issues from alerts. Empty switches GitHub off. |
 | hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `ingressHost`. |

@@ -17,11 +17,12 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - With a model provider set, holds the alerts that need no person now and lists them in a daily summary. The rules are in [decision 0002](decisions/0002-sort-alerts-with-a-model.md).
 - Shows the open alerts on a board in English and German, and resolves an alert by hand.
 - Lets a person acknowledge an open alert and silence an alert until a time, which holds back its messages. Both stay on the board, and only a person sets them.
+- With a GitHub App set up, lets a signed-in person create a GitHub issue from an alert, after they edited its text. The alert links to the issue. No token and no model can create one. The reasons are in [decision 0003](decisions/0003-create-issues-through-a-github-app.md).
 - Lets a token read alerts, Heartbeats and the summary through the API, so that a model reads the same data as the person. A token of the scope `judge` also writes judgments.
 
 ## What it does not do
 
-- It does not poll sources or write anything back, so it needs no access into a private network. The reason is in [decision 0001](decisions/0001-sources-push-to-the-board.md).
+- It does not poll sources or write anything back to a source, so it needs no access into a private network. The reason is in [decision 0001](decisions/0001-sources-push-to-the-board.md).
 - It has no routing trees, receivers or inhibition, because Alertmanager does that before it sends.
 - It has no on-call plans and no escalation, so that it does not become a second Alertmanager.
 - It does not evaluate metrics. That is the job of Prometheus.

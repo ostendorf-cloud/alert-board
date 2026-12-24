@@ -35,6 +35,19 @@ const acknowledge = () => change(acknowledgeAlert.mutateAsync, 'alert.acknowledg
 const unacknowledge = () => change(removeAcknowledgment.mutateAsync, 'alert.acknowledge.removed')
 const unsilence = () => change(endSilence.mutateAsync, 'alert.silence.ended')
 
+const targetsQuery = useTargetsQuery()
+// Without a GitHub App nothing of it shows.
+const offered = computed(() => {
+  const targets = targetsQuery.data.value
+  return alert.value && targets?.installUrl ? offeredTargets(alert.value, targets.items, now.value) : []
+})
+const reporting = ref(false)
+const preferred = ref<string>()
+function report(targetId?: string) {
+  preferred.value = targetId
+  reporting.value = true
+}
+
 const confirming = ref(false)
 async function resolve() {
   try {
@@ -65,6 +78,9 @@ async function resolve() {
       @retry="query.refetch()"
     >
       <template v-if="alert" #filters>
+        <UiButton v-if="offered.length > 0" variant="outline" class="max-md:h-11" @click="report()">
+          {{ t('alert.issue.action') }}
+        </UiButton>
         <template v-if="alert.state === 'open'">
           <UiButton v-if="alert.acknowledged_at" variant="outline" class="max-md:h-11" @click="unacknowledge">
             {{ t('alert.acknowledge.remove') }}
@@ -136,6 +152,8 @@ async function resolve() {
 
         <JudgmentList v-if="alert.judgments.length > 0" :alert="alert" />
 
+        <TicketList v-if="alert.tickets.length > 0" :alert="alert" :offered="offered" @again="report" />
+
         <section v-if="labels.length > 0" aria-labelledby="alert-labels">
           <h2 id="alert-labels" class="mb-2 font-semibold">{{ t('alert.labels') }}</h2>
           <dl class="divide-y rounded-lg border font-mono text-xs">
@@ -173,6 +191,13 @@ async function resolve() {
       </template>
 
       <template #dialogs>
+        <IssueDialog
+          v-if="alert"
+          v-model:open="reporting"
+          :alert="alert"
+          :targets="offered"
+          :preferred="preferred"
+        />
         <SilenceDialog v-model:open="silencing" :alert-id="id" :title="alert?.title ?? ''" />
         <ConfirmDialog
           v-model:open="confirming"

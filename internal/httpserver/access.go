@@ -189,7 +189,8 @@ func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 
 // limits are the rate limits of the process.
 type limits struct {
-	signIn, unknownPing, badToken, test *auth.Limiter
+	signIn, unknownPing, badToken, test   *auth.Limiter
+	addTarget, finishTarget, createTicket *auth.Limiter
 }
 
 func newLimits(now func() time.Time) limits {
@@ -198,6 +199,10 @@ func newLimits(now func() time.Time) limits {
 		unknownPing: auth.NewLimiter(600, time.Minute, now),
 		badToken:    auth.NewLimiter(30, time.Minute, now),
 		test:        auth.NewLimiter(10, time.Minute, now),
+
+		addTarget:    auth.NewLimiter(10, time.Minute, now),
+		finishTarget: auth.NewLimiter(10, time.Minute, now),
+		createTicket: auth.NewLimiter(10, time.Minute, now),
 	}
 }
 

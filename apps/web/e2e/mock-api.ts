@@ -3,7 +3,9 @@
 // A small stand-in for the alert-board API, for the browser tests. It answers the calls of the web
 // app and keeps the changes in memory. It is not a server.
 // `POST /__mock/reset` puts the data back, `POST /__mock/empty` removes alerts, sources and
-// Heartbeats, `POST /__mock/quiet` removes the alerts and `POST /__mock/alert` reports a new one.
+// Heartbeats, `POST /__mock/no-targets` removes the repositories, `POST /__mock/issues-off` refuses
+// a new issue, `POST /__mock/unclear` makes the next issue unconfirmed, `POST /__mock/quiet` removes
+// the alerts and `POST /__mock/alert` reports a new one.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { id, me, orgId, seed, type State } from './data.ts'
 
@@ -16,6 +18,10 @@ const cookie = 'mock_session'
 
 let state: State = seed(Date.now(), publicUrl)
 let counter = 1000
+let unclear = false
+let issuesOff = false
+/** What the last issue held, for the test to read at `GET /__mock/sent`. */
+let sent: unknown = null
 const streams = new Set<ServerResponse>()
 
 function publish(event: 'alerts' | 'heartbeats') {
@@ -57,11 +63,16 @@ createServer(async (request, response) => {
   }
 
   if (path === '/health') return send(response, 200, {})
+  if (path === '/__mock/sent') return send(response, 200, sent)
   if (path.startsWith('/__mock/')) {
     const action = path.slice('/__mock/'.length)
     if (action === 'reset') state = seed(Date.now(), publicUrl)
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
     if (action === 'quiet') state.alerts = []
+    if (action === 'reset') unclear = issuesOff = false
+    if (action === 'no-targets') state.targets = []
+    if (action === 'unclear') unclear = true
+    if (action === 'issues-off') issuesOff = true
     if (action === 'alert') {
       const first = state.alerts[0]!
       state.alerts.push({
@@ -131,6 +142,45 @@ createServer(async (request, response) => {
     }
     const alert = state.alerts.find((a) => a.id === item)
     if (!alert) return problem(response, 404, 'not_found')
+    if (action === 'tickets') {
+      const body = (await read(request)) as unknown as { target_id: string; title: string; body: string }
+      const target = state.targets.find((t) => t.id === body.target_id)
+      if (!target) return problem(response, 404, 'not_found')
+      const ticket = {
+        id: id(counter++),
+        episode_id: alert.episodes[0]!.id,
+        target_id: target.id,
+        kind: target.kind,
+        repository: target.repository,
+        created_at: now(),
+      }
+      if (issuesOff) {
+        return send(response, 502, {
+          title: 'The issue was not confirmed',
+          status: 502,
+          code: 'target_failed',
+          reason: 'issues_off',
+          detail: 'Issues are switched off in this repository.',
+        })
+      }
+      if (unclear) {
+        // Asked for long enough ago that it can be tried again.
+        alert.tickets.unshift({ ...ticket, created_at: new Date(Date.now() - 120_000).toISOString() })
+        publish('alerts')
+        return send(response, 502, {
+          title: 'The issue was not confirmed',
+          status: 502,
+          code: 'target_failed',
+          reason: 'unclear',
+          detail: 'GitHub did not answer clearly, so the issue may exist.',
+        })
+      }
+      sent = body
+      const created = { ...ticket, number: 12, url: `https://github.com/${target.repository}/issues/12` }
+      alert.tickets = [created, ...alert.tickets.filter((t) => t.url)]
+      publish('alerts')
+      return send(response, 201, created)
+    }
     if (action === 'resolve') {
       alert.state = 'resolved'
       alert.ended_at = now()
@@ -219,6 +269,26 @@ createServer(async (request, response) => {
     }
     Object.assign(channel, await read(request))
     return send(response, 200, channel)
+  }
+
+  if (resource === 'targets') {
+    if (!item) {
+      return send(response, 200, {
+        items: state.targets,
+        github_install_url: 'https://github.com/apps/alert-board-example/installations/new',
+      })
+    }
+    if (item === 'github') {
+      const { repository, locale } = (await read(request)) as unknown as {
+        repository: string
+        locale: string
+      }
+      // Stands in for the way through GitHub and back.
+      state.targets.push({ id: id(counter++), kind: 'github', repository, created_at: now() })
+      return send(response, 200, { authorize_url: `${appOrigin}/${locale}/issues?added=1` })
+    }
+    state.targets = state.targets.filter((t) => t.id !== item)
+    return send(response, 204)
   }
 
   if (resource === 'tokens') {

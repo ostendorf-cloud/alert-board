@@ -214,6 +214,14 @@ func (a *api) detail(ctx context.Context, organizationID, id uuid.UUID) (gen.Ale
 		Revision: x.Revision, Judgments: x.Judgments, Episodes: make([]gen.Episode, len(episodes)),
 		AcknowledgedAt: x.AcknowledgedAt, SilencedUntil: x.SilencedUntil,
 	}
+	tickets, err := a.Tickets.ForAlert(ctx, organizationID, id)
+	if err != nil {
+		return gen.AlertDetail{}, false, err
+	}
+	d.Tickets = make([]gen.Ticket, len(tickets))
+	for i, t := range tickets {
+		d.Tickets[i] = ticketOfAlert(t)
+	}
 	for i, e := range episodes {
 		d.Episodes[i] = gen.Episode{Id: e.ID, StartedAt: e.StartedAt.UTC(), EndedAt: e.EndedAt}
 		if e.Ending != nil {

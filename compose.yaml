@@ -36,6 +36,11 @@ x-api-environment: &api-environment
   API_AI_API_KEY: ${API_AI_API_KEY:-}
   API_AI_DAILY_TOKEN_BUDGET: ${API_AI_DAILY_TOKEN_BUDGET:-}
   API_SUMMARY_TIME: ${API_SUMMARY_TIME:-}
+  # GitHub issues are off. Set all four in your shell to try them with a GitHub App of your own.
+  API_GITHUB_APP_SLUG: ${API_GITHUB_APP_SLUG:-}
+  API_GITHUB_APP_CLIENT_ID: ${API_GITHUB_APP_CLIENT_ID:-}
+  API_GITHUB_APP_CLIENT_SECRET: ${API_GITHUB_APP_CLIENT_SECRET:-}
+  API_GITHUB_APP_PRIVATE_KEY: ${API_GITHUB_APP_PRIVATE_KEY:-}
 
 x-hardening: &hardening
   read_only: true

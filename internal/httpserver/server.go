@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
+	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 )
 
 const (
@@ -50,6 +51,8 @@ type Options struct {
 	Auth       *auth.Service
 	Heartbeats *heartbeat.Service
 	Notify     *notify.Service
+	// Tickets creates issues. The default has no GitHub App.
+	Tickets *ticket.Service
 	// Events feeds the event stream.
 	Events *events.Bus
 	// Now is the clock, time.Now when nil.
@@ -91,6 +94,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Tickets == nil {
+		opts.Tickets = ticket.New(ticket.Options{Pool: opts.Pool, Now: opts.Now})
 	}
 	s := &server{Options: opts, limits: newLimits(opts.Now)}
 
