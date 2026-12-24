@@ -160,12 +160,17 @@ func (r *reader) gitHubApp() github.Settings {
 	if s.Slug == "" && s.ClientID == "" && s.ClientSecret == "" && key == "" {
 		return github.Settings{}
 	}
-	for name, set := range map[string]bool{
-		"GITHUB_APP_SLUG": s.Slug != "", "GITHUB_APP_CLIENT_ID": s.ClientID != "",
-		"GITHUB_APP_CLIENT_SECRET": s.ClientSecret != "", "GITHUB_APP_PRIVATE_KEY": key != "",
+	for _, setting := range []struct {
+		name string
+		set  bool
+	}{
+		{"GITHUB_APP_SLUG", s.Slug != ""},
+		{"GITHUB_APP_CLIENT_ID", s.ClientID != ""},
+		{"GITHUB_APP_CLIENT_SECRET", s.ClientSecret != ""},
+		{"GITHUB_APP_PRIVATE_KEY", key != ""},
 	} {
-		if !set {
-			r.fail(name, "is required with the other settings of the GitHub App")
+		if !setting.set {
+			r.fail(setting.name, "is required with the other settings of the GitHub App")
 		}
 	}
 	if s.Slug != "" && !appSlug.MatchString(s.Slug) {
