@@ -93,6 +93,8 @@ async function resolve() {
           <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
         </dl>
 
+        <JudgmentList v-if="alert.judgments.length > 0" :alert="alert" />
+
         <section v-if="labels.length > 0" aria-labelledby="alert-labels">
           <h2 id="alert-labels" class="mb-2 font-semibold">{{ t('alert.labels') }}</h2>
           <dl class="divide-y rounded-lg border font-mono text-xs">

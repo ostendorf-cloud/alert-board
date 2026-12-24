@@ -122,6 +122,24 @@ func (e HeartbeatState) Valid() bool {
 	}
 }
 
+// Defines values for JudgeKind.
+const (
+	ApiToken JudgeKind = "api_token"
+	Builtin  JudgeKind = "builtin"
+)
+
+// Valid indicates whether the value is a known member of the JudgeKind enum.
+func (e JudgeKind) Valid() bool {
+	switch e {
+	case ApiToken:
+		return true
+	case Builtin:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Language.
 const (
 	DeDE Language = "de-DE"
@@ -248,6 +266,42 @@ func (e SourceKind) Valid() bool {
 	}
 }
 
+// Defines values for TokenCreateScope.
+const (
+	TokenCreateScopeJudge TokenCreateScope = "judge"
+	TokenCreateScopeRead  TokenCreateScope = "read"
+)
+
+// Valid indicates whether the value is a known member of the TokenCreateScope enum.
+func (e TokenCreateScope) Valid() bool {
+	switch e {
+	case TokenCreateScopeJudge:
+		return true
+	case TokenCreateScopeRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TokenScope.
+const (
+	TokenScopeJudge TokenScope = "judge"
+	TokenScopeRead  TokenScope = "read"
+)
+
+// Valid indicates whether the value is a known member of the TokenScope enum.
+func (e TokenScope) Valid() bool {
+	switch e {
+	case TokenScopeJudge:
+		return true
+	case TokenScopeRead:
+		return true
+	default:
+		return false
+	}
+}
+
 // Alert defines model for Alert.
 type Alert struct {
 	// Description More text from the source. May be empty.
@@ -262,6 +316,9 @@ type Alert struct {
 
 	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	Id openapi_types.UUID `json:"id"`
+
+	// Judgments The judgments of the latest episode, one for each judge, the newest first. Empty when nobody judged.
+	Judgments []Judgment `json:"judgments"`
 
 	// Labels Names and values that the source attached, for example `instance` or `namespace`.
 	//
@@ -327,6 +384,9 @@ type AlertDetail struct {
 
 	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	Id openapi_types.UUID `json:"id"`
+
+	// Judgments The judgments of the latest episode, one for each judge, the newest first. Empty when nobody judged.
+	Judgments []Judgment `json:"judgments"`
 
 	// Labels Names and values that the source attached, for example `instance` or `namespace`.
 	//
@@ -598,6 +658,90 @@ type HeartbeatUpdate struct {
 	Paused *bool `json:"paused,omitempty"`
 }
 
+// Judge Who judged.
+type Judge struct {
+	// Kind The model of the installation, or an external one with an API token.
+	//
+	// Example: builtin
+	Kind JudgeKind `json:"kind"`
+
+	// Name The model or the name of the token.
+	//
+	// Example: claude-haiku-5-5
+	Name string `json:"name"`
+}
+
+// JudgeKind The model of the installation, or an external one with an API token.
+//
+// Example: builtin
+type JudgeKind string
+
+// Judgment defines model for Judgment.
+type Judgment struct {
+	// AutoResolvable An automatic action could likely solve it. Nothing is run.
+	//
+	// Example: false
+	AutoResolvable bool `json:"auto_resolvable"`
+
+	// Flapping It opens and ends again and again.
+	//
+	// Example: false
+	Flapping bool `json:"flapping"`
+
+	// Judge Who judged.
+	Judge Judge `json:"judge"`
+
+	// JudgedAt Example: 2026-01-01T10:00:00Z
+	JudgedAt time.Time `json:"judged_at"`
+
+	// NeedsPerson A person has to look at it now.
+	//
+	// Example: true
+	NeedsPerson bool `json:"needs_person"`
+
+	// Reason Why.
+	//
+	// Example: The disk of the database is almost full.
+	Reason string `json:"reason"`
+
+	// RelatedAlertIds Other alerts that likely have the same cause.
+	RelatedAlertIds []openapi_types.UUID `json:"related_alert_ids"`
+
+	// Relevant The alert says something about a real or possible problem.
+	//
+	// Example: true
+	Relevant bool `json:"relevant"`
+
+	// Revision The revision of the alert that was judged.
+	//
+	// Example: 1
+	Revision int64 `json:"revision"`
+}
+
+// JudgmentCreate defines model for JudgmentCreate.
+type JudgmentCreate struct {
+	// AutoResolvable Example: false
+	AutoResolvable *bool `json:"auto_resolvable"`
+
+	// Flapping Example: false
+	Flapping *bool `json:"flapping"`
+
+	// NeedsPerson Example: true
+	NeedsPerson *bool `json:"needs_person"`
+
+	// Reason Example: The disk of the database is almost full.
+	Reason          string                `json:"reason"`
+	RelatedAlertIds *[]openapi_types.UUID `json:"related_alert_ids,omitempty"`
+
+	// Relevant Example: true
+	Relevant *bool `json:"relevant"`
+
+	// Revision The current revision of the alert.
+	//
+	// Example: 1
+	Revision *int64 `json:"revision"`
+}
+
 // Language The language of the messages.
 //
 // Example: en-US
@@ -754,6 +898,101 @@ type SourceUpdate struct {
 	StaleAfterHours *int `json:"stale_after_hours,omitempty"`
 }
 
+// Summary defines model for Summary.
+type Summary struct {
+	Counts SummaryCounts `json:"counts"`
+	Items  []SummaryItem `json:"items"`
+
+	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Since Example: 2026-01-01T08:00:00Z
+	Since time.Time `json:"since"`
+
+	// Until Example: 2026-01-02T08:00:00Z
+	Until time.Time `json:"until"`
+}
+
+// SummaryCounts defines model for SummaryCounts.
+type SummaryCounts struct {
+	// Manual Ended in the period
+	//
+	// Example: 1
+	Manual int64 `json:"manual"`
+
+	// NotSent Episodes of the period about which no message went out.
+	//
+	// Example: 3
+	NotSent int64 `json:"not_sent"`
+
+	// OpenNow Alerts that are open at this moment.
+	//
+	// Example: 1
+	OpenNow int64 `json:"open_now"`
+
+	// Opened Episodes that opened in the period.
+	//
+	// Example: 4
+	Opened int64 `json:"opened"`
+
+	// Removed Ended in the period because the source or Heartbeat was removed or paused.
+	//
+	// Example: 0
+	Removed int64 `json:"removed"`
+
+	// Resolved Ended in the period
+	//
+	// Example: 2
+	Resolved int64 `json:"resolved"`
+
+	// Stale Ended in the period because no longer reported. Never means solved.
+	//
+	// Example: 0
+	Stale int64 `json:"stale"`
+}
+
+// SummaryItem One episode that opened or ended in the period.
+type SummaryItem struct {
+	// AlertId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	AlertId openapi_types.UUID `json:"alert_id"`
+
+	// EndedAt Absent while the episode lasts.
+	//
+	// Example: 2026-01-01T10:04:00Z
+	EndedAt *time.Time `json:"ended_at,omitempty"`
+
+	// Ending How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
+	// no longer reported, `removed` because its source or Heartbeat was deleted or paused.
+	//
+	//
+	// Example: resolved
+	Ending    *Ending    `json:"ending,omitempty"`
+	Judgments []Judgment `json:"judgments"`
+
+	// Sent Whether a message about it went out.
+	//
+	// Example: false
+	Sent bool `json:"sent"`
+
+	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
+	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	//
+	//
+	// Example: warning
+	Severity Severity `json:"severity"`
+
+	// Source Who reports the alert.
+	Source AlertSource `json:"source"`
+
+	// StartedAt Example: 2026-01-01T10:00:00Z
+	StartedAt time.Time `json:"started_at"`
+
+	// Title A short line from the source. Data.
+	//
+	// Example: Pod is crash looping.
+	Title string `json:"title"`
+}
+
 // Token defines model for Token.
 type Token struct {
 	// CreatedAt Example: 2026-01-01T10:00:00Z
@@ -770,13 +1009,25 @@ type Token struct {
 
 	// RevokedAt Example: 2026-01-01T10:00:00Z
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+
+	// Scope `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+	//
+	//
+	// Example: read
+	Scope TokenScope `json:"scope"`
 }
 
 // TokenCreate defines model for TokenCreate.
 type TokenCreate struct {
 	// Name Example: Production cluster
 	Name string `json:"name"`
+
+	// Scope Example: read
+	Scope *TokenCreateScope `json:"scope,omitempty"`
 }
+
+// TokenCreateScope Example: read
+type TokenCreateScope string
 
 // TokenList defines model for TokenList.
 type TokenList struct {
@@ -785,6 +1036,11 @@ type TokenList struct {
 	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
+
+// TokenScope `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+//
+// Example: read
+type TokenScope string
 
 // TokenSecret defines model for TokenSecret.
 type TokenSecret struct {
@@ -877,6 +1133,21 @@ type ListSourcesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetSummaryParams defines parameters for GetSummary.
+type GetSummaryParams struct {
+	// Since The start of the period. 24 hours before `until` when absent.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until The end of the period, not included. Now when absent.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Limit The most items of one page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The `next_cursor` of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTokensParams defines parameters for ListTokens.
 type ListTokensParams struct {
 	// Limit The most items of one page.
@@ -885,6 +1156,9 @@ type ListTokensParams struct {
 	// Cursor The `next_cursor` of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// CreateJudgmentJSONRequestBody defines body for CreateJudgment for application/json ContentType.
+type CreateJudgmentJSONRequestBody = JudgmentCreate
 
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = ChannelCreate
@@ -921,6 +1195,9 @@ type ServerInterface interface {
 	// GetAlert One alert with its history
 	// (GET /v1/organizations/{organization_id}/alerts/{alert_id})
 	GetAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
+	// CreateJudgment Write a judgment about an alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments)
+	CreateJudgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// ResolveAlert Resolve an alert by hand
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/resolve)
 	ResolveAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
@@ -969,6 +1246,9 @@ type ServerInterface interface {
 	// ReplaceSourceToken Replace the token of a source
 	// (POST /v1/organizations/{organization_id}/sources/{source_id}/token)
 	ReplaceSourceToken(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId)
+	// GetSummary What happened in a period and how it ended
+	// (GET /v1/organizations/{organization_id}/summary)
+	GetSummary(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params GetSummaryParams)
 	// ListTokens List API tokens
 	// (GET /v1/organizations/{organization_id}/tokens)
 	ListTokens(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListTokensParams)
@@ -1169,6 +1449,41 @@ func (siw *ServerInterfaceWrapper) GetAlert(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAlert(w, r, organizationId, alertId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateJudgment operation middleware
+func (siw *ServerInterfaceWrapper) CreateJudgment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "alert_id" -------------
+	var alertId AlertId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "alert_id", r.PathValue("alert_id"), &alertId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "alert_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateJudgment(w, r, organizationId, alertId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1771,6 +2086,87 @@ func (siw *ServerInterfaceWrapper) ReplaceSourceToken(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetSummary operation middleware
+func (siw *ServerInterfaceWrapper) GetSummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSummaryParams
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSummary(w, r, organizationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTokens operation middleware
 func (siw *ServerInterfaceWrapper) ListTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -2012,6 +2408,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts", wrapper.ListAlerts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}", wrapper.GetAlert)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/resolve", wrapper.ResolveAlert)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/judgments", wrapper.CreateJudgment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/summary", wrapper.GetSummary)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.ListSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.CreateSource)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources/{source_id}", wrapper.DeleteSource)
@@ -2284,6 +2682,127 @@ type GetAlert429ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAlert429ApplicationProblemPlusJSONResponse) VisitGetAlertResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgmentRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	AlertId        AlertId        `json:"alert_id"`
+	Body           *CreateJudgmentJSONRequestBody
+}
+
+type CreateJudgmentResponseObject interface {
+	VisitCreateJudgmentResponse(w http.ResponseWriter) error
+}
+
+type CreateJudgment200JSONResponse Judgment
+
+func (response CreateJudgment200JSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateJudgment400ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJudgment401ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJudgment403ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJudgment404ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateJudgment409ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateJudgment429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response CreateJudgment429ApplicationProblemPlusJSONResponse) VisitCreateJudgmentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3506,6 +4025,98 @@ func (response ReplaceSourceToken404ApplicationProblemPlusJSONResponse) VisitRep
 	return err
 }
 
+type GetSummaryRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Params         GetSummaryParams
+}
+
+type GetSummaryResponseObject interface {
+	VisitGetSummaryResponse(w http.ResponseWriter) error
+}
+
+type GetSummary200JSONResponse Summary
+
+func (response GetSummary200JSONResponse) VisitGetSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSummary400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSummary400ApplicationProblemPlusJSONResponse) VisitGetSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSummary401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSummary401ApplicationProblemPlusJSONResponse) VisitGetSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSummary404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSummary404ApplicationProblemPlusJSONResponse) VisitGetSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSummary429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response GetSummary429ApplicationProblemPlusJSONResponse) VisitGetSummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTokensRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	Params         ListTokensParams
@@ -3729,6 +4340,9 @@ type StrictServerInterface interface {
 	// GetAlert One alert with its history
 	// (GET /v1/organizations/{organization_id}/alerts/{alert_id})
 	GetAlert(ctx context.Context, request GetAlertRequestObject) (GetAlertResponseObject, error)
+	// CreateJudgment Write a judgment about an alert
+	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments)
+	CreateJudgment(ctx context.Context, request CreateJudgmentRequestObject) (CreateJudgmentResponseObject, error)
 	// ResolveAlert Resolve an alert by hand
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/resolve)
 	ResolveAlert(ctx context.Context, request ResolveAlertRequestObject) (ResolveAlertResponseObject, error)
@@ -3777,6 +4391,9 @@ type StrictServerInterface interface {
 	// ReplaceSourceToken Replace the token of a source
 	// (POST /v1/organizations/{organization_id}/sources/{source_id}/token)
 	ReplaceSourceToken(ctx context.Context, request ReplaceSourceTokenRequestObject) (ReplaceSourceTokenResponseObject, error)
+	// GetSummary What happened in a period and how it ended
+	// (GET /v1/organizations/{organization_id}/summary)
+	GetSummary(ctx context.Context, request GetSummaryRequestObject) (GetSummaryResponseObject, error)
 	// ListTokens List API tokens
 	// (GET /v1/organizations/{organization_id}/tokens)
 	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
@@ -3927,6 +4544,40 @@ func (sh *strictHandler) GetAlert(w http.ResponseWriter, r *http.Request, organi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAlertResponseObject); ok {
 		if err := validResponse.VisitGetAlertResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateJudgment operation middleware
+func (sh *strictHandler) CreateJudgment(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId) {
+	var request CreateJudgmentRequestObject
+
+	request.OrganizationId = organizationId
+	request.AlertId = alertId
+
+	var body CreateJudgmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateJudgment(ctx, request.(CreateJudgmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateJudgment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateJudgmentResponseObject); ok {
+		if err := validResponse.VisitCreateJudgmentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4398,6 +5049,33 @@ func (sh *strictHandler) ReplaceSourceToken(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceSourceTokenResponseObject); ok {
 		if err := validResponse.VisitReplaceSourceTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSummary operation middleware
+func (sh *strictHandler) GetSummary(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params GetSummaryParams) {
+	var request GetSummaryRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSummary(ctx, request.(GetSummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSummaryResponseObject); ok {
+		if err := validResponse.VisitGetSummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

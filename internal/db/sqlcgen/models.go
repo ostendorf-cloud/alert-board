@@ -9,7 +9,18 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type AiUsage struct {
+	OrganizationID uuid.UUID
+	Day            pgtype.Date
+	InputTokens    int64
+	OutputTokens   int64
+	Calls          int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
 
 type Alert struct {
 	ID             uuid.UUID
@@ -52,6 +63,7 @@ type ApiToken struct {
 	RevokedAt      *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Scope          string
 }
 
 type Channel struct {
@@ -88,6 +100,44 @@ type Heartbeat struct {
 	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type Judgment struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+	EpisodeID      uuid.UUID
+	ApiTokenID     *uuid.UUID
+	Model          string
+	Revision       int64
+	Relevant       bool
+	NeedsPerson    bool
+	AutoResolvable bool
+	Flapping       bool
+	Reason         string
+	JudgedAt       time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type JudgmentRelatedAlert struct {
+	OrganizationID uuid.UUID
+	JudgmentID     uuid.UUID
+	AlertID        uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type JudgmentRequest struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+	EpisodeID      uuid.UUID
+	Revision       int64
+	HoldUntil      time.Time
+	NextTryAt      time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type LoginAttempt struct {
@@ -141,6 +191,20 @@ type Source struct {
 	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type SummaryMessage struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	PeriodStart    time.Time
+	PeriodEnd      time.Time
+	State          string
+	Tries          int32
+	NextTryAt      time.Time
+	LastError      string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type User struct {

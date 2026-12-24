@@ -7,18 +7,20 @@ VALUES (@id, @organization_id, @source_id, @heartbeat_id, @source_key, @title, @
     @state, @labels, @link, @goes_stale, @last_seen_at)
 ON CONFLICT DO NOTHING;
 
+-- Alert rows are locked FOR NO KEY UPDATE, here and below: the key of an alert never changes, and
+-- a stronger lock would deadlock with a judgment that names the alert as related to another.
 -- name: LockSourceAlert :one
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = @organization_id AND source_id = @source_id AND source_key = @source_key
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockHeartbeatAlert :one
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = @organization_id AND heartbeat_id = @heartbeat_id AND source_key = @source_key
-FOR UPDATE;
+FOR NO KEY UPDATE;
 
 -- name: LockAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = @organization_id AND id = @id FOR UPDATE;
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = @organization_id AND id = @id FOR NO KEY UPDATE;
 
 -- name: SaveAlert :exec
 UPDATE alerts SET title = @title, description = @description, severity = @severity, state = @state,
@@ -31,21 +33,22 @@ SELECT sqlc.embed(a) FROM alerts a
 JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 WHERE a.state = 'open' AND a.goes_stale AND a.last_seen_at < sqlc.arg(now)::timestamptz - make_interval(hours => s.stale_after_hours)
 ORDER BY a.id LIMIT @max_rows
-FOR UPDATE OF a SKIP LOCKED;
+FOR NO KEY UPDATE OF a SKIP LOCKED;
 
 -- name: LockOpenAlertsOfSource :many
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = @organization_id AND source_id = @source_id AND state = 'open'
-ORDER BY id FOR UPDATE;
+ORDER BY id FOR NO KEY UPDATE;
 
 -- name: LockOpenAlertsOfHeartbeat :many
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = @organization_id AND heartbeat_id = @heartbeat_id AND state = 'open'
-ORDER BY id FOR UPDATE;
+ORDER BY id FOR NO KEY UPDATE;
 
 -- name: InsertEpisode :exec
-INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at)
-VALUES (@id, @organization_id, @alert_id, @started_at, @reported_start, @ended_at, @ending, @end_received_at);
+-- created_at is the clock of the server, like end_received_at: the summary compares both.
+INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at)
+VALUES (@id, @organization_id, @alert_id, @started_at, @reported_start, @ended_at, @ending, @end_received_at, @created_at);
 
 -- name: LatestEpisode :one
 SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at FROM alert_episodes
@@ -67,12 +70,12 @@ ORDER BY id DESC LIMIT @max_rows;
 
 -- name: ListAlerts :many
 SELECT sqlc.embed(a), coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
-    e.started_at, e.ended_at
+    e.id AS episode_id, e.started_at, e.ended_at
 FROM alerts a
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 JOIN LATERAL (
-    SELECT started_at, ended_at FROM alert_episodes
+    SELECT id, started_at, ended_at FROM alert_episodes
     WHERE organization_id = a.organization_id AND alert_id = a.id
     ORDER BY id DESC LIMIT 1
 ) e ON true

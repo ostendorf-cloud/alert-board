@@ -104,8 +104,9 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, p page.Req
 	out := make([]Channel, len(rows))
 	for i, r := range rows {
 		out[i] = channelOf(r.Channel)
-		if r.LastError != nil {
-			out[i].LastError, out[i].LastErrorAt = *r.LastError, r.LastErrorAt
+		// A failed message always says why, so an empty text means that none failed.
+		if r.LastError != "" {
+			out[i].LastError, out[i].LastErrorAt = r.LastError, &r.LastErrorAt
 		}
 	}
 	out, next := page.Cut(p, out, func(c Channel) uuid.UUID { return c.ID })

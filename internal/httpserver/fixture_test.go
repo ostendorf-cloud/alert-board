@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/alert"
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
@@ -28,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/oidcstub"
@@ -115,6 +117,87 @@ func (s *telegramStub) sent() []string {
 	return append([]string(nil), s.messages...)
 }
 
+// modelStub is a fake provider with the interface of an OpenAI compatible server. It judges by the
+// title: an alert with "harmless" in it needs no person.
+type modelStub struct {
+	mu sync.Mutex
+	// status, when set, is the answer to every call.
+	status int
+	// content, when set, replaces the judgment.
+	content string
+	// tokens is what a call reports as used.
+	tokens int
+	// slow keeps every call waiting until the caller gives up.
+	slow bool
+	// during runs once, while the next call is answered.
+	during func()
+	inputs []string
+}
+
+func (s *modelStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Messages []struct {
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	input := body.Messages[len(body.Messages)-1].Content
+	s.mu.Lock()
+	s.inputs = append(s.inputs, input)
+	status, content, tokens, slow, during := s.status, s.content, s.tokens, s.slow, s.during
+	s.during = nil
+	s.mu.Unlock()
+	if during != nil {
+		during()
+	}
+	if slow {
+		<-r.Context().Done()
+		return
+	}
+	if status != 0 {
+		w.WriteHeader(status)
+		// A provider that repeats the key or the alert in its error must not get them into a log.
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": r.Header.Get("Authorization") + input}})
+		return
+	}
+	if content == "" {
+		var in struct {
+			Alert struct {
+				Title string `json:"title"`
+			} `json:"alert"`
+			Others []struct {
+				Number int `json:"number"`
+			} `json:"other_open_alerts"`
+		}
+		_ = json.Unmarshal([]byte(input), &in)
+		related := []int{99}
+		for _, o := range in.Others {
+			related = append(related, o.Number)
+		}
+		raw, _ := json.Marshal(map[string]any{
+			"relevant": true, "needs_person": !strings.Contains(in.Alert.Title, "harmless"), "auto_resolvable": true,
+			"flapping": false, "reason": "Reason of the model.", "related": related,
+		})
+		content = string(raw)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"choices": []any{map[string]any{"message": map[string]any{"content": content}}},
+		"usage":   map[string]any{"prompt_tokens": tokens, "completion_tokens": 0},
+	})
+}
+
+func (s *modelStub) set(change func(*modelStub)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change(s)
+}
+
+func (s *modelStub) calls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.inputs)
+}
+
 // fixture is the whole server on a database of its own, with a log that the test can read.
 type fixture struct {
 	handler    http.Handler
@@ -130,6 +213,50 @@ type fixture struct {
 	heartbeats *heartbeat.Service
 	notify     *notify.Service
 	bus        *events.Bus
+	// sorting, judge and model are set by sort.
+	sorting bool
+	judge   *judge.Service
+	model   *modelStub
+	budget  int64
+}
+
+const modelKey = "sk-very-secret-model-key"
+
+// newSortingFixture is a server whose alerts a fake model sorts.
+func newSortingFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.model = &modelStub{tokens: 100}
+	server := httptest.NewServer(f.model)
+	t.Cleanup(server.Close)
+	counters, err := metrics.New(t.Context(), f.telemetry.MeterProvider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := ai.New(ai.Options{
+		Pool: f.pool, Logger: f.logger, Now: f.clock.Now,
+		// Short, so that a test of a model that is too slow is quick.
+		Client: &http.Client{Timeout: 2 * time.Second},
+		Settings: func(context.Context, uuid.UUID) (ai.Settings, error) {
+			f.model.mu.Lock()
+			defer f.model.mu.Unlock()
+			return ai.Settings{
+				Provider: ai.ProviderOpenAICompatible, Model: "test-model", BaseURL: server.URL, Key: modelKey,
+				DailyTokenBudget: f.budget,
+			}, nil
+		},
+	})
+	f.judge = judge.New(judge.Options{Pool: f.pool, Model: service, Counter: counters, Logger: f.logger, Now: f.clock.Now})
+	f.sorting = true
+	f.handler = f.build(ada, grace)
+	return f
+}
+
+func (f *fixture) judgeDue(t *testing.T) {
+	t.Helper()
+	if err := f.judge.JudgeDue(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -199,7 +326,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 			PublicURL: apiURL, SessionTTL: time.Hour * 24 * 7, Now: f.clock.Now,
 		}),
 		Heartbeats: f.heartbeats, Notify: f.notify, Events: f.bus, Now: f.clock.Now,
-		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
+		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com"}, Sorting: f.sorting,
 	})
 }
 

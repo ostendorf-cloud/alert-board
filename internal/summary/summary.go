@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package summary says what happened in a period and how it ended, for the API and for the daily
+// message. It is made of stored facts only, without a model.
+package summary
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
+	"github.com/ostendorf-cloud/alert-board/internal/page"
+)
+
+// Listed is how many alerts a daily message names at most.
+const Listed = 15
+
+// channelBatch is how many channels one query of the schedule reads.
+const channelBatch = 500
+
+// Counts are the numbers of a period.
+type Counts struct {
+	Opened, Resolved, Manual, Stale, Removed, NotSent, OpenNow int64
+}
+
+// Episode is one time an alert was open.
+type Episode struct {
+	AlertID    uuid.UUID
+	Title      string
+	Severity   string
+	SourceID   uuid.UUID
+	SourceKind string
+	SourceName string
+	StartedAt  time.Time
+	EndedAt    *time.Time
+	// Ending is empty while the episode lasts.
+	Ending string
+	// Sent says whether a message about it went out.
+	Sent      bool
+	Judgments []judge.Judgment
+}
+
+// Summary is one page of the episodes of a period with the counts of the whole period.
+type Summary struct {
+	Counts     Counts
+	Episodes   []Episode
+	NextCursor string
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, since, until time.Time) (Counts, error) {
+	c, err := q.CountPeriod(ctx, sqlcgen.CountPeriodParams{OrganizationID: organizationID, Since: since, Until: until})
+	if err != nil {
+		return Counts{}, fmt.Errorf("count the period: %w", err)
+	}
+	return Counts(c), nil
+}
+
+// Read returns what opened or ended from since until before until, the newest first.
+func Read(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time, p page.Request) (Summary, error) {
+	q := sqlcgen.New(pool)
+	counts, err := count(ctx, q, organizationID, since, until)
+	if err != nil {
+		return Summary{}, err
+	}
+	before := p.Cursor
+	if before == uuid.Nil {
+		before = uuid.Max
+	}
+	rows, err := q.ListPeriodEpisodes(ctx, sqlcgen.ListPeriodEpisodesParams{
+		OrganizationID: organizationID, Since: since, Until: until, Before: before, MaxRows: p.Rows(),
+	})
+	if err != nil {
+		return Summary{}, fmt.Errorf("list the episodes: %w", err)
+	}
+	rows, next := page.Cut(p, rows, func(r sqlcgen.ListPeriodEpisodesRow) uuid.UUID { return r.EpisodeID })
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.EpisodeID
+	}
+	judgments, err := judge.ForEpisodes(ctx, q, organizationID, ids)
+	if err != nil {
+		return Summary{}, err
+	}
+	out := Summary{Counts: counts, Episodes: make([]Episode, len(rows)), NextCursor: next}
+	for i, r := range rows {
+		out.Episodes[i] = Episode{
+			AlertID: r.AlertID, Title: r.Title, Severity: r.Severity, SourceID: r.SourceID, SourceKind: r.SourceKind,
+			SourceName: r.SourceName, StartedAt: r.StartedAt, EndedAt: r.EndedAt, Ending: deref(r.Ending), Sent: r.Sent,
+			Judgments: judgments[r.EpisodeID],
+		}
+	}
+	return out, nil
+}
+
+// Unsent returns the counts of a period and the most severe alerts of it for which no message went
+// out, at most Listed.
+func Unsent(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time) (Counts, []Episode, error) {
+	q := sqlcgen.New(pool)
+	counts, err := count(ctx, q, organizationID, since, until)
+	if err != nil || counts.NotSent == 0 {
+		return counts, nil, err
+	}
+	rows, err := q.ListUnsentEpisodes(ctx, sqlcgen.ListUnsentEpisodesParams{
+		OrganizationID: organizationID, Since: since, Until: until, MaxRows: Listed,
+	})
+	if err != nil {
+		return counts, nil, fmt.Errorf("list the episodes without a message: %w", err)
+	}
+	out := make([]Episode, len(rows))
+	for i, r := range rows {
+		out[i] = Episode{
+			Title: r.Title, Severity: r.Severity, SourceName: r.SourceName, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+			Ending: deref(r.Ending),
+		}
+	}
+	return counts, out, nil
+}
+
+// LastDue returns the newest moment, at or before now, at which a daily summary is due. at is the
+// time of the day in UTC.
+func LastDue(now time.Time, at time.Duration) time.Time {
+	now = now.UTC()
+	due := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Add(at)
+	if due.After(now) {
+		due = due.Add(-24 * time.Hour)
+	}
+	return due
+}
+
+// Queue queues the daily summary of every channel that has none for the last due moment. The period
+// is the 24 hours before it. A server that was down queues it late, once.
+func Queue(ctx context.Context, pool *pgxpool.Pool, now time.Time, at time.Duration) error {
+	now = now.UTC().Truncate(time.Microsecond)
+	end := LastDue(now, at)
+	q := sqlcgen.New(pool)
+	for {
+		channels, err := q.ListChannelsWithoutSummary(ctx, sqlcgen.ListChannelsWithoutSummaryParams{PeriodEnd: end, MaxRows: channelBatch})
+		if err != nil {
+			return fmt.Errorf("find the channels without a summary: %w", err)
+		}
+		for _, c := range channels {
+			err := q.InsertSummaryMessage(ctx, sqlcgen.InsertSummaryMessageParams{
+				ID: uuid.Must(uuid.NewV7()), OrganizationID: c.OrganizationID, ChannelID: c.ID,
+				PeriodStart: end.Add(-24 * time.Hour), PeriodEnd: end, Now: now,
+			})
+			if err != nil {
+				return fmt.Errorf("queue a summary: %w", err)
+			}
+		}
+		if len(channels) < channelBatch {
+			return nil
+		}
+	}
+}

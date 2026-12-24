@@ -147,11 +147,11 @@ export function useMutations() {
   })
 
   const createToken = useMutation({
-    mutation: async (name: string) =>
+    mutation: async (input: Schemas['TokenCreate']) =>
       body(
         await $api.POST('/v1/organizations/{organization_id}/tokens', {
           params: { path: path() },
-          body: { name },
+          body: input,
         }),
       ),
     onSettled: () => refresh('tokens'),

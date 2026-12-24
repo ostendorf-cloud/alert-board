@@ -97,6 +97,30 @@ test.describe('board', () => {
     await expect(page.getByRole('button', { name: 'Resolve' })).toHaveCount(0)
   })
 
+  test('marks an alert that needs a person and shows each judgment', async ({ page }) => {
+    await page.goto('/en-US')
+    const rows = page.getByRole('main').getByRole('listitem')
+    await expect(rows.filter({ hasText: 'requests fail' })).toContainText('Needs a person')
+    await expect(rows.filter({ hasText: '85 percent full' })).not.toContainText('Needs a person')
+
+    await page.getByRole('link', { name: /requests fail/ }).click()
+    const judgments = page.getByRole('region', { name: 'Judgments' })
+    const builtin = judgments.getByRole('listitem').filter({ hasText: 'Model claude-haiku-5-5' })
+    await expect(builtin).toContainText('Needs a person')
+    await expect(builtin).toContainText('Customers get errors from the API right now.')
+    await expect(builtin).not.toContainText('has changed since')
+    const external = judgments
+      .getByRole('listitem')
+      .filter({ hasText: 'External model with the token Model' })
+    await expect(external).toContainText('The alert has changed since this judgment.')
+    // A reason is plain text, whatever a model wrote into it.
+    await expect(external).toContainText('<b>A restart</b> often helped before.')
+    await expectAccessible(page)
+    await judgments.getByRole('link', { name: /85 percent full/ }).click()
+    await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Judgments' })).toHaveCount(0)
+  })
+
   test('fits a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/en-US')

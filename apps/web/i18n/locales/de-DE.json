@@ -115,7 +115,8 @@
       "neverDelivered": "Noch nie geliefert",
       "lastPing": "Letzter Ping",
       "neverPinged": "Noch nie gepingt"
-    }
+    },
+    "needsPerson": "Braucht eine Person"
   },
   "alert": {
     "title": "Alert",
@@ -135,6 +136,31 @@
       "title": "{title} als behoben markieren?",
       "text": "Der Alert endet als von Hand behoben. Die Quelle erfährt davon nichts, und eine neue Meldung öffnet den Alert wieder.",
       "done": "Der Alert ist behoben."
+    },
+    "judgments": {
+      "title": "Einschätzungen",
+      "judge": {
+        "builtin": "Modell {name}",
+        "api_token": "Externes Modell mit dem Token {name}"
+      },
+      "older": "Der Alert hat sich seit dieser Einschätzung geändert.",
+      "needsPerson": {
+        "yes": "Braucht eine Person",
+        "no": "Braucht gerade keine Person"
+      },
+      "relevant": {
+        "yes": "Relevant",
+        "no": "Nicht relevant"
+      },
+      "autoResolvable": {
+        "yes": "Ließe sich automatisch beheben",
+        "no": "Lässt sich nicht automatisch beheben"
+      },
+      "flapping": {
+        "yes": "Öffnet und endet immer wieder",
+        "no": "Flattert nicht"
+      },
+      "related": "Alerts mit wahrscheinlich derselben Ursache"
     }
   },
   "actions": {
@@ -166,7 +192,7 @@
     },
     "notify": {
       "label": "Benachrichtigungen senden",
-      "hint": "Sende eine Nachricht an jeden Kanal, wenn ein Alert dieser Quelle öffnet oder behoben ist.",
+      "hint": "Sende eine Nachricht an jeden Kanal, wenn ein Alert dieser Quelle öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen.",
       "on": "{name} sendet jetzt Benachrichtigungen.",
       "off": "{name} sendet keine Benachrichtigungen mehr."
     },
@@ -274,7 +300,7 @@
   },
   "channels": {
     "title": "Benachrichtigungen",
-    "text": "Telegram-Chats, die eine Nachricht bekommen, wenn ein Alert öffnet oder behoben ist. Heartbeats senden immer. Eine Quelle sendet nur, wenn ihr Schalter Benachrichtigungen senden an ist.",
+    "text": "Telegram-Chats, die eine Nachricht bekommen, wenn ein Alert öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen, und die übrigen in einer täglichen Übersicht. Heartbeats senden immer. Eine Quelle sendet nur, wenn ihr Schalter Benachrichtigungen senden an ist.",
     "summary": "Telegram-Chat {chat}, Nachrichten auf {language}",
     "lastError": "Eine Nachricht ist gescheitert, {time}:",
     "empty": {
@@ -315,7 +341,7 @@
   },
   "tokens": {
     "title": "API-Tokens",
-    "text": "Mit einem Token liest ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation. Ändern kann es nichts.",
+    "text": "Mit einem Token liest ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation. Darf er Einschätzungen schreiben, kann er auch einen Alert sofort senden lassen. Sonst kann er nichts ändern.",
     "created": "Angelegt {time}",
     "lastUsed": "Zuletzt benutzt {time}",
     "neverUsed": "Noch nie benutzt",
@@ -327,7 +353,7 @@
     "create": {
       "action": "Token anlegen",
       "title": "API-Token anlegen",
-      "text": "Der Token liest Alerts und Heartbeats.",
+      "text": "Benenne den Token und wähle seinen Zugriff.",
       "nameHint": "Benenne, was ihn benutzt, zum Beispiel Modell."
     },
     "secret": {
@@ -339,8 +365,14 @@
     "revoke": {
       "action": "Widerrufen",
       "title": "Token {name} widerrufen?",
-      "text": "Was ihn benutzt, kann ab sofort nicht mehr lesen.",
+      "text": "Was ihn benutzt, verliert sofort den Zugriff.",
       "done": "Der Token ist widerrufen."
+    },
+    "scope": {
+      "label": "Zugriff",
+      "read": "Lesen",
+      "judge": "Lesen und Einschätzungen schreiben",
+      "hint": "Wähle, was der Token darf. Mit geschriebenen Einschätzungen kann ein Modell einen zurückgehaltenen Alert sofort senden lassen. Den Zugriff kannst du später nicht ändern."
     }
   },
   "settings": {

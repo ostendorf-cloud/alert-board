@@ -22,14 +22,31 @@ const touchInterval = time.Minute
 // ErrTokenNotFound says that the organization has no such token.
 var ErrTokenNotFound = errors.New("no such token")
 
-// APIToken is a token that reads an organization.
+// The scopes of an API token. ScopeJudge may do everything ScopeRead may, and write judgments.
+const (
+	ScopeRead  = "read"
+	ScopeJudge = "judge"
+)
+
+// Allows says whether a token of the scope has may call what needs the scope needs.
+func Allows(has, needs string) bool { return has == needs || (has == ScopeJudge && needs == ScopeRead) }
+
+// TokenAccess is who calls with an API token.
+type TokenAccess struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Name           string
+	Scope          string
+}
+
+// APIToken is a token of an organization.
 type APIToken = sqlcgen.InsertAPITokenRow
 
 // CreateToken makes an API token. Its value is not stored.
-func (s *Service) CreateToken(ctx context.Context, organizationID uuid.UUID, name string) (APIToken, string, error) {
+func (s *Service) CreateToken(ctx context.Context, organizationID uuid.UUID, name, scope string) (APIToken, string, error) {
 	value := token.New(token.PrefixAPI)
 	row, err := sqlcgen.New(s.o.Pool).InsertAPIToken(ctx, sqlcgen.InsertAPITokenParams{
-		ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Name: name, TokenHash: token.Hash(value),
+		ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Name: name, TokenHash: token.Hash(value), Scope: scope,
 	})
 	if err != nil {
 		return APIToken{}, "", fmt.Errorf("insert the token: %w", err)
@@ -64,22 +81,22 @@ func (s *Service) RevokeToken(ctx context.Context, organizationID, id uuid.UUID)
 	return nil
 }
 
-// TokenOrganization returns the organization an API token may read.
-func (s *Service) TokenOrganization(ctx context.Context, value string) (uuid.UUID, error) {
+// Token returns what an API token may do.
+func (s *Service) Token(ctx context.Context, value string) (TokenAccess, error) {
 	q := sqlcgen.New(s.o.Pool)
 	row, err := q.FindAPIToken(ctx, token.Hash(value))
 	if db.IsNoRows(err) {
-		return uuid.Nil, ErrUnauthenticated
+		return TokenAccess{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("find the token: %w", err)
+		return TokenAccess{}, fmt.Errorf("find the token: %w", err)
 	}
 	now := s.o.Now()
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= touchInterval {
 		err := q.TouchAPIToken(ctx, sqlcgen.TouchAPITokenParams{OrganizationID: row.OrganizationID, ID: row.ID, Now: &now})
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("store the use of the token: %w", err)
+			return TokenAccess{}, fmt.Errorf("store the use of the token: %w", err)
 		}
 	}
-	return row.OrganizationID, nil
+	return TokenAccess{ID: row.ID, OrganizationID: row.OrganizationID, Name: row.Name, Scope: row.Scope}, nil
 }

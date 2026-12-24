@@ -204,7 +204,8 @@ createServer(async (request, response) => {
       const token = {
         id: id(counter++),
         created_at: now(),
-        ...((await read(request)) as unknown as { name: string }),
+        scope: 'read' as const,
+        ...((await read(request)) as unknown as { name: string; scope?: 'read' | 'judge' }),
       }
       state.tokens.push(token)
       return send(response, 201, { token, value: 'abt_example-token' })

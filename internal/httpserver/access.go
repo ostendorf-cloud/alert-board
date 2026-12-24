@@ -33,11 +33,16 @@ var publicRoutes = []string{
 	"POST /v1/intake/uptime-kuma",
 }
 
-// tokenRoutes are what an API token may call.
-var tokenRoutes = []string{
-	"GET /v1/organizations/{organization_id}/alerts",
-	"GET /v1/organizations/{organization_id}/alerts/{alert_id}",
-	"GET /v1/organizations/{organization_id}/heartbeats",
+// judgmentRoute writes a judgment. Only external models write them, so it takes no session.
+const judgmentRoute = "POST /v1/organizations/{organization_id}/alerts/{alert_id}/judgments"
+
+// tokenRoutes are what an API token may call, with the scope each needs.
+var tokenRoutes = map[string]string{
+	"GET /v1/organizations/{organization_id}/alerts":            auth.ScopeRead,
+	"GET /v1/organizations/{organization_id}/alerts/{alert_id}": auth.ScopeRead,
+	"GET /v1/organizations/{organization_id}/heartbeats":        auth.ScopeRead,
+	"GET /v1/organizations/{organization_id}/summary":           auth.ScopeRead,
+	judgmentRoute: auth.ScopeJudge,
 }
 
 // guardedMux registers every route behind the check of who calls.
@@ -53,6 +58,13 @@ func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *htt
 func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.ServeHTTP(w, r) }
 
 type userKey struct{}
+
+type tokenKey struct{}
+
+func tokenFrom(ctx context.Context) auth.TokenAccess {
+	t, _ := ctx.Value(tokenKey{}).(auth.TokenAccess)
+	return t
+}
 
 func userFrom(ctx context.Context) auth.User {
 	u, _ := ctx.Value(userKey{}).(auth.User)
@@ -78,7 +90,7 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 	if slices.Contains(publicRoutes, pattern) {
 		return next
 	}
-	byToken := slices.Contains(tokenRoutes, pattern)
+	scope := tokenRoutes[pattern]
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" && origin != s.AppURL {
@@ -95,7 +107,7 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			organizationID = id
 		}
 		if value, ok := bearer(r); ok {
-			s.withToken(w, r, value, byToken, organizationID, next)
+			s.withToken(w, r, value, scope, organizationID, next)
 			return
 		}
 		cookie, err := r.Cookie(s.Auth.SessionCookieName())
@@ -129,12 +141,18 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
+		// After the membership, so that another organization is not told apart from a missing one.
+		if pattern == judgmentRoute {
+			writeForbidden(w, "Only an API token with the scope judge writes a judgment.")
+			return
+		}
 		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
 	}
 }
 
-func (s *server) withToken(w http.ResponseWriter, r *http.Request, value string, allowed bool, organizationID uuid.UUID, next http.HandlerFunc) {
-	of, err := s.Auth.TokenOrganization(r.Context(), value)
+// withToken lets an API token call a route that needs scope. No scope means that no token may.
+func (s *server) withToken(w http.ResponseWriter, r *http.Request, value, scope string, organizationID uuid.UUID, next http.HandlerFunc) {
+	token, err := s.Auth.Token(r.Context(), value)
 	if errors.Is(err, auth.ErrUnauthenticated) {
 		s.refuseToken(w, r)
 		return
@@ -143,15 +161,15 @@ func (s *server) withToken(w http.ResponseWriter, r *http.Request, value string,
 		writeInternal(w, r, "checking the token failed", err)
 		return
 	}
-	if !allowed {
-		writeForbidden(w, "An API token only reads alerts and Heartbeats.")
+	if scope == "" || !auth.Allows(token.Scope, scope) {
+		writeForbidden(w, "An API token of this scope may not do this.")
 		return
 	}
-	if of != organizationID {
+	if token.OrganizationID != organizationID {
 		writeNotFound(w)
 		return
 	}
-	next(w, r)
+	next(w, r.WithContext(context.WithValue(r.Context(), tokenKey{}, token)))
 }
 
 // refuseToken answers a wrong token. Only wrong tokens count and only they are limited: behind a

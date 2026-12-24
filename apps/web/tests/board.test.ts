@@ -19,6 +19,7 @@ function alert(id: string, sender: string, severity: Severity, started: string):
     started_at: started,
     last_seen_at: started,
     revision: 1,
+    judgments: [],
   }
 }
 

@@ -20,6 +20,10 @@ test.describe('channels and tokens', () => {
     await page.goto('/en-US/tokens')
     await page.getByRole('button', { name: 'Create token' }).click()
     await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Script')
+    const access = page.getByRole('dialog').getByRole('combobox', { name: 'Access' })
+    await expect(access).toHaveValue('read')
+    await access.selectOption('judge')
+    await expectAccessible(page)
     await page.getByRole('dialog').getByRole('button', { name: 'Create token' }).click()
     const secret = page.getByRole('dialog', { name: 'Token Script' })
     await expect(secret.getByRole('region', { name: 'Read the open alerts' })).toContainText(
@@ -27,6 +31,9 @@ test.describe('channels and tokens', () => {
     )
     await expectAccessible(page)
     await secret.getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Script' })).toContainText(
+      'Read and write judgments',
+    )
     await page.getByRole('button', { name: 'Revoke Script' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
     await expect(page.getByRole('listitem').filter({ hasText: 'Script' })).toContainText('Revoked')

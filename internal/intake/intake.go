@@ -64,8 +64,8 @@ type Result struct {
 	Changed map[string]int
 }
 
-// Store writes the reports of one delivery of a source.
-func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Delivery, now time.Time) (Result, error) {
+// Store writes the reports of one delivery of a source. judge says that sorting is on.
+func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Delivery, now time.Time, judge bool) (Result, error) {
 	var result Result
 	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
 		notify, err := q.LockSourceForDelivery(ctx, sqlcgen.LockSourceForDeliveryParams{
@@ -79,7 +79,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Deli
 		}
 		recorder := alert.NewRecorder(q, source.OrganizationID, now)
 		for _, report := range delivery.Reports {
-			report.SourceID, report.Notify = &source.ID, notify
+			report.SourceID, report.Notify, report.Judge = &source.ID, notify, judge
 			if err := recorder.Apply(ctx, report); err != nil {
 				return err
 			}

@@ -14,8 +14,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 
+	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/config"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
@@ -23,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
@@ -171,13 +174,25 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	heartbeats := heartbeat.New(pool, nil)
 	messages := notify.New(notify.Options{Pool: pool, Cipher: cipher, AppURL: service.AppURL})
 	bus := events.NewBus(pool, logger)
+	var sorting *worker.Sorting
+	if service.AI.Provider != "" {
+		model := ai.New(ai.Options{
+			Pool: pool, Logger: logger,
+			Settings: func(context.Context, uuid.UUID) (ai.Settings, error) { return service.AI, nil },
+		})
+		sorting = &worker.Sorting{
+			Judge:       judge.New(judge.Options{Pool: pool, Model: model, Counter: counters, Logger: logger}),
+			SummaryTime: service.SummaryTime,
+		}
+		logger.InfoContext(ctx, "alerts are sorted by a model", "provider", service.AI.Provider, "model", service.AI.Model)
+	}
 
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{ //nolint:contextcheck // The router only registers counters with a context of its own when none is given.
 		Logger: logger, MeterProvider: tel.MeterProvider, Metrics: counters, Lifecycle: lifecycle,
 		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus,
 		PublicURL: service.PublicURL, AppURL: service.AppURL, AllowedHosts: service.AllowedHosts,
-		TrustedProxyHeader: service.TrustedProxyHeader,
+		TrustedProxyHeader: service.TrustedProxyHeader, Sorting: sorting != nil,
 	})
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, handler))
@@ -193,7 +208,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
-	jobs.Go(func() { worker.Run(background, logger, pool, heartbeats, messages, counters) })
+	jobs.Go(func() { worker.Run(background, logger, pool, heartbeats, messages, counters, sorting) })
 	// The jobs end before the pool closes.
 	defer jobs.Wait()
 	defer stop()

@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -44,7 +46,8 @@ func schema(t *testing.T, conn *sql.DB) []string {
 	return out
 }
 
-// Every migration goes up, down and up again, one at a time.
+// Every migration goes up, one at a time. One with a down section also goes down and up again. New
+// migrations have none: they are forward only.
 func TestMigrationsUpDownUp(t *testing.T) {
 	t.Parallel()
 	url := dbtest.New(t)
@@ -63,6 +66,13 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		sql, err := os.ReadFile(filepath.Join("migrations", source.Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(sql), "-- +goose Down") {
+			continue
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}

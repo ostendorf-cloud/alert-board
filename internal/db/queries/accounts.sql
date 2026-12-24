@@ -53,12 +53,12 @@ RETURNING nonce_hash, cookie_hash, locale, expires_at;
 DELETE FROM login_attempts WHERE expires_at < @now;
 
 -- name: InsertAPIToken :one
-INSERT INTO api_tokens (id, organization_id, name, token_hash)
-VALUES (@id, @organization_id, @name, @token_hash)
-RETURNING id, name, created_at, last_used_at, revoked_at;
+INSERT INTO api_tokens (id, organization_id, name, token_hash, scope)
+VALUES (@id, @organization_id, @name, @token_hash, @scope)
+RETURNING id, name, scope, created_at, last_used_at, revoked_at;
 
 -- name: ListAPITokens :many
-SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens
+SELECT id, name, scope, created_at, last_used_at, revoked_at FROM api_tokens
 WHERE organization_id = @organization_id AND id > @after
 ORDER BY id LIMIT @max_rows;
 
@@ -67,7 +67,7 @@ UPDATE api_tokens SET revoked_at = coalesce(revoked_at, @now), updated_at = now(
 WHERE organization_id = @organization_id AND id = @id;
 
 -- name: FindAPIToken :one
-SELECT id, organization_id, last_used_at FROM api_tokens
+SELECT id, organization_id, name, scope, last_used_at FROM api_tokens
 WHERE token_hash = @token_hash AND revoked_at IS NULL;
 
 -- name: TouchAPIToken :exec

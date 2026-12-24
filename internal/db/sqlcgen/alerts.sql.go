@@ -86,8 +86,8 @@ func (q *Queries) InsertAlert(ctx context.Context, arg InsertAlertParams) (int64
 }
 
 const insertEpisode = `-- name: InsertEpisode :exec
-INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type InsertEpisodeParams struct {
@@ -99,8 +99,10 @@ type InsertEpisodeParams struct {
 	EndedAt        *time.Time
 	Ending         *string
 	EndReceivedAt  *time.Time
+	CreatedAt      time.Time
 }
 
+// created_at is the clock of the server, like end_received_at: the summary compares both.
 func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) error {
 	_, err := q.db.Exec(ctx, insertEpisode,
 		arg.ID,
@@ -111,6 +113,7 @@ func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) er
 		arg.EndedAt,
 		arg.Ending,
 		arg.EndReceivedAt,
+		arg.CreatedAt,
 	)
 	return err
 }
@@ -146,12 +149,12 @@ func (q *Queries) LatestEpisode(ctx context.Context, arg LatestEpisodeParams) (A
 
 const listAlerts = `-- name: ListAlerts :many
 SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
-    e.started_at, e.ended_at
+    e.id AS episode_id, e.started_at, e.ended_at
 FROM alerts a
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 JOIN LATERAL (
-    SELECT started_at, ended_at FROM alert_episodes
+    SELECT id, started_at, ended_at FROM alert_episodes
     WHERE organization_id = a.organization_id AND alert_id = a.id
     ORDER BY id DESC LIMIT 1
 ) e ON true
@@ -178,6 +181,7 @@ type ListAlertsRow struct {
 	Alert      Alert
 	SourceKind string
 	SourceName string
+	EpisodeID  uuid.UUID
 	StartedAt  time.Time
 	EndedAt    *time.Time
 }
@@ -218,6 +222,7 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 			&i.Alert.UpdatedAt,
 			&i.SourceKind,
 			&i.SourceName,
+			&i.EpisodeID,
 			&i.StartedAt,
 			&i.EndedAt,
 		); err != nil {
@@ -275,7 +280,7 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 }
 
 const lockAlert = `-- name: LockAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = $1 AND id = $2 FOR UPDATE
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE
 `
 
 type LockAlertParams struct {
@@ -310,7 +315,7 @@ func (q *Queries) LockAlert(ctx context.Context, arg LockAlertParams) (Alert, er
 const lockHeartbeatAlert = `-- name: LockHeartbeatAlert :one
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND source_key = $3
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockHeartbeatAlertParams struct {
@@ -346,7 +351,7 @@ func (q *Queries) LockHeartbeatAlert(ctx context.Context, arg LockHeartbeatAlert
 const lockOpenAlertsOfHeartbeat = `-- name: LockOpenAlertsOfHeartbeat :many
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND state = 'open'
-ORDER BY id FOR UPDATE
+ORDER BY id FOR NO KEY UPDATE
 `
 
 type LockOpenAlertsOfHeartbeatParams struct {
@@ -394,7 +399,7 @@ func (q *Queries) LockOpenAlertsOfHeartbeat(ctx context.Context, arg LockOpenAle
 const lockOpenAlertsOfSource = `-- name: LockOpenAlertsOfSource :many
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND state = 'open'
-ORDER BY id FOR UPDATE
+ORDER BY id FOR NO KEY UPDATE
 `
 
 type LockOpenAlertsOfSourceParams struct {
@@ -442,7 +447,7 @@ func (q *Queries) LockOpenAlertsOfSource(ctx context.Context, arg LockOpenAlerts
 const lockSourceAlert = `-- name: LockSourceAlert :one
 SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND source_key = $3
-FOR UPDATE
+FOR NO KEY UPDATE
 `
 
 type LockSourceAlertParams struct {
@@ -451,6 +456,8 @@ type LockSourceAlertParams struct {
 	SourceKey      string
 }
 
+// Alert rows are locked FOR NO KEY UPDATE, here and below: the key of an alert never changes, and
+// a stronger lock would deadlock with a judgment that names the alert as related to another.
 func (q *Queries) LockSourceAlert(ctx context.Context, arg LockSourceAlertParams) (Alert, error) {
 	row := q.db.QueryRow(ctx, lockSourceAlert, arg.OrganizationID, arg.SourceID, arg.SourceKey)
 	var i Alert
@@ -480,7 +487,7 @@ SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.tit
 JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 WHERE a.state = 'open' AND a.goes_stale AND a.last_seen_at < $1::timestamptz - make_interval(hours => s.stale_after_hours)
 ORDER BY a.id LIMIT $2
-FOR UPDATE OF a SKIP LOCKED
+FOR NO KEY UPDATE OF a SKIP LOCKED
 `
 
 type LockStaleAlertsParams struct {

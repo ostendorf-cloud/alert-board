@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package worker runs what happens without a request: the check of the Heartbeats, the end of
-// alerts that are no longer reported and the sending of messages.
+// alerts that are no longer reported, the judging of alerts, the daily summary and the sending of
+// messages.
 package worker
 
 import (
@@ -14,12 +15,25 @@ import (
 
 	"github.com/ostendorf-cloud/alert-board/internal/alert"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
+	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
 
-// sendInterval is how often the queue of messages is read.
-const sendInterval = 2 * time.Second
+const (
+	// sendInterval is how often the queues of messages and of judgments are read.
+	sendInterval = 2 * time.Second
+	// summaryInterval is how often the worker looks whether the daily summary is due.
+	summaryInterval = time.Minute
+)
+
+// Sorting is what runs only while a model sorts the alerts.
+type Sorting struct {
+	Judge *judge.Service
+	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
+	SummaryTime time.Duration
+}
 
 func every(ctx context.Context, interval time.Duration, do func()) {
 	ticker := time.NewTicker(interval)
@@ -34,8 +48,8 @@ func every(ctx context.Context, interval time.Duration, do func()) {
 	}
 }
 
-// Run works until ctx ends.
-func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics) {
+// Run works until ctx ends. sorting is nil while it is off.
+func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *Sorting) {
 	report := func(what string, err error) {
 		if err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, what, "error", err)
@@ -59,5 +73,17 @@ func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeat
 			counters.Messages(ctx, out.Sent, out.Retried, out.Failed)
 		})
 	})
+	if sorting != nil {
+		wg.Go(func() {
+			every(ctx, sendInterval, func() {
+				report("judging alerts failed", sorting.Judge.JudgeDue(ctx))
+			})
+		})
+		wg.Go(func() {
+			every(ctx, summaryInterval, func() {
+				report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), sorting.SummaryTime))
+			})
+		})
+	}
 	wg.Wait()
 }
