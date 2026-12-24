@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/google/go-cmp/cmp"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -89,5 +90,36 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	// Migrate on a database that is up to date changes nothing.
 	if err := db.Migrate(t.Context(), url, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A migration that merges late has a lower version than one the database already has.
+func TestMigrateAppliesALowerVersionLate(t *testing.T) {
+	t.Parallel()
+	conn, err := sql.Open("pgx", dbtest.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	logger := slog.New(slog.DiscardHandler)
+
+	files := fstest.MapFS{
+		"20260102000000_later.sql": {Data: []byte("-- +goose Up\nCREATE TABLE later (id uuid PRIMARY KEY);\n")},
+	}
+	if err := db.ApplyMigrations(t.Context(), conn, files, logger); err != nil {
+		t.Fatal(err)
+	}
+	files["20260101000000_earlier.sql"] = &fstest.MapFile{
+		Data: []byte("-- +goose Up\nCREATE TABLE earlier (id uuid PRIMARY KEY);\n"),
+	}
+	if err := db.ApplyMigrations(t.Context(), conn, files, logger); err != nil {
+		t.Fatalf("apply the lower version: %v", err)
+	}
+	var exists bool
+	if err := conn.QueryRowContext(t.Context(), "SELECT to_regclass('earlier') IS NOT NULL").Scan(&exists); err != nil {
+		t.Fatal(err)
+	}
+	if !exists {
+		t.Error("the lower version is not applied")
 	}
 }
