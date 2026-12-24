@@ -127,7 +127,7 @@ func open(r route) bool {
 // readable reports whether an API token may call a route.
 func readable(r route) bool {
 	return r.method == http.MethodGet && (strings.HasSuffix(r.path, "/alerts") ||
-		strings.HasSuffix(r.path, "/alerts/{alert_id}") || strings.HasSuffix(r.path, "/heartbeats"))
+		strings.HasSuffix(r.path, "/alerts/{alert_id}") || strings.HasSuffix(r.path, "/heartbeats") || strings.HasSuffix(r.path, "/summary"))
 }
 
 func fill(path string, org, other uuid.UUID) string {
@@ -210,8 +210,13 @@ func TestOrganizationsAreApart(t *testing.T) {
 		kind := strings.Split(r.path, "/")[4]
 		for _, target := range targets {
 			rec := b.send(t, r.method, target, bodies[r.method+" "+kind])
-			if rec.Code != http.StatusNotFound {
-				t.Errorf("%s %s as another organization = %d, want 404: %s", r.method, r.path, rec.Code, rec.Body)
+			status := http.StatusNotFound
+			// No session writes a judgment, also not in the own organization.
+			if strings.HasSuffix(r.path, "/judgments") && strings.Contains(target, b.org.String()) {
+				status = http.StatusForbidden
+			}
+			if rec.Code != status {
+				t.Errorf("%s %s as another organization = %d, want %d: %s", r.method, r.path, rec.Code, status, rec.Body)
 			}
 			checked++
 		}

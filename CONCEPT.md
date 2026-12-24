@@ -14,8 +14,9 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - Keeps one alert per problem of a source, with the history of each time it lasted.
 - Watches services through Heartbeats: a service calls an address, and an alert opens when the calls stop.
 - Sends a Telegram message when an alert opens and when it is resolved.
+- With a model provider set, holds the alerts that need no person now and lists them in a daily summary. The rules are in [decision 0002](decisions/0002-sort-alerts-with-a-model.md).
 - Shows the open alerts on a board in English and German, and resolves an alert by hand.
-- Lets a token read alerts and Heartbeats through the API, so that a model reads the same data as the person.
+- Lets a token read alerts, Heartbeats and the summary through the API, so that a model reads the same data as the person. A token of the scope `judge` also writes judgments.
 
 ## What it does not do
 
@@ -23,6 +24,8 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - It has no routing trees, receivers or inhibition, because Alertmanager does that before it sends.
 - It has no on-call plans and no escalation, so that it does not become a second Alertmanager.
 - It does not evaluate metrics. That is the job of Prometheus.
+- It runs no action on an alert. A judgment that says an alert could be resolved automatically is only shown.
+- A model writes no message and no summary.
 - It has no status page. The board is for the people who run the systems, not for their users.
 - It has no open registration, because the allow list is how a host controls who gets in.
 - It does not notify while it is down. Another monitor has to watch it.

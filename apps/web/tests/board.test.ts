@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Alert, Severity } from '@alert-board/api-client'
-import { filterQuery, groupBySource, isFiltered, parseFilters } from '../app/utils/board'
+import { filterQuery, groupBySource, isFiltered, needsPerson, parseFilters } from '../app/utils/board'
 import { collect } from '../app/utils/collect'
 
 const source = '0192f0a0-0000-7000-8000-000000000001'
@@ -19,6 +19,7 @@ function alert(id: string, sender: string, severity: Severity, started: string):
     started_at: started,
     last_seen_at: started,
     revision: 1,
+    judgments: [],
   }
 }
 
@@ -39,6 +40,27 @@ describe('filters in the address', () => {
       severity: null,
       source: null,
     })
+  })
+})
+
+describe('needsPerson', () => {
+  const judgment = (needs: boolean): Alert['judgments'][number] => ({
+    judge: { kind: 'builtin', name: 'model' },
+    revision: 1,
+    relevant: true,
+    needs_person: needs,
+    auto_resolvable: false,
+    flapping: false,
+    reason: 'Why.',
+    related_alert_ids: [],
+    judged_at: '2026-01-01T10:00:00Z',
+  })
+
+  it('is true when one judge says so', () => {
+    const base = alert('a', source, 'info', '2026-01-01T10:00:00Z')
+    expect(needsPerson(base)).toBe(false)
+    expect(needsPerson({ ...base, judgments: [judgment(false)] })).toBe(false)
+    expect(needsPerson({ ...base, judgments: [judgment(false), judgment(true)] })).toBe(true)
   })
 })
 

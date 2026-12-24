@@ -6,13 +6,19 @@ VALUES (@id, @organization_id, 'telegram', @name, @chat_id, @language, @bot_toke
 RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at;
 
 -- name: ListChannels :many
-SELECT sqlc.embed(c), f.last_error, f.updated_at AS last_error_at
+-- The last failure is the newer one of the messages of alerts and the daily summaries.
+SELECT sqlc.embed(c), coalesce(f.last_error, '')::text AS last_error, coalesce(f.updated_at, c.created_at)::timestamptz AS last_error_at
 FROM channels c
-LEFT JOIN notifications f ON f.id = (
-    SELECT n.id FROM notifications n
-    WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.state = 'failed'
-    ORDER BY n.updated_at DESC LIMIT 1
-)
+LEFT JOIN LATERAL (
+    (SELECT n.last_error, n.updated_at FROM notifications n
+     WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.state = 'failed'
+     ORDER BY n.updated_at DESC LIMIT 1)
+    UNION ALL
+    (SELECT m.last_error, m.updated_at FROM summary_messages m
+     WHERE m.organization_id = c.organization_id AND m.channel_id = c.id AND m.state = 'failed'
+     ORDER BY m.updated_at DESC LIMIT 1)
+    ORDER BY updated_at DESC LIMIT 1
+) f ON true
 WHERE c.organization_id = @organization_id AND c.deleted_at IS NULL AND c.id > @after
 ORDER BY c.id LIMIT @max_rows;
 
@@ -33,7 +39,7 @@ WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 -- name: EnqueueNotification :exec
 -- One message per channel, episode and kind of change.
 INSERT INTO notifications (id, organization_id, channel_id, episode_id, kind, next_try_at)
-VALUES (@id, @organization_id, @channel_id, @episode_id, @kind, @now)
+VALUES (@id, @organization_id, @channel_id, @episode_id, @kind, @next_try_at)
 ON CONFLICT (channel_id, episode_id, kind) DO NOTHING;
 
 -- name: ListChannelIDs :many

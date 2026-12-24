@@ -11,9 +11,9 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-// Metrics counts deliveries, changes of alerts and messages.
+// Metrics counts deliveries, changes of alerts, messages and judgments.
 type Metrics struct {
-	deliveries, changes, messages metric.Int64Counter
+	deliveries, changes, messages, judgments, tokens metric.Int64Counter
 }
 
 // New makes the counters and sets every series known at start to 0.
@@ -33,6 +33,18 @@ func New(ctx context.Context, provider metric.MeterProvider) (*Metrics, error) {
 		metric.WithDescription("Tries to send a message."), metric.WithUnit("{message}")); err != nil {
 		return nil, fmt.Errorf("counter of messages: %w", err)
 	}
+	if m.judgments, err = meter.Int64Counter("alertboard.judgments",
+		metric.WithDescription("Judgments of the built-in model."), metric.WithUnit("{judgment}")); err != nil {
+		return nil, fmt.Errorf("counter of judgments: %w", err)
+	}
+	if m.tokens, err = meter.Int64Counter("alertboard.ai.tokens",
+		metric.WithDescription("Tokens of the built-in model."), metric.WithUnit("{token}")); err != nil {
+		return nil, fmt.Errorf("counter of tokens: %w", err)
+	}
+	for _, result := range []string{"ok", "failed", "invalid", "budget_exceeded"} {
+		m.judgments.Add(ctx, 0, metric.WithAttributes(attribute.String("result", result)))
+	}
+	m.Tokens(ctx, 0, 0)
 	for _, kind := range []string{"alertmanager", "uptime_kuma"} {
 		for _, result := range []string{"stored", "invalid", "refused", "failed"} {
 			m.deliveries.Add(ctx, 0, metric.WithAttributes(attribute.String("source_kind", kind), attribute.String("result", result)))
@@ -60,4 +72,15 @@ func (m *Metrics) Messages(ctx context.Context, sent, retried, failed int) {
 	for result, n := range map[string]int{"sent": sent, "retried": retried, "failed": failed} {
 		m.messages.Add(ctx, int64(n), metric.WithAttributes(attribute.String("result", result)))
 	}
+}
+
+// Judgment counts one try of the built-in model to judge an alert.
+func (m *Metrics) Judgment(ctx context.Context, result string) {
+	m.judgments.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+// Tokens counts what the built-in model used.
+func (m *Metrics) Tokens(ctx context.Context, input, output int64) {
+	m.tokens.Add(ctx, input, metric.WithAttributes(attribute.String("direction", "input")))
+	m.tokens.Add(ctx, output, metric.WithAttributes(attribute.String("direction", "output")))
 }

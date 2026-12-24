@@ -40,20 +40,28 @@ func (q *Queries) DeleteSession(ctx context.Context, id uuid.UUID) error {
 }
 
 const findAPIToken = `-- name: FindAPIToken :one
-SELECT id, organization_id, last_used_at FROM api_tokens
+SELECT id, organization_id, name, scope, last_used_at FROM api_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL
 `
 
 type FindAPITokenRow struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
+	Name           string
+	Scope          string
 	LastUsedAt     *time.Time
 }
 
 func (q *Queries) FindAPIToken(ctx context.Context, tokenHash []byte) (FindAPITokenRow, error) {
 	row := q.db.QueryRow(ctx, findAPIToken, tokenHash)
 	var i FindAPITokenRow
-	err := row.Scan(&i.ID, &i.OrganizationID, &i.LastUsedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Scope,
+		&i.LastUsedAt,
+	)
 	return i, err
 }
 
@@ -101,9 +109,9 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 }
 
 const insertAPIToken = `-- name: InsertAPIToken :one
-INSERT INTO api_tokens (id, organization_id, name, token_hash)
-VALUES ($1, $2, $3, $4)
-RETURNING id, name, created_at, last_used_at, revoked_at
+INSERT INTO api_tokens (id, organization_id, name, token_hash, scope)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, scope, created_at, last_used_at, revoked_at
 `
 
 type InsertAPITokenParams struct {
@@ -111,11 +119,13 @@ type InsertAPITokenParams struct {
 	OrganizationID uuid.UUID
 	Name           string
 	TokenHash      []byte
+	Scope          string
 }
 
 type InsertAPITokenRow struct {
 	ID         uuid.UUID
 	Name       string
+	Scope      string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
@@ -127,11 +137,13 @@ func (q *Queries) InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) 
 		arg.OrganizationID,
 		arg.Name,
 		arg.TokenHash,
+		arg.Scope,
 	)
 	var i InsertAPITokenRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
+		&i.Scope,
 		&i.CreatedAt,
 		&i.LastUsedAt,
 		&i.RevokedAt,
@@ -245,7 +257,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (uuid.UU
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, name, created_at, last_used_at, revoked_at FROM api_tokens
+SELECT id, name, scope, created_at, last_used_at, revoked_at FROM api_tokens
 WHERE organization_id = $1 AND id > $2
 ORDER BY id LIMIT $3
 `
@@ -259,6 +271,7 @@ type ListAPITokensParams struct {
 type ListAPITokensRow struct {
 	ID         uuid.UUID
 	Name       string
+	Scope      string
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
@@ -276,6 +289,7 @@ func (q *Queries) ListAPITokens(ctx context.Context, arg ListAPITokensParams) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Scope,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.RevokedAt,

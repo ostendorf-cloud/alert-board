@@ -17,12 +17,17 @@ const { createToken, revokeToken } = useMutations()
 
 const creating = ref(false)
 const name = ref('')
+const scope = ref<Token['scope']>('read')
+const scopes = computed(() =>
+  (['read', 'judge'] as const).map((value) => ({ value, label: t(`tokens.scope.${value}`) })),
+)
 const nameError = ref<string>()
 const failure = ref<unknown>(null)
 const secret = ref<TokenSecret | null>(null)
 
 function create() {
   name.value = ''
+  scope.value = 'read'
   nameError.value = undefined
   failure.value = null
   creating.value = true
@@ -33,7 +38,7 @@ async function submit() {
   if (nameError.value) return
   failure.value = null
   try {
-    const created = await createToken.mutateAsync(name.value.trim())
+    const created = await createToken.mutateAsync({ name: name.value.trim(), scope: scope.value })
     creating.value = false
     secret.value = created
   } catch (error) {
@@ -91,6 +96,7 @@ const secretOpen = computed({
       <li v-for="token in items" :key="token.id" class="flex flex-wrap items-start justify-between gap-3 p-4">
         <div class="min-w-0">
           <h2 class="font-semibold break-words">{{ token.name }}</h2>
+          <p class="text-sm">{{ t(`tokens.scope.${token.scope}`) }}</p>
           <p class="text-sm text-muted-foreground">
             {{ t('tokens.created', { time: dateTime(token.created_at) }) }}
           </p>
@@ -128,6 +134,12 @@ const secretOpen = computed({
           :error="nameError"
           :maxlength="80"
           required
+        />
+        <SelectField
+          v-model="scope"
+          :label="t('tokens.scope.label')"
+          :options="scopes"
+          :hint="t('tokens.scope.hint')"
         />
       </FormDialog>
       <SecretDialog

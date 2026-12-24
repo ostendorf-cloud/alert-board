@@ -110,7 +110,7 @@ type EnqueueNotificationParams struct {
 	ChannelID      uuid.UUID
 	EpisodeID      uuid.UUID
 	Kind           string
-	Now            time.Time
+	NextTryAt      time.Time
 }
 
 // One message per channel, episode and kind of change.
@@ -121,7 +121,7 @@ func (q *Queries) EnqueueNotification(ctx context.Context, arg EnqueueNotificati
 		arg.ChannelID,
 		arg.EpisodeID,
 		arg.Kind,
-		arg.Now,
+		arg.NextTryAt,
 	)
 	return err
 }
@@ -261,13 +261,18 @@ func (q *Queries) ListChannelIDs(ctx context.Context, organizationID uuid.UUID) 
 }
 
 const listChannels = `-- name: ListChannels :many
-SELECT c.id, c.organization_id, c.kind, c.name, c.chat_id, c.language, c.bot_token, c.key_id, c.deleted_at, c.created_at, c.updated_at, f.last_error, f.updated_at AS last_error_at
+SELECT c.id, c.organization_id, c.kind, c.name, c.chat_id, c.language, c.bot_token, c.key_id, c.deleted_at, c.created_at, c.updated_at, coalesce(f.last_error, '')::text AS last_error, coalesce(f.updated_at, c.created_at)::timestamptz AS last_error_at
 FROM channels c
-LEFT JOIN notifications f ON f.id = (
-    SELECT n.id FROM notifications n
-    WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.state = 'failed'
-    ORDER BY n.updated_at DESC LIMIT 1
-)
+LEFT JOIN LATERAL (
+    (SELECT n.last_error, n.updated_at FROM notifications n
+     WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.state = 'failed'
+     ORDER BY n.updated_at DESC LIMIT 1)
+    UNION ALL
+    (SELECT m.last_error, m.updated_at FROM summary_messages m
+     WHERE m.organization_id = c.organization_id AND m.channel_id = c.id AND m.state = 'failed'
+     ORDER BY m.updated_at DESC LIMIT 1)
+    ORDER BY updated_at DESC LIMIT 1
+) f ON true
 WHERE c.organization_id = $1 AND c.deleted_at IS NULL AND c.id > $2
 ORDER BY c.id LIMIT $3
 `
@@ -280,10 +285,11 @@ type ListChannelsParams struct {
 
 type ListChannelsRow struct {
 	Channel     Channel
-	LastError   *string
-	LastErrorAt *time.Time
+	LastError   string
+	LastErrorAt time.Time
 }
 
+// The last failure is the newer one of the messages of alerts and the daily summaries.
 func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]ListChannelsRow, error) {
 	rows, err := q.db.Query(ctx, listChannels, arg.OrganizationID, arg.After, arg.MaxRows)
 	if err != nil {

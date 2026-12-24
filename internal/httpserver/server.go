@@ -61,6 +61,8 @@ type Options struct {
 	// AllowedHosts are the values of the Host header that are answered, besides the probes.
 	AllowedHosts       []string
 	TrustedProxyHeader string
+	// Sorting says that a model judges the alerts of sources.
+	Sorting bool
 }
 
 type server struct {

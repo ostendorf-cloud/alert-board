@@ -4,7 +4,7 @@ description: Ein Board für die Alerts von Alertmanager und Uptime Kuma, mit Hea
 icon: lucide:house
 ---
 
-alert-board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager und Uptime Kuma schicken sie dorthin. Ein Heartbeat öffnet einen Alert, wenn ein Dienst nicht mehr anruft. Ein Mensch liest das Board in der Web-App, und ein Modell liest dieselben Alerts über die API mit einem Token, der nur lesen darf.
+alert-board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager und Uptime Kuma schicken sie dorthin. Ein Heartbeat öffnet einen Alert, wenn ein Dienst nicht mehr anruft. Ein Mensch liest das Board in der Web-App, und ein Modell liest dieselben Alerts über die API mit einem Token. Ein Modell kann die Alerts auch [sortieren](/guides/sort-alerts-with-a-model), sodass nur die sofort senden, die eine Person brauchen.
 
 - [alert-board starten](/getting-started/run-alert-board) auf deinem Rechner mit Compose.
 - [alert-board mit Helm installieren](/getting-started/install-with-helm) in einem Kubernetes-Cluster.

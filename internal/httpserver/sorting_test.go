@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver_test
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+)
+
+// named is one alert of Alertmanager with a title of its own.
+func named(title, status, description string, started time.Time) map[string]any {
+	return map[string]any{"version": "4", "alerts": []any{map[string]any{
+		"status": status, "fingerprint": title, "startsAt": started, "endsAt": started.Add(4 * time.Minute),
+		"labels":      map[string]string{"alertname": title, "severity": "critical"},
+		"annotations": map[string]string{"description": description},
+	}}}
+}
+
+// titles returns the titles that the messages name, in the order they were sent.
+func titles(messages []string) []string {
+	out := []string{}
+	for _, m := range messages {
+		lines := strings.Split(m, "\n")
+		head := "opened "
+		if strings.HasPrefix(lines[0], "<b>Resolved") {
+			head = "resolved "
+		}
+		out = append(out, head+lines[1])
+	}
+	return out
+}
+
+func (f *fixture) wantSent(t *testing.T, want ...string) {
+	t.Helper()
+	got := titles(f.telegram.sent())
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("messages = %q, want %q", got, want)
+	}
+}
+
+// board is a signed-in person with a channel and a source that sends messages.
+func (f *fixture) board(t *testing.T) (*person, gen.SourceSecret) {
+	t.Helper()
+	p := f.signIn(t, ada)
+	p.channel(t)
+	return p, p.source(t, "alertmanager", true)
+}
+
+func (p *person) alertNamed(t *testing.T, title string) gen.Alert {
+	t.Helper()
+	for _, a := range p.alerts(t, "") {
+		if a.Title == title {
+			return a
+		}
+	}
+	t.Fatalf("no alert %q", title)
+	return gen.Alert{}
+}
+
+func (p *person) token(t *testing.T, scope string) string {
+	t.Helper()
+	return decode[gen.TokenSecret](t, p.send(t, http.MethodPost, p.path("tokens"),
+		map[string]any{"name": "Model " + scope, "scope": scope}), http.StatusCreated).Value
+}
+
+func verdict(revision int64, needsPerson bool) map[string]any {
+	return map[string]any{
+		"revision": revision, "relevant": true, "needs_person": needsPerson, "auto_resolvable": false,
+		"flapping": false, "reason": "Reason of the external model.",
+	}
+}
+
+func (f *fixture) write(t *testing.T, p *person, id uuid.UUID, token string, body any) gen.Judgment {
+	t.Helper()
+	return decode[gen.Judgment](t, f.send(t, call{
+		method: http.MethodPost, path: p.path("alerts", id.String(), "judgments"), bearer: token, body: body,
+	}), http.StatusOK)
+}
+
+func TestSortingSendsWhatNeedsAPerson(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	start := f.clock.Now().Add(-time.Minute)
+	for _, title := range []string{"serious", "harmless"} {
+		want(t, f.deliver(t, src, named(title, "firing", "text of "+title, start)), http.StatusNoContent)
+	}
+	// A message waits for the model.
+	f.sendDue(t)
+	f.wantSent(t)
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened serious")
+
+	harmless, serious := p.alertNamed(t, "harmless"), p.alertNamed(t, "serious")
+	if len(harmless.Judgments) != 1 {
+		t.Fatalf("judgments = %+v", harmless.Judgments)
+	}
+	j := harmless.Judgments[0]
+	// The number 99 names no alert and is dropped.
+	if j.NeedsPerson || !j.Relevant || !j.AutoResolvable || j.Judge.Kind != gen.Builtin || j.Judge.Name != "test-model" ||
+		j.Revision != 1 || !slices.Equal(j.RelatedAlertIds, []uuid.UUID{serious.Id}) {
+		t.Errorf("judgment = %+v", j)
+	}
+	if detail := p.alert(t, harmless.Id); len(detail.Judgments) != 1 {
+		t.Errorf("detail = %+v", detail.Judgments)
+	}
+
+	// Held also after the time a message waits, and no "resolved" message.
+	f.clock.Advance(2 * time.Minute)
+	for _, title := range []string{"serious", "harmless"} {
+		want(t, f.deliver(t, src, named(title, "resolved", "text of "+title, start)), http.StatusNoContent)
+	}
+	f.sendDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened serious", "resolved serious")
+
+	got := decode[gen.Summary](t, p.send(t, http.MethodGet, p.path("summary"), nil), http.StatusOK)
+	if got.Counts != (gen.SummaryCounts{Opened: 2, Resolved: 2, NotSent: 1}) || len(got.Items) != 2 {
+		t.Fatalf("summary = %+v", got)
+	}
+	for _, item := range got.Items {
+		if item.Sent != (item.Title == "serious") || item.Ending == nil || *item.Ending != gen.EndingResolved || len(item.Judgments) != 1 {
+			t.Errorf("item = %+v", item)
+		}
+	}
+	// A repeat and an end cause no call.
+	if n := f.model.calls(); n != 2 {
+		t.Errorf("calls = %d, want 2", n)
+	}
+	for _, secretText := range []string{modelKey, "text of harmless", "Reason of the model."} {
+		if strings.Contains(f.log.String(), secretText) {
+			t.Errorf("the log holds %q", secretText)
+		}
+	}
+	for _, field := range []string{`"model":"test-model"`, `"input_tokens":100`, `"result":"ok"`} {
+		if !strings.Contains(f.log.String(), field) {
+			t.Errorf("the log misses %s", field)
+		}
+	}
+}
+
+func TestSortingFailsOpen(t *testing.T) {
+	t.Parallel()
+	valid := `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"r","related":[]}`
+	for name, tc := range map[string]struct {
+		change func(*modelStub)
+		budget int64
+		result string
+	}{
+		"provider error":  {change: func(m *modelStub) { m.status = http.StatusInternalServerError }, result: "failed"},
+		"wrong key":       {change: func(m *modelStub) { m.status = http.StatusUnauthorized }, result: "failed"},
+		"timeout":         {change: func(m *modelStub) { m.slow = true }, result: "failed"},
+		"not JSON":        {change: func(m *modelStub) { m.content = "It is fine." }, result: "invalid"},
+		"in a code fence": {change: func(m *modelStub) { m.content = "```json\n" + valid + "\n```" }, result: "invalid"},
+		"unknown field":   {change: func(m *modelStub) { m.content = strings.Replace(valid, "{", `{"x":1,`, 1) }, result: "invalid"},
+		"missing field":   {change: func(m *modelStub) { m.content = `{"needs_person":false}` }, result: "invalid"},
+		"two objects":     {change: func(m *modelStub) { m.content = valid + valid }, result: "invalid"},
+		"text for a bool": {change: func(m *modelStub) { m.content = strings.Replace(valid, "false", `"false"`, 1) }, result: "invalid"},
+		"no reason":       {change: func(m *modelStub) { m.content = strings.Replace(valid, `"r"`, `""`, 1) }, result: "invalid"},
+		"used-up budget":  {change: func(*modelStub) {}, budget: 4095, result: "budget_exceeded"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSortingFixture(t)
+			p, src := f.board(t)
+			f.model.set(tc.change)
+			f.budget = tc.budget
+			want(t, f.deliver(t, src, named("harmless", "firing", "secret text", f.clock.Now())), http.StatusNoContent)
+			f.judgeDue(t)
+			f.sendDue(t)
+			f.wantSent(t, "opened harmless")
+			if j := p.alertNamed(t, "harmless").Judgments; len(j) != 0 {
+				t.Errorf("judgments = %+v", j)
+			}
+			// Not repeated for this revision.
+			calls := f.model.calls()
+			f.clock.Advance(time.Hour)
+			f.judgeDue(t)
+			if f.model.calls() != calls || (tc.budget > 0 && calls != 0) {
+				t.Errorf("calls = %d, then %d", calls, f.model.calls())
+			}
+			log := f.log.String()
+			if !strings.Contains(log, `"result":"`+tc.result+`"`) {
+				t.Errorf("no result %s in the log", tc.result)
+			}
+			if strings.Contains(log, modelKey) || strings.Contains(log, "secret text") {
+				t.Errorf("the log holds the key or the alert: %s", log)
+			}
+		})
+	}
+}
+
+func TestSortingWithoutAWorkerSendsAfterTheWait(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	want(t, f.deliver(t, src, named("harmless", "firing", "", f.clock.Now())), http.StatusNoContent)
+	f.clock.Advance(50 * time.Second)
+	f.sendDue(t)
+	f.wantSent(t)
+	// Changes in quick succession do not extend the wait.
+	want(t, f.deliver(t, src, named("harmless", "firing", "more", f.clock.Now())), http.StatusNoContent)
+	f.clock.Advance(11 * time.Second)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless")
+	// A judgment that comes too late holds nothing back, and a sent message stays sent.
+	f.judgeDue(t)
+	var state string
+	if err := f.pool.QueryRow(t.Context(), "SELECT state FROM notifications").Scan(&state); err != nil || state != "sent" {
+		t.Errorf("state = %q, %v", state, err)
+	}
+}
+
+func TestSortingHeartbeatsAreNotJudged(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p := f.signIn(t, ada)
+	p.channel(t)
+	hb := p.heartbeat(t, "harmless")
+	ping := strings.TrimPrefix(hb.PingUrl, apiURL)
+	want(t, f.do(t, http.MethodPost, ping, nil), http.StatusNoContent)
+	f.clock.Advance(2 * time.Minute)
+	f.check(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless")
+	f.judgeDue(t)
+	if n := f.model.calls(); n != 0 {
+		t.Errorf("calls = %d", n)
+	}
+}
+
+func TestSortingJudgesAChangeAgain(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	start := f.clock.Now()
+	deliver := func(description string) {
+		t.Helper()
+		want(t, f.deliver(t, src, named("harmless", "firing", description, start)), http.StatusNoContent)
+	}
+	deliver("one")
+	f.judgeDue(t)
+	f.clock.Advance(time.Hour)
+	// A new "last seen" is no change.
+	deliver("one")
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t)
+
+	// The new content is judged again, and now it needs a person: the held message goes out.
+	f.model.set(func(m *modelStub) {
+		m.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"flapping":false,"reason":"worse","related":[]}`
+	})
+	deliver("two")
+	f.sendDue(t)
+	f.wantSent(t)
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless")
+	if j := p.alertNamed(t, "harmless").Judgments; len(j) != 1 || j[0].Reason != "worse" || j[0].Revision != 2 {
+		t.Errorf("judgments = %+v", j)
+	}
+	if n := f.model.calls(); n != 2 {
+		t.Errorf("calls = %d, want 2", n)
+	}
+}
+
+func TestSortingFailedJudgmentOfAChangeSends(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	start := f.clock.Now()
+	want(t, f.deliver(t, src, named("harmless", "firing", "one", start)), http.StatusNoContent)
+	f.judgeDue(t)
+	f.model.set(func(m *modelStub) { m.status = http.StatusBadGateway })
+	want(t, f.deliver(t, src, named("harmless", "firing", "two", start)), http.StatusNoContent)
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless")
+}
+
+func TestSortingIgnoresTheAnswerForAnOldRevision(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	start := f.clock.Now()
+	want(t, f.deliver(t, src, named("harmless", "firing", "one", start)), http.StatusNoContent)
+	f.model.set(func(m *modelStub) {
+		m.during = func() { f.deliver(t, src, named("harmless", "firing", "two", start)) }
+	})
+	f.judgeDue(t)
+	if j := p.alertNamed(t, "harmless").Judgments; len(j) != 0 {
+		t.Fatalf("judgments of the old revision = %+v", j)
+	}
+	f.sendDue(t)
+	f.wantSent(t)
+	f.judgeDue(t)
+	if j := p.alertNamed(t, "harmless").Judgments; len(j) != 1 || j[0].Revision != 2 {
+		t.Errorf("judgments = %+v", j)
+	}
+}
+
+func TestSortingAnAlertThatEndsBeforeItsJudgment(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	start := f.clock.Now().Add(-time.Minute)
+	for _, title := range []string{"serious", "harmless"} {
+		want(t, f.deliver(t, src, named(title, "firing", "", start)), http.StatusNoContent)
+		want(t, f.deliver(t, src, named(title, "resolved", "", start)), http.StatusNoContent)
+	}
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened serious", "resolved serious")
+	f.clock.Advance(time.Hour)
+	f.sendDue(t)
+	f.wantSent(t, "opened serious", "resolved serious")
+}
+
+func TestSortingKeepsTheSwitchOfASource(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p := f.signIn(t, ada)
+	p.channel(t)
+	src := p.source(t, "alertmanager", false)
+	want(t, f.deliver(t, src, named("serious", "firing", "", f.clock.Now())), http.StatusNoContent)
+	f.judgeDue(t)
+	a := p.alertNamed(t, "serious")
+	f.write(t, p, a.Id, p.token(t, "judge"), verdict(a.Revision, true))
+	f.clock.Advance(time.Hour)
+	f.sendDue(t)
+	f.wantSent(t)
+	got := decode[gen.Summary](t, p.send(t, http.MethodGet, p.path("summary"), nil), http.StatusOK)
+	if got.Counts.NotSent != 1 || len(got.Items) != 1 {
+		t.Fatalf("summary = %+v", got)
+	}
+	if item := got.Items[0]; item.AlertId != a.Id || item.Sent || len(item.Judgments) != 2 {
+		t.Errorf("item = %+v", item)
+	}
+}
+
+func TestExternalJudgments(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	token := p.token(t, "judge")
+	start := f.clock.Now()
+	fire := func(title string) gen.Alert {
+		t.Helper()
+		want(t, f.deliver(t, src, named(title, "firing", "", start)), http.StatusNoContent)
+		return p.alertNamed(t, title)
+	}
+
+	// It cannot hold a message back.
+	waiting := fire("harmless waiting")
+	j := f.write(t, p, waiting.Id, token, verdict(1, false))
+	if j.Judge.Kind != gen.ApiToken || j.Judge.Name != "Model judge" {
+		t.Errorf("judge = %+v", j.Judge)
+	}
+	f.clock.Advance(2 * time.Minute)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless waiting")
+
+	// It releases a held one.
+	held := fire("harmless held")
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless waiting")
+	f.write(t, p, held.Id, token, verdict(1, true))
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless waiting", "opened harmless held")
+
+	// It wins over a later "no" of the built-in model.
+	early := fire("harmless early")
+	f.write(t, p, early.Id, token, verdict(1, true))
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless waiting", "opened harmless held", "opened harmless early")
+
+	// A second judgment of the token replaces the first.
+	second := verdict(1, false)
+	second["reason"], second["related_alert_ids"] = "Second.", []uuid.UUID{held.Id, held.Id, early.Id}
+	f.write(t, p, early.Id, token, second)
+	got := p.alert(t, early.Id).Judgments
+	if len(got) != 2 || got[0].Reason != "Second." || !slices.Equal(got[0].RelatedAlertIds, []uuid.UUID{held.Id}) || got[1].Judge.Kind != gen.Builtin {
+		t.Errorf("judgments = %+v", got)
+	}
+}
+
+func TestTokenScopes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, src := f.board(t)
+	other := f.signIn(t, grace)
+	want(t, f.deliver(t, src, named("serious", "firing", "", f.clock.Now())), http.StatusNoContent)
+	a := p.alertNamed(t, "serious")
+	want(t, f.deliver(t, other.source(t, "alertmanager", false), named("theirs", "firing", "", f.clock.Now())), http.StatusNoContent)
+	theirs := other.alertNamed(t, "theirs")
+
+	read, judge := p.token(t, "read"), p.token(t, "judge")
+	path := p.path("alerts", a.Id.String(), "judgments")
+	post := func(token, path string, body any) int {
+		t.Helper()
+		return f.send(t, call{method: http.MethodPost, path: path, bearer: token, body: body}).Code
+	}
+	foreign := verdict(1, true)
+	foreign["related_alert_ids"] = []uuid.UUID{theirs.Id}
+	missing := verdict(1, true)
+	delete(missing, "needs_person")
+	long := verdict(1, true)
+	long["reason"] = strings.Repeat("x", 501)
+	for name, tc := range map[string]struct {
+		got, want int
+	}{
+		"read writes":           {post(read, path, verdict(1, true)), http.StatusForbidden},
+		"session writes":        {p.send(t, http.MethodPost, path, verdict(1, true)).Code, http.StatusForbidden},
+		"nobody writes":         {post("", path, verdict(1, true)), http.StatusUnauthorized},
+		"another organization":  {post(judge, other.path("alerts", theirs.Id.String(), "judgments"), verdict(1, true)), http.StatusNotFound},
+		"an alert of another":   {post(judge, p.path("alerts", theirs.Id.String(), "judgments"), verdict(1, true)), http.StatusNotFound},
+		"a related of another":  {post(judge, path, foreign), http.StatusBadRequest},
+		"a missing field":       {post(judge, path, missing), http.StatusBadRequest},
+		"a long reason":         {post(judge, path, long), http.StatusBadRequest},
+		"an old revision":       {post(judge, path, verdict(7, true)), http.StatusConflict},
+		"judge resolves":        {post(judge, p.path("alerts", a.Id.String(), "resolve"), nil), http.StatusForbidden},
+		"judge reads":           {f.send(t, call{method: http.MethodGet, path: p.path("alerts", a.Id.String()), bearer: judge}).Code, http.StatusOK},
+		"judge reads a summary": {f.send(t, call{method: http.MethodGet, path: p.path("summary"), bearer: judge}).Code, http.StatusOK},
+		"read reads a summary":  {f.send(t, call{method: http.MethodGet, path: p.path("summary"), bearer: read}).Code, http.StatusOK},
+		"an unknown scope":      {p.send(t, http.MethodPost, p.path("tokens"), map[string]any{"name": "x", "scope": "write"}).Code, http.StatusBadRequest},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %d, want %d", name, tc.got, tc.want)
+		}
+	}
+	listed := decode[gen.TokenList](t, p.send(t, http.MethodGet, p.path("tokens"), nil), http.StatusOK)
+	if listed.Items[0].Scope != gen.TokenScopeRead || listed.Items[1].Scope != gen.TokenScopeJudge {
+		t.Errorf("tokens = %+v", listed.Items)
+	}
+	plain := decode[gen.TokenSecret](t, p.send(t, http.MethodPost, p.path("tokens"), map[string]any{"name": "plain"}), http.StatusCreated)
+	if plain.Token.Scope != gen.TokenScopeRead {
+		t.Errorf("default scope = %s", plain.Token.Scope)
+	}
+}
+
+func TestSortingTwoWorkers(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	for _, title := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"} {
+		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
+	}
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			for range 2 {
+				if err := f.judge.JudgeDue(t.Context()); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if n := f.model.calls(); n != 12 {
+		t.Errorf("calls = %d, want one for each of 12 requests", n)
+	}
+}
+
+func TestBudgetPerOrganizationAndDay(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	other := f.signIn(t, grace)
+	otherSrc := other.source(t, "alertmanager", false)
+	f.budget = 5000
+	f.model.set(func(m *modelStub) { m.tokens = 1000 })
+	fire := func(s gen.SourceSecret, title string) {
+		t.Helper()
+		want(t, f.deliver(t, s, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
+		f.judgeDue(t)
+	}
+	judged := func(who *person, title string) bool { return len(who.alertNamed(t, title).Judgments) == 1 }
+
+	fire(src, "harmless 1")
+	fire(src, "harmless 2")
+	if !judged(p, "harmless 1") || judged(p, "harmless 2") {
+		t.Fatal("the budget holds for one call")
+	}
+	fire(otherSrc, "harmless of another")
+	if !judged(other, "harmless of another") {
+		t.Error("the budget counts per organization")
+	}
+	f.clock.Advance(24 * time.Hour)
+	fire(src, "harmless 3")
+	if !judged(p, "harmless 3") {
+		t.Error("a new day starts at 0")
+	}
+}

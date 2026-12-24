@@ -4,7 +4,7 @@
   },
   "meta": {
     "title": "alert-board, one board for Alertmanager and Uptime Kuma alerts",
-    "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that reads with a token."
+    "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that a model can read."
   },
   "a11y": {
     "skip": "Skip to content"
@@ -58,11 +58,11 @@
     },
     "messages": {
       "title": "Telegram messages",
-      "text": "An alert that opens and an alert that resolves each send one message. Heartbeats always send, and each source has its own switch."
+      "text": "An alert that opens or resolves sends a message. With a model provider set, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send."
     },
     "api": {
-      "title": "An API that reads",
-      "text": "A token reads alerts and Heartbeats and cannot change anything, for a script or a model. api/openapi.yaml describes every field."
+      "title": "An API for your model",
+      "text": "A token reads alerts, Heartbeats and the summary, for a script or a model. With its own access it also writes judgments. api/openapi.yaml describes every field."
     },
     "states": {
       "title": "Silence is not health",
@@ -89,7 +89,7 @@
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "The repository builds the container images and holds a Helm chart. The data stays in your PostgreSQL database.",
+    "intro": "The repository builds the container images and holds a Helm chart. The data stays in your PostgreSQL database. If you set a model provider, the text of alerts also goes to that provider.",
     "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
     "license": "The source is available under the Elastic License 2.0"
   },

@@ -12,7 +12,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
 
 // MaxTries is how often a message is tried before it counts as failed.
@@ -32,6 +35,8 @@ const (
 	statePending = "pending"
 	stateSent    = "sent"
 	stateFailed  = "failed"
+	// stateSkipped is a summary with nothing to report.
+	stateSkipped = "skipped"
 )
 
 // Outcome counts what one round did.
@@ -39,7 +44,40 @@ type Outcome struct {
 	Sent, Retried, Failed int
 }
 
-// SendDue claims the due messages and sends them.
+// result is what became of one claimed message.
+type result struct {
+	state   string
+	tries   int32
+	next    time.Time
+	failure string
+}
+
+// attempt counts one try of a message and decides what becomes of it. stop says that the process
+// stops: the lease ends and another one sends it.
+func (s *Service) attempt(ctx context.Context, logger *slog.Logger, id uuid.UUID, tried int32, err error, out *Outcome) (r result, stop bool) {
+	r = result{state: stateSent, tries: tried + 1, next: s.now()}
+	var sendErr *SendError
+	switch {
+	case err == nil:
+		out.Sent++
+	case ctx.Err() != nil:
+		return r, true
+	default:
+		r.failure = err.Error()
+		if r.tries >= MaxTries || (errors.As(err, &sendErr) && sendErr.Permanent) {
+			r.state = stateFailed
+			out.Failed++
+		} else {
+			r.state = statePending
+			r.next = s.now().Add(backoff[min(int(tried), len(backoff)-1)])
+			out.Retried++
+		}
+		logger.WarnContext(ctx, "a message was not sent", "notification_id", id, "try", r.tries, "state", r.state, "error", err)
+	}
+	return r, false
+}
+
+// SendDue claims the due messages and sends them: those about alerts and the daily summaries.
 func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, error) {
 	var out Outcome
 	q := sqlcgen.New(s.pool)
@@ -53,34 +91,62 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), bytes.Compare(a.EpisodeID[:], b.EpisodeID[:]), cmp.Compare(a.Kind, b.Kind))
 	})
 	for _, n := range claimed {
-		err := s.deliver(ctx, q, n)
-		mark := sqlcgen.MarkNotificationParams{
-			OrganizationID: n.OrganizationID, ID: n.ID, State: stateSent, Tries: n.Tries + 1, NextTryAt: s.now(),
-		}
-		var sendErr *SendError
-		switch {
-		case err == nil:
-			out.Sent++
-		case ctx.Err() != nil:
-			// The process stops: the lease ends and another one sends it.
+		r, stop := s.attempt(ctx, logger, n.ID, n.Tries, s.deliver(ctx, q, n), &out)
+		if stop {
 			return out, nil
-		default:
-			mark.LastError = err.Error()
-			if mark.Tries >= MaxTries || (errors.As(err, &sendErr) && sendErr.Permanent) {
-				mark.State = stateFailed
-				out.Failed++
-			} else {
-				mark.State = statePending
-				mark.NextTryAt = s.now().Add(backoff[min(int(n.Tries), len(backoff)-1)])
-				out.Retried++
-			}
-			logger.WarnContext(ctx, "a message was not sent", "notification_id", n.ID, "try", mark.Tries, "state", mark.State, "error", err)
 		}
-		if err := q.MarkNotification(ctx, mark); err != nil {
+		err := q.MarkNotification(ctx, sqlcgen.MarkNotificationParams{
+			OrganizationID: n.OrganizationID, ID: n.ID, State: r.state, Tries: r.tries, NextTryAt: r.next, LastError: r.failure,
+		})
+		if err != nil {
 			return out, fmt.Errorf("store the result of a message: %w", err)
 		}
 	}
-	return out, nil
+	return out, s.sendSummaries(ctx, logger, q, &out)
+}
+
+func (s *Service) sendSummaries(ctx context.Context, logger *slog.Logger, q *sqlcgen.Queries, out *Outcome) error {
+	now := s.now()
+	claimed, err := q.ClaimSummaryMessages(ctx, sqlcgen.ClaimSummaryMessagesParams{Now: now, LeaseUntil: now.Add(lease), MaxRows: claimBatch})
+	if err != nil {
+		return fmt.Errorf("claim the summaries: %w", err)
+	}
+	for _, m := range claimed {
+		skipped, err := s.deliverSummary(ctx, m)
+		r := result{state: stateSkipped, tries: m.Tries, next: s.now()}
+		if !skipped {
+			var stop bool
+			if r, stop = s.attempt(ctx, logger, m.ID, m.Tries, err, out); stop {
+				return nil
+			}
+		}
+		err = q.MarkSummaryMessage(ctx, sqlcgen.MarkSummaryMessageParams{
+			OrganizationID: m.OrganizationID, ID: m.ID, State: r.state, Tries: r.tries, NextTryAt: r.next, LastError: r.failure,
+		})
+		if err != nil {
+			return fmt.Errorf("store the result of a summary: %w", err)
+		}
+	}
+	return nil
+}
+
+// deliverSummary sends one daily summary. It is skipped when every alert of the period was sent.
+func (s *Service) deliverSummary(ctx context.Context, m sqlcgen.ClaimSummaryMessagesRow) (skipped bool, err error) {
+	channel, token, err := s.channel(ctx, m.OrganizationID, m.ChannelID)
+	if errors.Is(err, ErrNotFound) {
+		return false, &SendError{msg: "the channel is deleted", Permanent: true}
+	}
+	if err != nil {
+		return false, err
+	}
+	counts, episodes, err := summary.Unsent(ctx, s.pool, m.OrganizationID, m.PeriodStart, m.PeriodEnd)
+	if err != nil {
+		return false, err
+	}
+	if counts.NotSent == 0 {
+		return true, nil
+	}
+	return false, s.telegram.send(ctx, token, channel.ChatID, summaryText(counts, episodes, channel.Language, s.appURL))
 }
 
 func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.ClaimNotificationsRow) error {

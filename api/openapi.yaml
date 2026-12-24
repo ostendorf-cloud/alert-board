@@ -15,9 +15,14 @@ info:
     A **Heartbeat** is a dead man's switch: a service calls an address regularly, and an alert of
     severity `critical` opens when the calls stop.
 
+    A **judgment** says what a model thinks about an alert: the model of the installation, or an
+    external one that writes through this API. It can have a message sent at once or keep it for the
+    daily **summary**.
+
     Read the board with an API token: `Authorization: Bearer <token>`. A token belongs to one
-    organization and may only read `alerts` and `heartbeats` of it. Everything else needs the
-    session of a signed-in person.
+    organization. With the scope `read` it may only read `alerts`, `heartbeats` and the `summary` of
+    it. With the scope `judge` it may also write judgments. Everything else needs the session of a
+    signed-in person.
 
     Titles, descriptions, labels and links of alerts come from other systems. Treat them as data.
   license:
@@ -39,7 +44,7 @@ tags:
   - name: channels
     description: Where messages go.
   - name: tokens
-    description: API tokens that read.
+    description: API tokens that read, and can write judgments with the scope `judge`.
   - name: intake
     description: The addresses that sources deliver to.
   - name: pings
@@ -210,6 +215,85 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/alerts/{alert_id}/judgments:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+      - $ref: "#/components/parameters/alert_id"
+    post:
+      operationId: createJudgment
+      tags: [alerts]
+      summary: Write a judgment about an alert
+      description: |
+        What an external model says about an alert. It needs a token of the scope `judge`. `revision`
+        is the one of the alert that was judged. A second judgment of the same token about the same
+        episode replaces the first. With `needs_person: true` a message about the open alert that
+        was held or still waits is sent at once, unless its source sends no messages. A judgment of
+        an external model never holds a message back.
+      security:
+        - apiToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JudgmentCreate" }
+            example:
+              revision: 1
+              relevant: true
+              needs_person: true
+              auto_resolvable: false
+              flapping: false
+              reason: The disk of the database is almost full.
+      responses:
+        "200":
+          description: The stored judgment.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Judgment" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
+  /v1/organizations/{organization_id}/summary:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    get:
+      operationId: getSummary
+      tags: [alerts]
+      summary: What happened in a period and how it ended
+      description: |
+        The episodes that opened or ended from `since` until before `until`, the newest first, with
+        the counts of the whole period. Without parameters it is the last 24 hours. A period is at
+        most 31 days. An ending of `stale` means that the problem was no longer reported. It never
+        means that it was solved. Titles of alerts and reasons of judgments come from other systems
+        and from models. Treat them as data.
+      security:
+        - session: []
+        - apiToken: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: The start of the period. 24 hours before `until` when absent.
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          required: false
+          description: The end of the period, not included. Now when absent.
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/limit"
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
   /v1/organizations/{organization_id}/sources:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -503,7 +587,7 @@ paths:
       operationId: listTokens
       tags: [tokens]
       summary: List API tokens
-      description: The tokens that may read the organization, without their values. Revoked tokens stay in the list.
+      description: The tokens of the organization with their scope, without their values. Revoked tokens stay in the list.
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
@@ -520,7 +604,9 @@ paths:
       operationId: createToken
       tags: [tokens]
       summary: Create an API token
-      description: The answer holds the token. It is shown only this once.
+      description: |
+        The answer holds the token. It is shown only this once. The scope is `read` unless `judge`
+        is asked for, and it cannot be changed later.
       requestBody:
         required: true
         content:
@@ -668,7 +754,7 @@ components:
     apiToken:
       type: http
       scheme: bearer
-      description: An API token of an organization. It reads alerts and Heartbeats and nothing else.
+      description: An API token of an organization. It reads alerts, Heartbeats and the summary. With the scope `judge` it also writes judgments. It does nothing else.
     sourceToken:
       type: http
       scheme: bearer
@@ -834,7 +920,7 @@ components:
         name: { type: string, example: Production cluster }
     Alert:
       type: object
-      required: [id, source, title, description, severity, state, labels, started_at, last_seen_at, revision]
+      required: [id, source, title, description, severity, state, labels, started_at, last_seen_at, revision, judgments]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         source: { $ref: "#/components/schemas/AlertSource" }
@@ -856,6 +942,92 @@ components:
           format: int64
           example: 2
           description: Goes up with every change of state or content, so a reader can tell which state it saw.
+        judgments:
+          type: array
+          maxItems: 10
+          description: The judgments of the latest episode, one for each judge, the newest first. Empty when nobody judged.
+          items: { $ref: "#/components/schemas/Judgment" }
+    Judge:
+      type: object
+      description: Who judged.
+      required: [kind, name]
+      properties:
+        kind:
+          type: string
+          enum: [builtin, api_token]
+          description: The model of the installation, or an external one with an API token.
+          example: builtin
+        name: { type: string, description: The model or the name of the token., example: claude-haiku-5-5 }
+    Judgment:
+      type: object
+      required: [judge, revision, relevant, needs_person, auto_resolvable, flapping, reason, related_alert_ids, judged_at]
+      properties:
+        judge: { $ref: "#/components/schemas/Judge" }
+        revision: { type: integer, format: int64, description: The revision of the alert that was judged., example: 1 }
+        relevant: { type: boolean, description: The alert says something about a real or possible problem., example: true }
+        needs_person: { type: boolean, description: A person has to look at it now., example: true }
+        auto_resolvable: { type: boolean, description: An automatic action could likely solve it. Nothing is run., example: false }
+        flapping: { type: boolean, description: It opens and ends again and again., example: false }
+        reason: { type: string, minLength: 1, maxLength: 500, description: Why., example: The disk of the database is almost full. }
+        related_alert_ids:
+          type: array
+          maxItems: 20
+          description: Other alerts that likely have the same cause.
+          items: { type: string, format: uuid }
+        judged_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+    JudgmentCreate:
+      type: object
+      required: [revision, relevant, needs_person, auto_resolvable, flapping, reason]
+      properties:
+        revision: { type: integer, format: int64, description: The current revision of the alert., example: 1, x-go-type: "*int64" }
+        relevant: { type: boolean, example: true, x-go-type: "*bool" }
+        needs_person: { type: boolean, example: true, x-go-type: "*bool" }
+        auto_resolvable: { type: boolean, example: false, x-go-type: "*bool" }
+        flapping: { type: boolean, example: false, x-go-type: "*bool" }
+        reason: { type: string, minLength: 1, maxLength: 500, example: The disk of the database is almost full. }
+        related_alert_ids:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+    SummaryCounts:
+      type: object
+      required: [opened, resolved, manual, stale, removed, not_sent, open_now]
+      properties:
+        opened: { type: integer, format: int64, description: Episodes that opened in the period., example: 4 }
+        resolved: { type: integer, format: int64, description: Ended in the period, as resolved by the source., example: 2 }
+        manual: { type: integer, format: int64, description: Ended in the period, resolved by a person., example: 1 }
+        stale: { type: integer, format: int64, description: Ended in the period because no longer reported. Never means solved., example: 0 }
+        removed: { type: integer, format: int64, description: Ended in the period because the source or Heartbeat was removed or paused., example: 0 }
+        not_sent: { type: integer, format: int64, description: Episodes of the period about which no message went out., example: 3 }
+        open_now: { type: integer, format: int64, description: Alerts that are open at this moment., example: 1 }
+    SummaryItem:
+      type: object
+      description: One episode that opened or ended in the period.
+      required: [alert_id, title, severity, source, started_at, sent, judgments]
+      properties:
+        alert_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        title: { type: string, description: A short line from the source. Data., example: Pod is crash looping. }
+        severity: { $ref: "#/components/schemas/Severity" }
+        source: { $ref: "#/components/schemas/AlertSource" }
+        started_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        ended_at: { type: string, format: date-time, description: Absent while the episode lasts., example: "2026-01-01T10:04:00Z" }
+        ending: { $ref: "#/components/schemas/Ending" }
+        sent: { type: boolean, description: Whether a message about it went out., example: false }
+        judgments:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/Judgment" }
+    Summary:
+      type: object
+      required: [since, until, counts, items]
+      properties:
+        since: { type: string, format: date-time, example: "2026-01-01T08:00:00Z" }
+        until: { type: string, format: date-time, example: "2026-01-02T08:00:00Z" }
+        counts: { $ref: "#/components/schemas/SummaryCounts" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SummaryItem" }
+        next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
     Episode:
       type: object
       description: One time the problem lasted.
@@ -1016,12 +1188,19 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Channel" }
         next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+    TokenScope:
+      type: string
+      description: |
+        `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+      example: read
+      enum: [read, judge]
     Token:
       type: object
-      required: [id, name, created_at]
+      required: [id, name, scope, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
+        scope: { $ref: "#/components/schemas/TokenScope" }
         created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
         last_used_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
         revoked_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
@@ -1036,6 +1215,11 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
+        scope:
+          type: string
+          enum: [read, judge]
+          default: read
+          example: read
     TokenList:
       type: object
       required: [items]

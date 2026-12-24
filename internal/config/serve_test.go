@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -88,5 +89,87 @@ func TestLoadServiceRefuses(t *testing.T) {
 	local["API_OIDC_ISSUER"] = "http://oidc-stub:8090"
 	if got, err := load(local); err != nil || !got.InsecureCookies {
 		t.Errorf("loopback: %v", err)
+	}
+}
+
+func TestLoadServiceModel(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "key")
+	if err := os.WriteFile(file, []byte("from-a-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	type model struct {
+		Provider, Model, BaseURL, Key string
+		Budget                        int64
+		SummaryTime                   time.Duration
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want model
+	}{
+		"off": {nil, model{SummaryTime: 8 * time.Hour}},
+		// Without a provider the other settings are not read.
+		"off with leftovers": {map[string]string{"API_AI_BASE_URL": "x", "API_AI_DAILY_TOKEN_BUDGET": "x"}, model{SummaryTime: 8 * time.Hour}},
+		"claude": {
+			map[string]string{"API_AI_PROVIDER": "claude", "API_AI_API_KEY": "sk-1"},
+			model{"claude", "claude-haiku-5-5", "https://api.anthropic.com", "sk-1", 1_000_000, 8 * time.Hour},
+		},
+		"every setting": {
+			map[string]string{
+				"API_AI_PROVIDER": "claude", "API_AI_MODEL": "claude-sonnet-5-6", "API_AI_BASE_URL": "https://proxy.example.com/claude",
+				"API_AI_API_KEY_FILE": file, "API_AI_DAILY_TOKEN_BUDGET": "0", "API_SUMMARY_TIME": "23:05",
+			},
+			model{"claude", "claude-sonnet-5-6", "https://proxy.example.com/claude", "from-a-file", 0, 23*time.Hour + 5*time.Minute},
+		},
+		"a local server without a key": {
+			map[string]string{"API_AI_PROVIDER": "openai_compatible", "API_AI_MODEL": "local", "API_AI_BASE_URL": "http://10.0.0.5:11434/v1"},
+			model{"openai_compatible", "local", "http://10.0.0.5:11434/v1", "", 1_000_000, 8 * time.Hour},
+		},
+	} {
+		env := complete()
+		maps.Copy(env, tc.env)
+		got, err := load(env)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		have := model{got.AI.Provider, got.AI.Model, got.AI.BaseURL, got.AI.Key.Reveal(), got.AI.DailyTokenBudget, got.SummaryTime}
+		if diff := cmp.Diff(tc.want, have); diff != "" {
+			t.Errorf("%s:\n%s", name, diff)
+		}
+		if tc.want.Key != "" && strings.Contains(fmt.Sprintf("%v %+v", got, got.AI), tc.want.Key) {
+			t.Errorf("%s: the key is printed", name)
+		}
+	}
+}
+
+func TestLoadServiceRefusesModelSettings(t *testing.T) {
+	t.Parallel()
+	claude := map[string]string{"API_AI_PROVIDER": "claude", "API_AI_API_KEY": "sk-1"}
+	open := map[string]string{"API_AI_PROVIDER": "openai_compatible", "API_AI_MODEL": "m", "API_AI_BASE_URL": "https://llm.example.com/v1"}
+	for _, tc := range []struct {
+		base   map[string]string
+		change map[string]string
+		names  string
+	}{
+		{claude, map[string]string{"API_AI_PROVIDER": "openai"}, "API_AI_PROVIDER"},
+		{claude, map[string]string{"API_AI_API_KEY": ""}, "API_AI_API_KEY"},
+		{claude, map[string]string{"API_AI_API_KEY_FILE": "/does/not/matter"}, "API_AI_API_KEY"},
+		{claude, map[string]string{"API_AI_BASE_URL": "ftp://llm.example.com"}, "API_AI_BASE_URL"},
+		{claude, map[string]string{"API_AI_BASE_URL": "https://user:hunter2@llm.example.com"}, "API_AI_BASE_URL"}, //nolint:gosec // Made up.
+		{claude, map[string]string{"API_AI_DAILY_TOKEN_BUDGET": "-1"}, "API_AI_DAILY_TOKEN_BUDGET"},
+		{claude, map[string]string{"API_AI_DAILY_TOKEN_BUDGET": "many"}, "API_AI_DAILY_TOKEN_BUDGET"},
+		{claude, map[string]string{"API_SUMMARY_TIME": "8:00"}, "API_SUMMARY_TIME"},
+		{claude, map[string]string{"API_SUMMARY_TIME": "24:00"}, "API_SUMMARY_TIME"},
+		{open, map[string]string{"API_AI_MODEL": ""}, "API_AI_MODEL"},
+		{open, map[string]string{"API_AI_BASE_URL": ""}, "API_AI_BASE_URL"},
+	} {
+		env := complete()
+		maps.Copy(env, tc.base)
+		maps.Copy(env, tc.change)
+		_, err := load(env)
+		if err == nil || !strings.Contains(err.Error(), tc.names) || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%v: error = %v, want one that names %s", tc.change, err, tc.names)
+		}
 	}
 }

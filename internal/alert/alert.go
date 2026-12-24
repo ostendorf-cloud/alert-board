@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,6 +49,10 @@ const (
 	resolved = "resolved"
 )
 
+// JudgmentWait is how long the message about an opened alert waits for the model. It is queued as
+// due after that time, so it goes out by itself when the model, the worker or the pod fails.
+const JudgmentWait = 60 * time.Second
+
 // lateWindow is how long after the source ended a problem a report of a start that is not new
 // counts as a late delivery. Afterwards it says that the problem is back: Alertmanager ends an
 // alert when Prometheus stops sending it and reports it again with the start it had before, within
@@ -79,6 +84,8 @@ type Report struct {
 	Ended time.Time
 	// Notify queues a message for every channel when the alert opens or resolves.
 	Notify bool
+	// Judge asks the model about the alert when it opens or its content changes while it is open.
+	Judge bool
 }
 
 // Recorder applies reports inside the transaction of the caller.
@@ -162,14 +169,14 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 		return false, nil
 	}
 	if report.Firing {
-		return true, r.openEpisode(ctx, report, id, report.Started)
+		return true, r.openEpisode(ctx, report, id, report.Started, 1)
 	}
 	// The end arrived before the start, or the start was never delivered: it goes into the history.
 	ending := EndingResolved
 	ended := later(report.Ended, report.Started)
 	err = r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
 		ID: newID(), OrganizationID: r.OrganizationID, AlertID: id, StartedAt: report.Started, ReportedStart: report.Started,
-		EndedAt: &ended, Ending: &ending, EndReceivedAt: &r.Now,
+		EndedAt: &ended, Ending: &ending, EndReceivedAt: &r.Now, CreatedAt: r.Now,
 	})
 	if err != nil {
 		return false, fmt.Errorf("insert the episode: %w", err)
@@ -177,17 +184,24 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 	return true, r.publish(ctx, report.HeartbeatID)
 }
 
-func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID, startedAt time.Time) error {
+func (r *Recorder) openEpisode(ctx context.Context, report Report, alertID uuid.UUID, startedAt time.Time, revision int64) error {
 	id := newID()
 	err := r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
 		ID: id, OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: startedAt, ReportedStart: report.Started,
+		CreatedAt: r.Now,
 	})
 	if err != nil {
 		return fmt.Errorf("insert the episode: %w", err)
 	}
 	r.Changed[opened]++
+	due := r.Now
+	if report.Judge {
+		if due, err = r.request(ctx, alertID, id, revision); err != nil {
+			return err
+		}
+	}
 	if report.Notify {
-		if err := r.enqueue(ctx, id, opened); err != nil {
+		if err := r.enqueue(ctx, id, opened, due); err != nil {
 			return err
 		}
 	}
@@ -259,9 +273,40 @@ func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row
 		if startedAt.Before(*episode.EndedAt) {
 			startedAt = later(r.Now, *episode.EndedAt)
 		}
-		return r.openEpisode(ctx, report, row.ID, startedAt)
+		return r.openEpisode(ctx, report, row.ID, startedAt, row.Revision)
+	}
+	if changed && row.State == StateOpen && report.Judge {
+		if err := r.judgeAgain(ctx, report, row, episode.ID); err != nil {
+			return err
+		}
 	}
 	return r.publish(ctx, row.HeartbeatID)
+}
+
+// request asks for a judgment and returns until when a message may wait for it.
+func (r *Recorder) request(ctx context.Context, alertID, episodeID uuid.UUID, revision int64) (time.Time, error) {
+	until, err := r.Q.UpsertJudgmentRequest(ctx, sqlcgen.UpsertJudgmentRequestParams{
+		ID: newID(), OrganizationID: r.OrganizationID, AlertID: alertID, EpisodeID: episodeID, Revision: revision,
+		HoldUntil: r.Now.Add(JudgmentWait), Now: r.Now,
+	})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("ask for a judgment: %w", err)
+	}
+	return until, nil
+}
+
+// judgeAgain asks about the new content of an open alert. A held message waits again, unless the
+// source sends no messages anymore.
+func (r *Recorder) judgeAgain(ctx context.Context, report Report, row sqlcgen.Alert, episodeID uuid.UUID) error {
+	until, err := r.request(ctx, row.ID, episodeID, row.Revision)
+	if err != nil || !report.Notify {
+		return err
+	}
+	err = r.Q.WaitAgain(ctx, sqlcgen.WaitAgainParams{OrganizationID: r.OrganizationID, EpisodeID: episodeID, HoldUntil: until})
+	if err != nil {
+		return fmt.Errorf("let the held messages wait again: %w", err)
+	}
+	return nil
 }
 
 func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
@@ -316,7 +361,7 @@ func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.A
 	}
 	r.Changed[ending]++
 	if notify && row.State == StateResolved {
-		if err := r.enqueue(ctx, episode.ID, resolved); err != nil {
+		if err := r.enqueue(ctx, episode.ID, resolved, r.Now); err != nil {
 			return err
 		}
 	}
@@ -344,14 +389,26 @@ func (r *Recorder) save(ctx context.Context, row sqlcgen.Alert) error {
 	return nil
 }
 
-func (r *Recorder) enqueue(ctx context.Context, episodeID uuid.UUID, kind string) error {
+// enqueue queues a message for every channel. A channel whose "opened" message is held gets no
+// "resolved" message either.
+func (r *Recorder) enqueue(ctx context.Context, episodeID uuid.UUID, kind string, due time.Time) error {
 	channels, err := r.Q.ListChannelIDs(ctx, r.OrganizationID)
 	if err != nil {
 		return fmt.Errorf("list the channels: %w", err)
 	}
+	var held []uuid.UUID
+	if kind == resolved {
+		held, err = r.Q.ListHeldChannels(ctx, sqlcgen.ListHeldChannelsParams{OrganizationID: r.OrganizationID, EpisodeID: episodeID})
+		if err != nil {
+			return fmt.Errorf("find the held messages: %w", err)
+		}
+	}
 	for _, channelID := range channels {
+		if slices.Contains(held, channelID) {
+			continue
+		}
 		err := r.Q.EnqueueNotification(ctx, sqlcgen.EnqueueNotificationParams{
-			ID: newID(), OrganizationID: r.OrganizationID, ChannelID: channelID, EpisodeID: episodeID, Kind: kind, Now: r.Now,
+			ID: newID(), OrganizationID: r.OrganizationID, ChannelID: channelID, EpisodeID: episodeID, Kind: kind, NextTryAt: due,
 		})
 		if err != nil {
 			return fmt.Errorf("queue a message: %w", err)

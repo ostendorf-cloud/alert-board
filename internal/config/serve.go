@@ -3,15 +3,18 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
 )
@@ -20,6 +23,10 @@ import (
 const (
 	DefaultSessionTTL = 7 * 24 * time.Hour
 	DefaultDBWait     = time.Minute
+	// DefaultDailyTokenBudget is the most tokens of the model per organization and UTC day.
+	DefaultDailyTokenBudget = 1_000_000
+	// DefaultSummaryTime is the time of the day in UTC at which the daily summary is sent.
+	DefaultSummaryTime = 8 * time.Hour
 )
 
 // Database holds what the migration and the server need to reach PostgreSQL.
@@ -48,6 +55,10 @@ type Service struct {
 	SessionTTL       time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
+	// AI are the settings of the model that sorts alerts. An empty provider means that sorting is off.
+	AI ai.Settings
+	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
+	SummaryTime time.Duration
 }
 
 type reader struct {
@@ -72,8 +83,17 @@ func (r *reader) required(name string) string {
 	return v
 }
 
-// secret reads a secret from the variable or from the file that <name>_FILE names.
+// secret reads a required secret from the variable or from the file that <name>_FILE names.
 func (r *reader) secret(name string) secret.String {
+	value := r.optionalSecret(name)
+	if value == "" {
+		r.fail(name, "is required")
+	}
+	return value
+}
+
+// optionalSecret reads a secret that may be missing.
+func (r *reader) optionalSecret(name string) secret.String {
 	value, file := r.value(name), r.value(name+"_FILE")
 	switch {
 	case value != "" && file != "":
@@ -86,10 +106,57 @@ func (r *reader) secret(name string) secret.String {
 		}
 		value = strings.TrimRight(string(content), "\r\n")
 	}
-	if value == "" {
-		r.fail(name, "is required")
-	}
 	return secret.String(value)
+}
+
+// model reads the settings of the model. Without a provider the others are not read.
+func (r *reader) model() ai.Settings {
+	s := ai.Settings{Provider: r.value("AI_PROVIDER"), Model: r.value("AI_MODEL"), BaseURL: r.value("AI_BASE_URL"), DailyTokenBudget: DefaultDailyTokenBudget}
+	switch s.Provider {
+	case "":
+		return ai.Settings{}
+	case ai.ProviderClaude:
+		s.Model = cmp.Or(s.Model, ai.DefaultClaudeModel)
+		s.BaseURL = cmp.Or(s.BaseURL, ai.DefaultClaudeBaseURL)
+		s.Key = r.secret("AI_API_KEY")
+	case ai.ProviderOpenAICompatible:
+		if s.Model == "" {
+			r.fail("AI_MODEL", "is required for %s", s.Provider)
+		}
+		if s.BaseURL == "" {
+			r.fail("AI_BASE_URL", "is required for %s", s.Provider)
+		}
+		s.Key = r.optionalSecret("AI_API_KEY")
+	default:
+		r.fail("AI_PROVIDER", "want %s, %s or nothing, got %q", ai.ProviderClaude, ai.ProviderOpenAICompatible, s.Provider)
+		return ai.Settings{}
+	}
+	// The address can hold a password, so no error repeats it.
+	if u, err := url.Parse(s.BaseURL); s.BaseURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "") {
+		r.fail("AI_BASE_URL", "want an address such as https://llm.example.com/v1")
+	}
+	if v := r.value("AI_DAILY_TOKEN_BUDGET"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			r.fail("AI_DAILY_TOKEN_BUDGET", "want a number of tokens, 0 for no limit, got %q", v)
+		}
+		s.DailyTokenBudget = n
+	}
+	return s
+}
+
+// timeOfDay reads a time of the day as HH:MM.
+func (r *reader) timeOfDay(name string, fallback time.Duration) time.Duration {
+	v := r.value(name)
+	if v == "" {
+		return fallback
+	}
+	t, err := time.Parse("15:04", v)
+	if err != nil || len(v) != len("15:04") {
+		r.fail(name, "want a time such as 08:00, got %q", v)
+		return fallback
+	}
+	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute
 }
 
 func (r *reader) duration(name string, fallback, minimum, maximum time.Duration) time.Duration {
@@ -148,6 +215,8 @@ func LoadService(getenv Getenv) (Service, error) {
 		OIDCIssuer:         r.required("OIDC_ISSUER"),
 		SessionTTL:         r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader: r.value("TRUSTED_PROXY_HEADER"),
+		AI:                 r.model(),
+		SummaryTime:        r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
 	}
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()

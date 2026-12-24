@@ -147,7 +147,7 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 			loggerFrom(r.Context()).WarnContext(r.Context(), "Alertmanager left alerts out of a delivery",
 				"source_id", from.ID, "truncated", delivery.Truncated)
 		}
-		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now)
+		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now, s.Sorting)
 		if errors.Is(err, intake.ErrUnknownSource) {
 			writeUnauthenticated(w)
 			return

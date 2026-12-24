@@ -130,3 +130,27 @@ func TestMetricsServerServesOnlyMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestMetricsOfSorting(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	want(t, f.deliver(t, src, named("harmless", "firing", "", f.clock.Now())), http.StatusNoContent)
+	f.judgeDue(t)
+	f.queueSummary(t, f.nextDay())
+	f.sendDue(t)
+	body := scrape(t, f)
+	for _, s := range []struct{ name, label, count string }{
+		{"alertboard_judgments_total", `result="ok"`, "1"},
+		{"alertboard_judgments_total", `result="failed"`, "0"},
+		{"alertboard_judgments_total", `result="invalid"`, "0"},
+		{"alertboard_judgments_total", `result="budget_exceeded"`, "0"},
+		{"alertboard_ai_tokens_total", `direction="input"`, "100"},
+		{"alertboard_ai_tokens_total", `direction="output"`, "0"},
+	} {
+		lines := series(body, s.name, s.label)
+		if len(lines) != 1 || !strings.HasSuffix(lines[0], " "+s.count) {
+			t.Errorf("%s{%s} = %q, want %s", s.name, s.label, lines, s.count)
+		}
+	}
+}

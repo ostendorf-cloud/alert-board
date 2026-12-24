@@ -51,6 +51,7 @@ export function seed(now: number, apiUrl: string): State {
       started_at: ago(since),
       last_seen_at: ago(seen),
       revision: 1,
+      judgments: [],
       episodes: [{ id: id(200 + n), started_at: ago(since) }],
     }
   }
@@ -66,6 +67,31 @@ export function seed(now: number, apiUrl: string): State {
     { alertname: 'HighErrorRate', instance: 'api.example.com', namespace: 'shop' },
   )
   errorRate.link = 'https://prometheus.example.com/graph'
+  errorRate.revision = 2
+  errorRate.judgments = [
+    {
+      judge: { kind: 'builtin', name: 'claude-haiku-5-5' },
+      revision: 2,
+      relevant: true,
+      needs_person: true,
+      auto_resolvable: false,
+      flapping: false,
+      reason: 'Customers get errors from the API right now.',
+      related_alert_ids: [id(102)],
+      judged_at: ago(41),
+    },
+    {
+      judge: { kind: 'api_token', name: 'Model' },
+      revision: 1,
+      relevant: true,
+      needs_person: false,
+      auto_resolvable: true,
+      flapping: true,
+      reason: '<b>A restart</b> often helped before.',
+      related_alert_ids: [],
+      judged_at: ago(30),
+    },
+  ]
   errorRate.episodes.push({
     id: id(300),
     started_at: ago(60 * 26),
@@ -156,6 +182,8 @@ export function seed(now: number, apiUrl: string): State {
         created_at: ago(60 * 24 * 30),
       },
     ],
-    tokens: [{ id: id(40), name: 'Model', created_at: ago(60 * 24 * 7), last_used_at: ago(30) }],
+    tokens: [
+      { id: id(40), name: 'Model', scope: 'judge', created_at: ago(60 * 24 * 7), last_used_at: ago(30) },
+    ],
   }
 }

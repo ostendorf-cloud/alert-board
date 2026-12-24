@@ -29,6 +29,13 @@ x-api-environment: &api-environment
   API_ALLOWED_EMAILS: user@example.com
   # 32 zero bytes. A real installation makes its own with `openssl rand -base64 32`.
   API_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  # Sorting with a model is off. Set these in your shell to try it. An empty one counts as unset.
+  API_AI_PROVIDER: ${API_AI_PROVIDER:-}
+  API_AI_MODEL: ${API_AI_MODEL:-}
+  API_AI_BASE_URL: ${API_AI_BASE_URL:-}
+  API_AI_API_KEY: ${API_AI_API_KEY:-}
+  API_AI_DAILY_TOKEN_BUDGET: ${API_AI_DAILY_TOKEN_BUDGET:-}
+  API_SUMMARY_TIME: ${API_SUMMARY_TIME:-}
 
 x-hardening: &hardening
   read_only: true

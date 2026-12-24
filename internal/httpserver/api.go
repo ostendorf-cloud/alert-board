@@ -19,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/intake"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/page"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
@@ -122,20 +123,31 @@ func alertOf(r sqlcgen.ListAlertsRow) (gen.Alert, error) {
 		Title:  r.Alert.Title, Description: r.Alert.Description,
 		Severity: gen.Severity(r.Alert.Severity), State: gen.AlertState(r.Alert.State),
 		Labels: labels, Link: optional(r.Alert.Link), StartedAt: r.StartedAt.UTC(), EndedAt: r.EndedAt,
-		LastSeenAt: r.Alert.LastSeenAt.UTC(), Revision: r.Alert.Revision,
+		LastSeenAt: r.Alert.LastSeenAt.UTC(), Revision: r.Alert.Revision, Judgments: []gen.Judgment{},
 	}, nil
 }
 
+// alerts returns the alerts with the judgments of their latest episode, which one query reads.
 func (a *api) alerts(ctx context.Context, params sqlcgen.ListAlertsParams) ([]gen.Alert, error) {
-	rows, err := sqlcgen.New(a.Pool).ListAlerts(ctx, params)
+	q := sqlcgen.New(a.Pool)
+	rows, err := q.ListAlerts(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("list the alerts: %w", err)
+	}
+	episodes := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		episodes[i] = r.EpisodeID
+	}
+	judgments, err := judge.ForEpisodes(ctx, q, params.OrganizationID, episodes)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]gen.Alert, len(rows))
 	for i, r := range rows {
 		if out[i], err = alertOf(r); err != nil {
 			return nil, err
 		}
+		out[i].Judgments = judgmentsOf(judgments[r.EpisodeID])
 	}
 	return out, nil
 }
@@ -189,7 +201,7 @@ func (a *api) detail(ctx context.Context, organizationID, id uuid.UUID) (gen.Ale
 	d := gen.AlertDetail{
 		Id: x.Id, Source: x.Source, Title: x.Title, Description: x.Description, Severity: x.Severity, State: x.State,
 		Labels: x.Labels, Link: x.Link, StartedAt: x.StartedAt, EndedAt: x.EndedAt, LastSeenAt: x.LastSeenAt,
-		Revision: x.Revision, Episodes: make([]gen.Episode, len(episodes)),
+		Revision: x.Revision, Judgments: x.Judgments, Episodes: make([]gen.Episode, len(episodes)),
 	}
 	for i, e := range episodes {
 		d.Episodes[i] = gen.Episode{Id: e.ID, StartedAt: e.StartedAt.UTC(), EndedAt: e.EndedAt}
@@ -588,7 +600,7 @@ func (a *api) TestChannel(ctx context.Context, req gen.TestChannelRequestObject)
 }
 
 func tokenOf(t auth.APIToken) gen.Token {
-	return gen.Token{Id: t.ID, Name: t.Name, CreatedAt: t.CreatedAt.UTC(), LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt}
+	return gen.Token{Id: t.ID, Name: t.Name, Scope: gen.TokenScope(t.Scope), CreatedAt: t.CreatedAt.UTC(), LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt}
 }
 
 // ListTokens implements gen.StrictServerInterface.
@@ -614,7 +626,14 @@ func (a *api) CreateToken(ctx context.Context, req gen.CreateTokenRequestObject)
 	if !ok {
 		return gen.CreateToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badName)}, nil
 	}
-	row, value, err := a.Auth.CreateToken(ctx, req.OrganizationId, n)
+	scope := auth.ScopeRead
+	if req.Body.Scope != nil {
+		if !req.Body.Scope.Valid() {
+			return gen.CreateToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("scope is read or judge.")}, nil
+		}
+		scope = string(*req.Body.Scope)
+	}
+	row, value, err := a.Auth.CreateToken(ctx, req.OrganizationId, n, scope)
 	if err != nil {
 		return nil, err
 	}
