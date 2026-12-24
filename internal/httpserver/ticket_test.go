@@ -33,6 +33,8 @@ type githubStub struct {
 	// issueStatus, when set, is the answer to a new issue. drop closes the connection instead.
 	issueStatus int
 	drop        bool
+	// delay is how long every answer takes.
+	delay time.Duration
 	// during runs once, while the next issue is created.
 	during    func()
 	issues    []string
@@ -69,7 +71,7 @@ func (s *githubStub) nameOf(id int64) string {
 
 func (s *githubStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	during := s.during
+	during, delay := s.during, s.delay
 	if strings.HasSuffix(r.URL.Path, "/issues") {
 		s.during = nil
 	} else {
@@ -79,6 +81,7 @@ func (s *githubStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if during != nil {
 		during()
 	}
+	time.Sleep(delay)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -285,6 +288,22 @@ func TestAddRepositoryIsLimited(t *testing.T) {
 	back.Set("code", "code-ada")
 	if got := p.comeBack(t, back); got != issuesPage+"error=failed" {
 		t.Errorf("the eleventh return: %q", got)
+	}
+}
+
+// Every call to GitHub is quick enough on its own, all of them together are not.
+func TestAddRepositoryWhenGitHubIsSlow(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.finishTimeout = 500 * time.Millisecond
+	f.handler = f.build(ada)
+	p := f.signIn(t, ada)
+	f.github.set(func(s *githubStub) { s.delay = 150 * time.Millisecond })
+	if got := p.add(t, "example/shop", "ada"); got != issuesPage+"error=failed" {
+		t.Errorf("back to %q", got)
+	}
+	if got := p.targets(t); len(got) != 0 {
+		t.Errorf("saved %+v", got)
 	}
 }
 

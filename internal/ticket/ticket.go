@@ -40,6 +40,9 @@ const (
 	stateTTL = 10 * time.Minute
 	// retryAfter is how long an unconfirmed ticket is not claimed again.
 	retryAfter = time.Minute
+	// finishTimeout bounds all calls to GitHub of one return. It ends well before the server stops
+	// writing, so that the browser still gets its redirect.
+	finishTimeout = 20 * time.Second
 	// createTimeout bounds all calls to GitHub of one new issue.
 	createTimeout = 20 * time.Second
 	// storeTimeout bounds the writes that record what GitHub answered.
@@ -106,6 +109,8 @@ type Options struct {
 	PublicURL string
 	Logger    *slog.Logger
 	Now       func() time.Time
+	// FinishTimeout bounds all calls to GitHub of one return. Zero means 20 seconds.
+	FinishTimeout time.Duration
 }
 
 // Service manages targets and tickets.
@@ -118,6 +123,9 @@ func New(o Options) *Service {
 	}
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.FinishTimeout == 0 {
+		o.FinishTimeout = finishTimeout
 	}
 	return &Service{o: o}
 }
@@ -282,11 +290,7 @@ func (s *Service) Finish(ctx context.Context, c Caller, r Return, allow func(org
 		out.Result = Denied
 		return out, nil
 	}
-	login, err := s.o.GitHub.Login(ctx, r.Code, v.Verifier, s.o.PublicURL+CallbackPath)
-	if err != nil {
-		return out, err
-	}
-	repo, err := s.o.GitHub.Access(ctx, v.Repository, login)
+	repo, err := s.verify(ctx, v, r.Code)
 	if errors.Is(err, github.ErrNotAvailable) {
 		out.Result = NotAvailable
 		return out, nil
@@ -303,6 +307,17 @@ func (s *Service) Finish(ctx context.Context, c Caller, r Return, allow func(org
 	}
 	out.Result = Added
 	return out, nil
+}
+
+// verify signs the person in at GitHub and checks that they may add the repository of the state.
+func (s *Service) verify(ctx context.Context, v state, code string) (github.Repository, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.o.FinishTimeout)
+	defer cancel()
+	login, err := s.o.GitHub.Login(ctx, code, v.Verifier, s.o.PublicURL+CallbackPath)
+	if err != nil {
+		return github.Repository{}, err
+	}
+	return s.o.GitHub.Access(ctx, v.Repository, login)
 }
 
 // Draft is what a person sends to create a ticket.

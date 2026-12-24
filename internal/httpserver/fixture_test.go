@@ -233,9 +233,11 @@ type fixture struct {
 	app    *github.Client
 	cipher *seal.Cipher
 	noApp  bool
-	judge  *judge.Service
-	model  *modelStub
-	budget int64
+	// finishTimeout bounds the return from GitHub, zero is the default.
+	finishTimeout time.Duration
+	judge         *judge.Service
+	model         *modelStub
+	budget        int64
 }
 
 const modelKey = "sk-very-secret-model-key"
@@ -347,7 +349,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 		app = nil
 	}
 	return httpserver.New(httpserver.Options{
-		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now}),
+		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
 		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
 			mu.Lock()
