@@ -20,6 +20,26 @@ task check
 
 The rules are the skills `commit` and `pull-request`: Conventional Commit, signed, signed off, squash merge. The checks `commit-subjects`, `commit-signoff` and `commit-signatures` enforce the first three.
 
+## Releases
+
+`release-me` cuts the releases.
+
+1. It keeps a release pull request open with the version and the changelog. Merging it is the approval.
+2. The next run of the workflow `release` tags the commit and creates the release as a draft.
+3. The workflow builds the images of the API, the web app, the docs and the landing page on a runner of each platform, `linux/amd64` and `linux/arm64`, without QEMU. A job per image joins the platforms into one index, tags it with the version and signs it.
+4. Then it packages the chart, pushes it to `ghcr.io/ostendorf-cloud/charts/alert-board` and signs it.
+5. Only then does it make the release public.
+
+If a run fails, start the workflow by hand on `main` with the existing tag as input. It completes what is missing. A version that is in the registry is never built or pushed again, and is signed only when it has no signature.
+
+The steps are the `release:*` tasks. Those that push, sign or change the release run only in the workflow. This command builds one image for both platforms on your machine with Docker buildx and QEMU, and pushes nothing:
+
+```sh
+RELEASE_TAG=v0.0.0 REPO_OWNER=ostendorf-cloud task release:image NAME=api
+```
+
+The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY`. Without the variable the job `release` is skipped. After the first release, make the packages `alert-board-api`, `alert-board-web`, `alert-board-docs`, `alert-board-landing` and `charts/alert-board` public in the settings of GitHub.
+
 ## Take template changes
 
 ```sh
