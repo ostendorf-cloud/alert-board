@@ -15,6 +15,8 @@ kubectl = "1.37.4"
 oapi-codegen = "2.9.0"
 sqlc = "1.31.1"
 "conda:postgresql" = "18.7"
+cosign = "3.1.6"
+gh = "2.107.0"
 vacuum = "0.43.2"
 
 node = "26.15.0"

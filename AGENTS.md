@@ -34,4 +34,4 @@ A feature changes every component it touches.
 - The ping address holds a secret. No log line, metric or error text may hold it, so log the route pattern, never the path. Error texts of Telegram requests hold the bot token.
 - Go tests start a private PostgreSQL from the `PATH` and need no container. `go test -race` needs `gcc`.
 - `chart-install`, `image-build` and `image-run` need a container engine.
-- Publishing the images and the chart is not wired yet: no release job pushes to `ghcr.io`.
+- The publish steps of `scripts/release.py` run only in the workflow `release`. A new image needs an entry in `IMAGES` and in both matrices of that workflow.

@@ -32,7 +32,7 @@ Alertmanager stays the better tool for routing, inhibition and silences, and a p
 
 ## 🚀 Quick start
 
-No image is published yet, so Compose builds them from a checkout. You need [mise](https://mise.jdx.dev) and Podman or Docker.
+Compose builds the images from a checkout. You need [mise](https://mise.jdx.dev) and Podman or Docker.
 
 ```sh
 mise install
@@ -40,6 +40,8 @@ mise exec -- task up     # with Docker: add COMPOSE="docker compose"
 ```
 
 Open `http://localhost:3000` and sign in. The local stub asks for no password.
+
+For Kubernetes, [install the published chart with Helm](docs/01.getting-started/2.install-with-helm.md).
 
 ## 📚 Documentation
 
