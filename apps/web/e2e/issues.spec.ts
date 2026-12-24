@@ -79,6 +79,22 @@ test.describe('without a clear answer of GitHub', () => {
   })
 })
 
+test.describe('when GitHub refuses the issue', () => {
+  test.use({ allowStatuses: [401, 502] })
+
+  test('says why in the language of the page', async ({ page, request }) => {
+    await page.goto('/de-DE')
+    await request.post(`${apiOrigin}/__mock/issues-off`)
+    await page.getByRole('link', { name: /requests fail/ }).click()
+    await page.getByRole('button', { name: 'GitHub-Issue anlegen' }).click()
+    const dialog = page.getByRole('dialog', { name: 'GitHub-Issue anlegen' })
+    await dialog.getByRole('button', { name: 'GitHub-Issue anlegen' }).click()
+    await expect(dialog).toContainText('Issues sind in diesem Repository abgeschaltet.')
+    await expect(dialog).not.toContainText('switched off')
+    await expectAccessible(page)
+  })
+})
+
 test('offers no issue without a repository', async ({ page, request }) => {
   await page.goto('/en-US')
   await request.post(`${apiOrigin}/__mock/no-targets`)

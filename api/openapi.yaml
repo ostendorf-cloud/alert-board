@@ -1099,6 +1099,20 @@ components:
             - unavailable
             - internal
         detail: { type: string, example: "The interval is at least 30 seconds." }
+        reason:
+          type: string
+          example: issues_off
+          description: |
+            Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+            With `unclear` the issue may exist, with every other value there is none.
+          enum:
+            - unclear
+            - issues_off
+            - not_permitted
+            - repository_unavailable
+            - refused
+            - limited
+            - unreachable
     Me:
       type: object
       required: [id, organizations]

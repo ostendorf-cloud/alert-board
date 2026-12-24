@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -381,17 +382,21 @@ func TestCreateIssueTwiceAtOnce(t *testing.T) {
 func TestCreateIssueRefusedByGitHub(t *testing.T) {
 	t.Parallel()
 	f, p, _, alert, target := boardWithAlert(t)
-	for status, reason := range map[int]string{
-		http.StatusForbidden:           "may not create issues",
-		http.StatusNotFound:            "not available",
-		http.StatusGone:                "switched off",
-		http.StatusUnprocessableEntity: "did not accept",
+	for status, tc := range map[int]struct {
+		reason gen.ProblemReason
+		detail string
+	}{
+		http.StatusForbidden:           {gen.NotPermitted, "may not create issues"},
+		http.StatusNotFound:            {gen.RepositoryUnavailable, "not available"},
+		http.StatusGone:                {gen.IssuesOff, "switched off"},
+		http.StatusUnprocessableEntity: {gen.Refused, "did not accept"},
 	} {
 		f.github.set(func(s *githubStub) { s.issueStatus = status })
 		rec := p.createIssue(t, alert, target)
 		want(t, rec, http.StatusBadGateway)
 		problem := decodeProblem(t, rec)
-		if problem.Code != gen.TargetFailed || problem.Detail == nil || !strings.Contains(*problem.Detail, reason) || strings.Contains(rec.Body.String(), "must not be shown") {
+		if problem.Code != gen.TargetFailed || problem.Detail == nil || !strings.Contains(*problem.Detail, tc.detail) ||
+			problem.Reason == nil || *problem.Reason != tc.reason || strings.Contains(rec.Body.String(), "must not be shown") {
 			t.Errorf("%d: %s", status, rec.Body)
 		}
 		if got := p.alert(t, alert).Tickets; len(got) != 0 {
@@ -412,6 +417,33 @@ func TestCreateIssueRefusedByGitHub(t *testing.T) {
 	}
 }
 
+// The refused retry removes the entry, so the open pages load the alert again.
+func TestCreateIssueRefusedTellsOpenPages(t *testing.T) {
+	t.Parallel()
+	f, p, _, alert, target := boardWithAlert(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	changes := f.bus.Subscribe(ctx, p.org)
+	go f.bus.Run(ctx)
+	// The bus reports both topics once it listens. Then the changes of the setup are behind.
+	<-changes
+	<-changes
+	for quiet := false; !quiet; {
+		select {
+		case <-changes:
+		case <-time.After(200 * time.Millisecond):
+			quiet = true
+		}
+	}
+	f.github.set(func(s *githubStub) { s.issueStatus = http.StatusGone })
+	want(t, p.createIssue(t, alert, target), http.StatusBadGateway)
+	select {
+	case <-changes:
+	case <-time.After(5 * time.Second):
+		t.Error("no change was announced")
+	}
+}
+
 func TestCreateIssueWithoutAClearAnswer(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(*githubStub){
@@ -424,6 +456,9 @@ func TestCreateIssueWithoutAClearAnswer(t *testing.T) {
 			f.github.set(change)
 			rec := p.createIssue(t, alert, target)
 			want(t, rec, http.StatusBadGateway)
+			if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != gen.Unclear {
+				t.Errorf("answer = %s", rec.Body)
+			}
 			got := p.alert(t, alert).Tickets
 			if len(got) != 1 || got[0].Url != nil || got[0].Number != nil {
 				t.Fatalf("tickets = %+v", got)

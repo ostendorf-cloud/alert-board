@@ -3,8 +3,9 @@
 // A small stand-in for the alert-board API, for the browser tests. It answers the calls of the web
 // app and keeps the changes in memory. It is not a server.
 // `POST /__mock/reset` puts the data back, `POST /__mock/empty` removes alerts, sources and
-// Heartbeats, `POST /__mock/no-targets` removes the repositories, `POST /__mock/unclear` makes the
-// next issue unconfirmed, `POST /__mock/quiet` removes the alerts and `POST /__mock/alert` reports a new one.
+// Heartbeats, `POST /__mock/no-targets` removes the repositories, `POST /__mock/issues-off` refuses
+// a new issue, `POST /__mock/unclear` makes the next issue unconfirmed, `POST /__mock/quiet` removes
+// the alerts and `POST /__mock/alert` reports a new one.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { id, me, orgId, seed, type State } from './data.ts'
 
@@ -18,6 +19,7 @@ const cookie = 'mock_session'
 let state: State = seed(Date.now(), publicUrl)
 let counter = 1000
 let unclear = false
+let issuesOff = false
 /** What the last issue held, for the test to read at `GET /__mock/sent`. */
 let sent: unknown = null
 const streams = new Set<ServerResponse>()
@@ -67,9 +69,10 @@ createServer(async (request, response) => {
     if (action === 'reset') state = seed(Date.now(), publicUrl)
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
     if (action === 'quiet') state.alerts = []
-    if (action === 'reset') unclear = false
+    if (action === 'reset') unclear = issuesOff = false
     if (action === 'no-targets') state.targets = []
     if (action === 'unclear') unclear = true
+    if (action === 'issues-off') issuesOff = true
     if (action === 'alert') {
       const first = state.alerts[0]!
       state.alerts.push({
@@ -151,6 +154,15 @@ createServer(async (request, response) => {
         repository: target.repository,
         created_at: now(),
       }
+      if (issuesOff) {
+        return send(response, 502, {
+          title: 'The issue was not confirmed',
+          status: 502,
+          code: 'target_failed',
+          reason: 'issues_off',
+          detail: 'Issues are switched off in this repository.',
+        })
+      }
       if (unclear) {
         // Asked for long enough ago that it can be tried again.
         alert.tickets.unshift({ ...ticket, created_at: new Date(Date.now() - 120_000).toISOString() })
@@ -159,6 +171,7 @@ createServer(async (request, response) => {
           title: 'The issue was not confirmed',
           status: 502,
           code: 'target_failed',
+          reason: 'unclear',
           detail: 'GitHub did not answer clearly, so the issue may exist.',
         })
       }

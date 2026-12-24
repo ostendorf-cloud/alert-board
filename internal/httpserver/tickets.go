@@ -112,8 +112,10 @@ func (a *api) CreateTicket(ctx context.Context, req gen.CreateTicketRequestObjec
 	case errors.Is(err, ticket.ErrExists):
 		return gen.CreateTicket409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, gen.Conflict, "The issue exists or is being created", "")), nil
 	case errors.As(err, &failed):
-		// The reason is a fixed text.
-		return gen.CreateTicket502ApplicationProblemPlusJSONResponse(problem(http.StatusBadGateway, gen.TargetFailed, "The issue was not confirmed", failed.Reason)), nil
+		// The code and the text are fixed.
+		p := problem(http.StatusBadGateway, gen.TargetFailed, "The issue was not confirmed", failed.Reason)
+		p.Reason = new(gen.ProblemReason(failed.Code))
+		return gen.CreateTicket502ApplicationProblemPlusJSONResponse(p), nil
 	case err != nil:
 		return nil, err
 	}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { ApiError, type ErrorCode } from '@alert-board/api-client'
+import { ApiError, type ErrorCode, type Problem } from '@alert-board/api-client'
 import { messageKey } from './message-key'
 
 // The keys are declared with messageKey, so that the i18n check can see them.
@@ -25,4 +25,20 @@ export function errorMessageKey(error: unknown): string {
     return (error.code && byCode[error.code]) || messageKey('errors.code.server')
   }
   return messageKey('errors.network')
+}
+
+const byReason: Record<NonNullable<Problem['reason']>, string> = {
+  unclear: messageKey('alert.issue.reason.unclear'),
+  issues_off: messageKey('alert.issue.reason.issuesOff'),
+  not_permitted: messageKey('alert.issue.reason.notPermitted'),
+  repository_unavailable: messageKey('alert.issue.reason.repositoryUnavailable'),
+  refused: messageKey('alert.issue.reason.refused'),
+  limited: messageKey('alert.issue.reason.limited'),
+  unreachable: messageKey('alert.issue.reason.unreachable'),
+}
+
+/** The message key that says why an issue was not created, when the API named a known reason. */
+export function issueReasonKey(error: unknown): string | undefined {
+  const reason = error instanceof ApiError ? error.problem?.reason : undefined
+  return reason && byReason[reason]
 }

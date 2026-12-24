@@ -213,6 +213,15 @@
         "description": "Beschreibung",
         "labels": "Labels",
         "judgment": "Einschätzung"
+      },
+      "reason": {
+        "unclear": "GitHub hat nicht eindeutig geantwortet, das Issue kann also angelegt sein. Sieh im Repository nach, bevor du es erneut anlegst.",
+        "issuesOff": "Issues sind in diesem Repository abgeschaltet.",
+        "notPermitted": "Die GitHub-App darf in diesem Repository keine Issues anlegen.",
+        "repositoryUnavailable": "Das Repository ist für die GitHub-App nicht verfügbar.",
+        "refused": "GitHub hat den Titel oder den Text nicht angenommen.",
+        "limited": "GitHub begrenzt die Anfragen. Versuche es später erneut.",
+        "unreachable": "GitHub hat nicht geantwortet. Es wurde kein Issue angelegt."
       }
     }
   },

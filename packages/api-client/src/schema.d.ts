@@ -951,6 +951,13 @@ export interface components {
             code: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "rate_limited" | "channel_failed" | "target_failed" | "unavailable" | "internal";
             /** @example The interval is at least 30 seconds. */
             detail?: string;
+            /**
+             * @description Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+             *     With `unclear` the issue may exist, with every other value there is none.
+             * @example issues_off
+             * @enum {string}
+             */
+            reason?: "unclear" | "issues_off" | "not_permitted" | "repository_unavailable" | "refused" | "limited" | "unreachable";
         };
         Me: {
             /**

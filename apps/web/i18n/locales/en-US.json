@@ -213,6 +213,15 @@
         "description": "Description",
         "labels": "Labels",
         "judgment": "Judgment"
+      },
+      "reason": {
+        "unclear": "GitHub did not answer clearly, so the issue may exist. Look in the repository before you create it again.",
+        "issuesOff": "Issues are switched off in this repository.",
+        "notPermitted": "The GitHub App may not create issues in this repository.",
+        "repositoryUnavailable": "The repository is not available to the GitHub App.",
+        "refused": "GitHub did not accept the title or the text.",
+        "limited": "GitHub limits the requests. Try again later.",
+        "unreachable": "GitHub did not answer. No issue was created."
       }
     }
   },

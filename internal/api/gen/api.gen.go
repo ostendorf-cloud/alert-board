@@ -245,6 +245,39 @@ func (e ProblemCode) Valid() bool {
 	}
 }
 
+// Defines values for ProblemReason.
+const (
+	IssuesOff             ProblemReason = "issues_off"
+	Limited               ProblemReason = "limited"
+	NotPermitted          ProblemReason = "not_permitted"
+	Refused               ProblemReason = "refused"
+	RepositoryUnavailable ProblemReason = "repository_unavailable"
+	Unclear               ProblemReason = "unclear"
+	Unreachable           ProblemReason = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the ProblemReason enum.
+func (e ProblemReason) Valid() bool {
+	switch e {
+	case IssuesOff:
+		return true
+	case Limited:
+		return true
+	case NotPermitted:
+		return true
+	case Refused:
+		return true
+	case RepositoryUnavailable:
+		return true
+	case Unclear:
+		return true
+	case Unreachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Severity.
 const (
 	Critical Severity = "critical"
@@ -886,6 +919,13 @@ type Problem struct {
 	// Detail Example: The interval is at least 30 seconds.
 	Detail *string `json:"detail,omitempty"`
 
+	// Reason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+	// With `unclear` the issue may exist, with every other value there is none.
+	//
+	//
+	// Example: issues_off
+	Reason *ProblemReason `json:"reason,omitempty"`
+
 	// Status Example: 404
 	Status int `json:"status"`
 
@@ -897,6 +937,12 @@ type Problem struct {
 //
 // Example: not_found
 type ProblemCode string
+
+// ProblemReason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
+// With `unclear` the issue may exist, with every other value there is none.
+//
+// Example: issues_off
+type ProblemReason string
 
 // Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
 // `info` is for information, `unknown` means the source gave no severity that alert-board knows.

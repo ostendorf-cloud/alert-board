@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ApiError, type AlertDetail, type Target } from '@alert-board/api-client'
+import type { AlertDetail, Target } from '@alert-board/api-client'
 
 // Creates an issue from an alert. The text is built when the dialog opens and then belongs to the
 // person: a live update of the alert changes nothing in it.
@@ -18,12 +18,8 @@ const form = reactive({ target: '', title: '', text: '' })
 const options = ref<{ value: string; label: string }[]>([])
 const titleError = ref<string>()
 const failure = ref<unknown>(null)
-/** What GitHub refused, as the server says it. */
-const reason = computed(() =>
-  failure.value instanceof ApiError && failure.value.code === 'target_failed'
-    ? failure.value.problem?.detail
-    : undefined,
-)
+/** Why GitHub got no issue, in the language of the page. */
+const reason = computed(() => issueReasonKey(failure.value))
 
 watch(open, (value) => {
   if (!value) return
@@ -82,7 +78,7 @@ async function submit() {
     :failure="failure"
     @submit="submit"
   >
-    <p v-if="reason" class="text-sm break-words text-destructive">{{ reason }}</p>
+    <p v-if="reason" class="text-sm break-words text-destructive">{{ t(reason) }}</p>
     <SelectField v-model="form.target" :label="t('alert.issue.repository')" :options="options" />
     <TextField
       v-model="form.title"

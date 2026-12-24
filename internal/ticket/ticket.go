@@ -74,20 +74,20 @@ var (
 	ErrLimited = errors.New("too many requests")
 )
 
-// FailedError says why GitHub got no issue, or that it may have got one. The text is for the
-// person and holds nothing of the answer.
-type FailedError struct{ Reason string }
+// FailedError says why GitHub got no issue, or that it may have got one. Both fields are fixed
+// values that hold nothing of the answer: Code for a program, Reason in English for a person.
+type FailedError struct{ Code, Reason string }
 
 func (e *FailedError) Error() string { return e.Reason }
 
-const (
-	reasonUnclear     = "GitHub did not answer clearly, so the issue may exist. Look in the repository before you create it again."
-	reasonOff         = "Issues are switched off in this repository."
-	reasonForbidden   = "The GitHub App may not create issues in this repository."
-	reasonUnavailable = "The repository is not available to the GitHub App."
-	reasonRefused     = "GitHub did not accept the title or the text."
-	reasonLimited     = "GitHub limits the requests. Try again later."
-	reasonUnreachable = "GitHub did not answer. No issue was created."
+var (
+	failedUnclear     = FailedError{"unclear", "GitHub did not answer clearly, so the issue may exist. Look in the repository before you create it again."}
+	failedOff         = FailedError{"issues_off", "Issues are switched off in this repository."}
+	failedForbidden   = FailedError{"not_permitted", "The GitHub App may not create issues in this repository."}
+	failedUnavailable = FailedError{"repository_unavailable", "The repository is not available to the GitHub App."}
+	failedRefused     = FailedError{"refused", "GitHub did not accept the title or the text."}
+	failedLimited     = FailedError{"limited", "GitHub limits the requests. Try again later."}
+	failedUnreachable = FailedError{"unreachable", "GitHub did not answer. No issue was created."}
 )
 
 var repositoryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
@@ -369,7 +369,8 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 	if errors.Is(err, github.ErrUnclear) {
 		s.log(ctx, target.ID, err)
 		s.publish(ctx, organizationID)
-		return Ticket{}, &FailedError{Reason: reasonUnclear}
+		failed := failedUnclear
+		return Ticket{}, &failed
 	}
 	if err != nil {
 		s.log(ctx, target.ID, err)
@@ -377,7 +378,10 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 		if rerr := q.ReleaseTicket(ctx, release); rerr != nil {
 			return Ticket{}, fmt.Errorf("release the ticket: %w", rerr)
 		}
-		return Ticket{}, &FailedError{Reason: reason(err)}
+		// A retry removes the unconfirmed entry that open pages still show.
+		s.publish(ctx, organizationID)
+		failed := failure(err)
+		return Ticket{}, &failed
 	}
 	row, err := q.ConfirmTicket(ctx, sqlcgen.ConfirmTicketParams{
 		OrganizationID: organizationID, ID: claim.ID, Repository: repository, Number: issue.Number, Url: issue.URL,
@@ -407,28 +411,28 @@ func (s *Service) send(ctx context.Context, target sqlcgen.Target, d Draft) (str
 	return repo.Name, issue, err
 }
 
-// reason says why there is no issue.
-func reason(err error) string {
+// failure says why there is no issue.
+func failure(err error) FailedError {
 	if errors.Is(err, github.ErrNotAvailable) {
-		return reasonUnavailable
+		return failedUnavailable
 	}
 	var status *github.StatusError
 	if !errors.As(err, &status) {
-		return reasonUnreachable
+		return failedUnreachable
 	}
 	switch {
 	case status.Limited:
-		return reasonLimited
+		return failedLimited
 	case status.Status == http.StatusGone:
-		return reasonOff
+		return failedOff
 	case status.Status == http.StatusForbidden:
-		return reasonForbidden
+		return failedForbidden
 	case status.Status == http.StatusUnauthorized, status.Status == http.StatusNotFound:
-		return reasonUnavailable
+		return failedUnavailable
 	case status.Status == http.StatusUnprocessableEntity:
-		return reasonRefused
+		return failedRefused
 	default:
-		return reasonUnreachable
+		return failedUnreachable
 	}
 }
 
