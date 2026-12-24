@@ -3,7 +3,7 @@
 import type { Alert } from '@alert-board/api-client'
 
 // What the models say about an alert, one entry for each judge. Reasons are text of a model and
-// are shown as plain text.
+// are shown as plain text. Two tokens can have the same name, so the judge is no key of an entry.
 defineProps<{ alert: Alert }>()
 const { t } = useI18n()
 const { dateTime } = useFormat()
@@ -14,8 +14,8 @@ const { dateTime } = useFormat()
     <h2 id="alert-judgments" class="mb-2 font-semibold">{{ t('alert.judgments.title') }}</h2>
     <ul class="divide-y rounded-lg border text-sm">
       <li
-        v-for="judgment in alert.judgments"
-        :key="`${judgment.judge.kind} ${judgment.judge.name}`"
+        v-for="(judgment, index) in alert.judgments"
+        :key="`${judgment.judged_at} ${index}`"
         class="flex flex-col gap-2 p-3"
       >
         <div class="flex flex-wrap justify-between gap-2">

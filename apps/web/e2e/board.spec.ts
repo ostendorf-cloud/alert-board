@@ -121,6 +121,23 @@ test.describe('board', () => {
     await expect(page.getByRole('region', { name: 'Judgments' })).toHaveCount(0)
   })
 
+  test('shows the judgments of two tokens with the same name', async ({ page, request }) => {
+    await page.goto('/en-US')
+    await request.post(`${apiOrigin}/__mock/namesake`)
+    await page.getByRole('link', { name: /requests fail/ }).click()
+    const entries = page.getByRole('region', { name: 'Judgments' }).getByRole('heading', { level: 3 })
+    const names = [
+      'Model claude-haiku-5-5',
+      'External model with the token Model',
+      'External model with the token Model',
+      'External model with the token Other',
+    ]
+    await expect(entries).toHaveText(names)
+    // A live update that moves entries leaves stale ones behind when two of them share a key.
+    await request.post(`${apiOrigin}/__mock/reorder`)
+    await expect(entries).toHaveText(names.toReversed())
+  })
+
   test('fits a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/en-US')

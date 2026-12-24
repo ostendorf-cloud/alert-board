@@ -74,6 +74,20 @@ createServer(async (request, response) => {
       })
       publish('alerts')
     }
+    if (action === 'namesake') {
+      // A second token with the name of the first one judged too.
+      const judged = state.alerts[0]!
+      const external = judged.judgments.find((j) => j.judge.kind === 'api_token')!
+      judged.judgments.push(
+        { ...external, reason: 'The replaced token judged too.' },
+        { ...external, judge: { kind: 'api_token', name: 'Other' } },
+      )
+    }
+    if (action === 'reorder') {
+      // All of them judged again, so the newest first is now the other way around.
+      state.alerts[0]!.judgments.reverse()
+      publish('alerts')
+    }
     return send(response, 204)
   }
 
