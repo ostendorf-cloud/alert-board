@@ -10,11 +10,13 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ostendorf-cloud/alert-board/internal/ai"
+	"github.com/ostendorf-cloud/alert-board/internal/github"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
 )
@@ -57,6 +59,8 @@ type Service struct {
 	TrustedProxyHeader string
 	// AI are the settings of the model that sorts alerts. An empty provider means that sorting is off.
 	AI ai.Settings
+	// GitHub is the GitHub App that creates issues. The zero value means that there is none.
+	GitHub github.Settings
 	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
 	SummaryTime time.Duration
 }
@@ -145,6 +149,40 @@ func (r *reader) model() ai.Settings {
 	return s
 }
 
+// gitHubApp reads the settings of the GitHub App: all four or none. No error quotes the key.
+func (r *reader) gitHubApp() github.Settings {
+	s := github.Settings{
+		Slug:         r.value("GITHUB_APP_SLUG"),
+		ClientID:     r.value("GITHUB_APP_CLIENT_ID"),
+		ClientSecret: r.optionalSecret("GITHUB_APP_CLIENT_SECRET"),
+	}
+	key := r.optionalSecret("GITHUB_APP_PRIVATE_KEY")
+	if s.Slug == "" && s.ClientID == "" && s.ClientSecret == "" && key == "" {
+		return github.Settings{}
+	}
+	for name, set := range map[string]bool{
+		"GITHUB_APP_SLUG": s.Slug != "", "GITHUB_APP_CLIENT_ID": s.ClientID != "",
+		"GITHUB_APP_CLIENT_SECRET": s.ClientSecret != "", "GITHUB_APP_PRIVATE_KEY": key != "",
+	} {
+		if !set {
+			r.fail(name, "is required with the other settings of the GitHub App")
+		}
+	}
+	if s.Slug != "" && !appSlug.MatchString(s.Slug) {
+		r.fail("GITHUB_APP_SLUG", "want the name of the App as in its address, got %q", s.Slug)
+	}
+	if key != "" {
+		parsed, err := github.ParseKey(key)
+		if err != nil {
+			r.fail("GITHUB_APP_PRIVATE_KEY", "%v", err)
+		}
+		s.Key = parsed
+	}
+	return s
+}
+
+var appSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
 // timeOfDay reads a time of the day as HH:MM.
 func (r *reader) timeOfDay(name string, fallback time.Duration) time.Duration {
 	v := r.value(name)
@@ -216,6 +254,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		SessionTTL:         r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader: r.value("TRUSTED_PROXY_HEADER"),
 		AI:                 r.model(),
+		GitHub:             r.gitHubApp(),
 		SummaryTime:        r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
 	}
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")

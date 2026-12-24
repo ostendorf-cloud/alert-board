@@ -5,6 +5,8 @@ package httpserver_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -27,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
+	"github.com/ostendorf-cloud/alert-board/internal/github"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
 	"github.com/ostendorf-cloud/alert-board/internal/judge"
@@ -35,6 +38,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/oidcstub"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/telemetry"
+	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
@@ -224,9 +228,14 @@ type fixture struct {
 	bus        *events.Bus
 	// sorting, judge and model are set by sort.
 	sorting bool
-	judge   *judge.Service
-	model   *modelStub
-	budget  int64
+	// github is the fake of the GitHub App. noApp builds a server without one.
+	github *githubStub
+	app    *github.Client
+	cipher *seal.Cipher
+	noApp  bool
+	judge  *judge.Service
+	model  *modelStub
+	budget int64
 }
 
 const modelKey = "sk-very-secret-model-key"
@@ -306,6 +315,18 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.cipher = cipher
+	f.github = newGitHubStub()
+	githubServer := httptest.NewServer(f.github)
+	t.Cleanup(githubServer.Close)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.app = github.New(github.Options{
+		Settings: github.Settings{Slug: "board", ClientID: "Iv1.example", ClientSecret: "app-secret", Key: key},
+		WebURL:   githubServer.URL, APIURL: githubServer.URL, Now: f.clock.Now,
+	})
 	f.heartbeats = heartbeat.New(pool, f.clock.Now)
 	f.notify = notify.New(notify.Options{Pool: pool, Cipher: cipher, AppURL: appURL, TelegramURL: telegramServer.URL, Now: f.clock.Now})
 	f.bus = events.NewBus(pool, f.logger)
@@ -321,8 +342,13 @@ func (f *fixture) build(allowed ...string) http.Handler {
 	if err != nil {
 		panic(err)
 	}
+	app := f.app
+	if f.noApp {
+		app = nil
+	}
 	return httpserver.New(httpserver.Options{
-		Logger: f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
+		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now}),
+		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
 			mu.Lock()
 			defer mu.Unlock()

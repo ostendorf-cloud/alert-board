@@ -210,6 +210,32 @@ type SummaryMessage struct {
 	UpdatedAt      time.Time
 }
 
+type Target struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Kind           string
+	Repository     string
+	RepositoryID   int64
+	InstallationID int64
+	DeletedAt      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type Ticket struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+	EpisodeID      uuid.UUID
+	TargetID       uuid.UUID
+	Repository     string
+	Number         *int64
+	Url            *string
+	RequestedAt    time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type User struct {
 	ID        uuid.UUID
 	Issuer    string

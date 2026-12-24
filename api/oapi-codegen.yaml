@@ -7,4 +7,4 @@ generate:
   strict-server: true
 output-options:
   # These routes are mounted by hand: cookies and redirects, a stream, raw bodies.
-  exclude-tags: [auth, events, intake, pings]
+  exclude-tags: [auth, events, github, intake, pings]

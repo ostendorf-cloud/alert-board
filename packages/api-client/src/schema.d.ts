@@ -304,6 +304,153 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the targets
+         * @description The repositories in which a person can create issues. `github_install_url` is present only
+         *     when the server has a GitHub App. It needs a session.
+         */
+        get: operations["listTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/targets/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start to add a GitHub repository
+         * @description Returns the address at GitHub where the person confirms who they are. The repository is saved
+         *     when GitHub returns to `/v1/github/callback`, and only when the GitHub App is installed on it
+         *     and the person has write access. It needs a session. At most 10 calls per minute and
+         *     organization.
+         */
+        post: operations["addGitHubTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/targets/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The target.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                target_id: components["parameters"]["target_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a target
+         * @description No new issue can be created there. The tickets stay. It needs a session.
+         */
+        delete: operations["deleteTarget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/alerts/{alert_id}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an issue from an alert
+         * @description Creates an issue in the repository of the target and links it to the latest episode of the
+         *     alert. There is one ticket per episode and target: a second call answers `409`. Everyone who
+         *     can read the repository can read the title and the text.
+         *
+         *     `502` with the code `target_failed` means that the issue was not created, or, when GitHub did
+         *     not answer clearly, that it may exist. In the second case the alert has a ticket without
+         *     `url`, and the call can be repeated one minute later. The server never repeats it by itself.
+         *     It needs a session. At most 10 calls per minute and organization.
+         */
+        post: operations["createTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/github/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return from GitHub
+         * @description The return address of the GitHub App. It needs the session that started the call. It saves
+         *     the repository and redirects to the page Issues of the web app with `added=1`, or with
+         *     `error` as `denied`, `not_available` or `failed`.
+         */
+        get: operations["finishGitHubTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/summary": {
         parameters: {
             query?: never;
@@ -801,7 +948,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "rate_limited" | "channel_failed" | "unavailable" | "internal";
+            code: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "rate_limited" | "channel_failed" | "target_failed" | "unavailable" | "internal";
             /** @example The interval is at least 30 seconds. */
             detail?: string;
         };
@@ -1143,11 +1290,123 @@ export interface components {
         };
         AlertDetail: components["schemas"]["Alert"] & {
             episodes: components["schemas"]["Episode"][];
+            /** @description What was created from this alert, the newest first. */
+            tickets: components["schemas"]["Ticket"][];
         };
         AlertList: {
             items: components["schemas"]["Alert"][];
             /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
+        };
+        /**
+         * @description What a target is.
+         * @example github
+         * @enum {string}
+         */
+        TargetKind: "github";
+        Target: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            kind: components["schemas"]["TargetKind"];
+            /**
+             * @description The repository as `owner/name`.
+             * @example example/shop
+             */
+            repository: string;
+            /**
+             * Format: date-time
+             * @example 2026-01-01T10:00:00Z
+             */
+            created_at: string;
+        };
+        TargetList: {
+            items: components["schemas"]["Target"][];
+            /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
+            next_cursor?: string;
+            /**
+             * @description Where to install the GitHub App. Absent when the server has no App.
+             * @example https://github.com/apps/alert-board-example/installations/new
+             */
+            github_install_url?: string;
+        };
+        GitHubTargetCreate: {
+            /**
+             * @description As `owner/name`.
+             * @example example/shop
+             */
+            repository: string;
+            /**
+             * @description The language of the web app to return to.
+             * @default en-US
+             * @example en-US
+             * @enum {string}
+             */
+            locale: "en-US" | "de-DE";
+        };
+        GitHubAuthorization: {
+            /**
+             * @description The page of GitHub to send the browser to.
+             * @example https://github.com/login/oauth/authorize?client_id=example
+             */
+            authorize_url: string;
+        };
+        /** @description The link from an episode of an alert to what was created in a target. */
+        Ticket: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            episode_id: string;
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            target_id: string;
+            kind: components["schemas"]["TargetKind"];
+            /**
+             * @description The repository when the ticket was created.
+             * @example example/shop
+             */
+            repository: string;
+            /**
+             * Format: int64
+             * @description The number of the issue. Absent while GitHub has not confirmed it.
+             * @example 12
+             */
+            number?: number;
+            /**
+             * @description The page of the issue. Absent while GitHub has not confirmed it.
+             * @example https://github.com/example/shop/issues/12
+             */
+            url?: string;
+            /**
+             * Format: date-time
+             * @description When the issue was last asked for.
+             * @example 2026-01-01T10:00:00Z
+             */
+            created_at: string;
+        };
+        TicketCreate: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            target_id: string;
+            /** @example Pod is crash looping */
+            title: string;
+            /**
+             * @description Markdown.
+             * @example The pod shop/api restarted 5 times.
+             */
+            body: string;
         };
         /**
          * @description Which program delivers.
@@ -1473,6 +1732,11 @@ export interface components {
          * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
          */
         channel_id: string;
+        /**
+         * @description The target.
+         * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+         */
+        target_id: string;
         /**
          * @description The API token.
          * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -1911,6 +2175,198 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             429: components["responses"]["TooManyWrongTokens"];
+        };
+    };
+    listTargets: {
+        parameters: {
+            query?: {
+                /** @description The most items of one page. */
+                limit?: components["parameters"]["limit"];
+                /** @description The `next_cursor` of the page before. */
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    addGitHubTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "repository": "example/shop"
+                 *     }
+                 */
+                "application/json": components["schemas"]["GitHubTargetCreate"];
+            };
+        };
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubAuthorization"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    deleteTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The target.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                target_id: components["parameters"]["target_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The target is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    createTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The alert.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                alert_id: components["parameters"]["alert_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "target_id": "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e",
+                 *       "title": "Pod is crash looping",
+                 *       "body": "The pod shop/api restarted 5 times."
+                 *     }
+                 */
+                "application/json": components["schemas"]["TicketCreate"];
+            };
+        };
+        responses: {
+            /** @description The created ticket. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    finishGitHubTarget: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The value that the start sent to GitHub.
+                 * @example k3n9
+                 */
+                state?: string;
+                /**
+                 * @description The one-time code of GitHub.
+                 * @example 9d1f
+                 */
+                code?: string;
+                /**
+                 * @description Set by GitHub when the person does not confirm.
+                 * @example access_denied
+                 */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the web app. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getSummary: {

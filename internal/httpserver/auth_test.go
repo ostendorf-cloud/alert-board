@@ -133,7 +133,7 @@ func readable(r route) bool {
 
 func fill(path string, org, other uuid.UUID) string {
 	path = strings.ReplaceAll(path, "{organization_id}", org.String())
-	for _, name := range []string{"{alert_id}", "{source_id}", "{heartbeat_id}", "{channel_id}", "{token_id}"} {
+	for _, name := range []string{"{alert_id}", "{source_id}", "{heartbeat_id}", "{channel_id}", "{token_id}", "{target_id}"} {
 		path = strings.ReplaceAll(path, name, other.String())
 	}
 	return path
@@ -179,17 +179,20 @@ func TestOrganizationsAreApart(t *testing.T) {
 	token := decode[gen.TokenSecret](t, a.send(t, http.MethodPost, a.path("tokens"), map[string]any{"name": "Model"}), http.StatusCreated)
 	want(t, f.deliver(t, src, fire("f1", "firing", f.clock.Now(), f.clock.Now())), http.StatusNoContent)
 	id := a.alerts(t, "")[0].Id
+	a.add(t, "example/shop", "ada")
+	target := a.targets(t)[0].Id
 
 	ids := map[string]uuid.UUID{
 		"{alert_id}": id, "{source_id}": src.Source.Id, "{heartbeat_id}": hb.Heartbeat.Id,
-		"{channel_id}": ch.Id, "{token_id}": token.Token.Id,
+		"{channel_id}": ch.Id, "{token_id}": token.Token.Id, "{target_id}": target,
 	}
 	bodies := map[string]any{
 		"POST sources": map[string]any{"kind": "alertmanager", "name": "x"}, "PATCH sources": map[string]any{"name": "x"},
 		"POST heartbeats": map[string]any{"name": "x", "interval_seconds": 60, "grace_seconds": 0}, "PATCH heartbeats": map[string]any{"paused": true},
 		"POST channels":  map[string]any{"name": "x", "chat_id": "1", "language": "en-US", "bot_token": botToken},
 		"PATCH channels": map[string]any{"name": "x"}, "POST tokens": map[string]any{"name": "x"},
-		"POST alerts": map[string]any{"until": f.clock.Now().Add(time.Hour)},
+		"POST alerts":  map[string]any{"until": f.clock.Now().Add(time.Hour)},
+		"POST targets": map[string]any{"repository": "example/shop"},
 	}
 	checked := 0
 	for _, r := range contract(t) {
@@ -211,7 +214,11 @@ func TestOrganizationsAreApart(t *testing.T) {
 		}
 		kind := strings.Split(r.path, "/")[4]
 		for _, target := range targets {
-			rec := b.send(t, r.method, target, bodies[r.method+" "+kind])
+			body := bodies[r.method+" "+kind]
+			if strings.HasSuffix(r.path, "/tickets") {
+				body = map[string]any{"target_id": ids["{target_id}"], "title": "x", "body": ""}
+			}
+			rec := b.send(t, r.method, target, body)
 			status := http.StatusNotFound
 			// No session writes a judgment, also not in the own organization.
 			if strings.HasSuffix(r.path, "/judgments") && strings.Contains(target, b.org.String()) {
@@ -226,7 +233,7 @@ func TestOrganizationsAreApart(t *testing.T) {
 	if checked < 20 {
 		t.Errorf("only %d requests checked", checked)
 	}
-	for _, list := range []string{"sources", "heartbeats", "channels", "tokens", "alerts"} {
+	for _, list := range []string{"sources", "heartbeats", "channels", "tokens", "alerts", "targets"} {
 		rec := b.send(t, http.MethodGet, b.path(list), nil)
 		if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `"items":[]`) {
 			t.Errorf("list of %s of the other organization = %d %s", list, rec.Code, body)

@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/dbwait"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
+	"github.com/ostendorf-cloud/alert-board/internal/github"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
 	"github.com/ostendorf-cloud/alert-board/internal/judge"
@@ -30,6 +31,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/telemetry"
+	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 	"github.com/ostendorf-cloud/alert-board/internal/worker"
 )
 
@@ -174,6 +176,11 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	heartbeats := heartbeat.New(pool, nil)
 	messages := notify.New(notify.Options{Pool: pool, Cipher: cipher, AppURL: service.AppURL})
 	bus := events.NewBus(pool, logger)
+	var app *github.Client
+	if service.GitHub.ClientID != "" {
+		app = github.New(github.Options{Settings: service.GitHub})
+	}
+	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, PublicURL: service.PublicURL, Logger: logger})
 	var sorting *worker.Sorting
 	if service.AI.Provider != "" {
 		model := ai.New(ai.Options{
@@ -190,7 +197,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{ //nolint:contextcheck // The router only registers counters with a context of its own when none is given.
 		Logger: logger, MeterProvider: tel.MeterProvider, Metrics: counters, Lifecycle: lifecycle,
-		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus,
+		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus, Tickets: tickets,
 		PublicURL: service.PublicURL, AppURL: service.AppURL, AllowedHosts: service.AllowedHosts,
 		TrustedProxyHeader: service.TrustedProxyHeader, Sorting: sorting != nil,
 	})
