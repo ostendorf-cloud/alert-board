@@ -62,7 +62,7 @@
     },
     "api": {
       "title": "Eine API für dein Modell",
-      "text": "Ein Token liest Alerts, Heartbeats und die Übersicht, für ein Skript oder ein Modell. Mit eigenem Zugriff schreibt er auch Einschätzungen. api/openapi.yaml beschreibt jedes Feld."
+      "text": "Ein Token liest Alerts, Heartbeats und die Übersicht, für ein Skript oder ein Modell. Mit eigenem Zugriff schreibt er auch Einschätzungen. Ein MCP-Client liest dasselbe über /mcp. api/openapi.yaml beschreibt jedes Feld."
     },
     "states": {
       "title": "Stille heißt nicht gesund",

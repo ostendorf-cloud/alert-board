@@ -28,7 +28,7 @@ alert-board collects the alerts of Alertmanager and Uptime Kuma on one board. Yo
 - Telegram gets a message when an alert opens and when it is resolved.
 - A person acknowledges an alert, or silences it until a time.
 - With a GitHub App set up, a person creates a GitHub issue from an alert.
-- A model reads alerts and Heartbeats with an API token.
+- A model reads alerts and Heartbeats with an API token, through the API or MCP.
 - With a model provider set, only the alerts that need a person send at once. The others arrive in a daily summary.
 
 Alertmanager stays the better tool for routing, inhibition and silences by label, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what alert-board leaves out.
