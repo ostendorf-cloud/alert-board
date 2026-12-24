@@ -342,9 +342,12 @@ func TestSortingKeepsTheSwitchOfASource(t *testing.T) {
 	f.clock.Advance(time.Hour)
 	f.sendDue(t)
 	f.wantSent(t)
-	got := decode[gen.Summary](t, p.send(t, http.MethodGet, p.path("summary")+"?since=2000-01-01T00:00:00Z&until=2000-01-02T00:00:00Z", nil), http.StatusOK)
-	if len(got.Items) != 0 {
-		t.Errorf("items of another period = %+v", got.Items)
+	got := decode[gen.Summary](t, p.send(t, http.MethodGet, p.path("summary"), nil), http.StatusOK)
+	if got.Counts.NotSent != 1 || len(got.Items) != 1 {
+		t.Fatalf("summary = %+v", got)
+	}
+	if item := got.Items[0]; item.AlertId != a.Id || item.Sent || len(item.Judgments) != 2 {
+		t.Errorf("item = %+v", item)
 	}
 }
 
