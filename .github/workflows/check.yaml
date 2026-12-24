@@ -2,7 +2,8 @@
 #
 # One job per check, named like the check. Each job runs exactly one task, the same one a person
 # runs locally. The first job lists the checks that the changed files can affect, and a check job
-# is skipped when it is not in the list. A push to the default branch runs every check, and so does
+# is skipped when it is not in the list. The release pull request, from the branch release-me/main
+# of this repository, runs every check. A push to the default branch runs every check, and so does
 # every run in which the first job does not succeed.
 #
 # Variables and secrets: none. The jobs use only the token of the run.
@@ -43,11 +44,17 @@ jobs:
         with:
           install_args: python
       - id: affected
-        run: python scripts/affected_checks.py --base "$BASE" --head "$HEAD" --event "$EVENT"
+        run: >-
+          python scripts/affected_checks.py --base "$BASE" --head "$HEAD" --event "$EVENT"
+          --repository "$REPOSITORY" --head-ref="$HEAD_REF"
+          --head-repository="$HEAD_REPOSITORY"
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
 
   agents-md:
     needs: affected
