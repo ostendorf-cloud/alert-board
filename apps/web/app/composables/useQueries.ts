@@ -119,6 +119,30 @@ export function useChannelsQuery() {
   })
 }
 
+/** The repositories of the organization, and where to install the GitHub App when one is set up. */
+export function useTargetsQuery() {
+  const { $api } = useNuxtApp()
+  const org = useOrganizationId()
+  return useQuery({
+    key: () => ['targets', org.value],
+    enabled: () => org.value !== '',
+    query: async ({ signal }) => {
+      let installUrl: string | null = null
+      const { items } = await collect(async (cursor) => {
+        const page = body(
+          await $api.GET('/v1/organizations/{organization_id}/targets', {
+            params: { path: { organization_id: org.value }, query: { limit: 200, cursor } },
+            signal,
+          }),
+        )
+        installUrl = page.github_install_url ?? null
+        return page
+      })
+      return { items, installUrl: installUrl as string | null }
+    },
+  })
+}
+
 export function useTokensQuery() {
   const { $api } = useNuxtApp()
   const org = useOrganizationId()

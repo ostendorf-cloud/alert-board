@@ -14,6 +14,7 @@ const byCode: Record<ErrorCode, string> = {
   too_large: messageKey('errors.code.tooLarge'),
   rate_limited: messageKey('errors.code.rateLimited'),
   channel_failed: messageKey('errors.code.channelFailed'),
+  target_failed: messageKey('errors.code.targetFailed'),
   unavailable: messageKey('errors.code.unavailable'),
   internal: messageKey('errors.code.server'),
 }

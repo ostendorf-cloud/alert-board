@@ -14,7 +14,8 @@
     "sources": "Sources",
     "notifications": "Notifications",
     "tokens": "API tokens",
-    "settings": "Settings"
+    "settings": "Settings",
+    "issues": "Issues"
   },
   "userMenu": {
     "label": "Open your menu",
@@ -186,6 +187,33 @@
       "tooFar": "Choose a time at most 30 days from now.",
       "done": "The alert is silenced until {time}.",
       "ended": "The alert is no longer silenced."
+    },
+    "issue": {
+      "action": "Create GitHub issue",
+      "title": "Create a GitHub issue",
+      "text": "Check the text before you send it. Everyone who can read the repository can read the title and the text.",
+      "repository": "Repository",
+      "field": {
+        "title": "Title",
+        "text": "Text"
+      },
+      "done": "The issue {name} is created.",
+      "section": "GitHub issues",
+      "requested": "Asked for {time}",
+      "unconfirmed": "GitHub did not confirm an issue in {repository}. Look in the repository first. After one minute you can create it again.",
+      "look": "Open the issues of {repository}",
+      "again": "Create again",
+      "words": {
+        "severity": "Severity",
+        "source": "Source",
+        "started": "Started",
+        "ended": "Ended",
+        "sourceLink": "Link of the source",
+        "boardLink": "Alert on the board",
+        "description": "Description",
+        "labels": "Labels",
+        "judgment": "Judgment"
+      }
     }
   },
   "actions": {
@@ -434,7 +462,8 @@
       "rateLimited": "Too many requests. Wait a minute, then try again.",
       "channelFailed": "Telegram did not accept the message. Check the bot token and the chat ID.",
       "unavailable": "The server cannot do this right now. Try again in a moment.",
-      "server": "The API reported an error. Try again in a moment."
+      "server": "The API reported an error. Try again in a moment.",
+      "targetFailed": "GitHub did not confirm the issue. If the alert shows an unconfirmed entry, look in the repository before you create the issue again."
     },
     "settings": {
       "title": "The settings are missing",
@@ -447,6 +476,42 @@
     "page": {
       "title": "This page does not exist",
       "text": "The address has no page in this app. Go to the board and continue from there."
+    }
+  },
+  "issues": {
+    "title": "Issues",
+    "text": "The GitHub repositories in which you can create an issue from an alert. The button is on the page of each alert.",
+    "install": "Install the GitHub App",
+    "installHint": "Install the App on a repository at GitHub before you add it here.",
+    "added": "The repository is added.",
+    "failure": {
+      "denied": "You did not confirm at GitHub, so nothing was added. Add the repository again and confirm.",
+      "notAvailable": "The repository was not added. Install the GitHub App on it, and check that your GitHub account has write access to it.",
+      "failed": "GitHub did not finish adding the repository. Add it again."
+    },
+    "empty": {
+      "title": "No repositories yet",
+      "text": "Install the GitHub App on a repository, then add the repository here."
+    },
+    "notSetUp": {
+      "title": "GitHub is not set up",
+      "text": "The operator of this installation has to register a GitHub App and set it on the server.",
+      "guide": "Read how to set it up"
+    },
+    "add": {
+      "action": "Add repository",
+      "title": "Add a repository",
+      "text": "GitHub asks you to confirm who you are. You need write access to the repository.",
+      "field": "Repository",
+      "hint": "Enter owner and name, for example example/shop.",
+      "invalid": "Enter the repository as owner/name.",
+      "submit": "Continue at GitHub"
+    },
+    "delete": {
+      "action": "Remove repository",
+      "title": "Remove the repository {name}?",
+      "text": "You can no longer create issues in it from here. The links of the alerts stay.",
+      "done": "The repository is removed."
     }
   }
 }

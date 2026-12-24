@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { HeartPulse, KeyRound, LayoutList, Plug, Send } from '@lucide/vue'
+import { CircleDot, HeartPulse, KeyRound, LayoutList, Plug, Send } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -11,6 +11,7 @@ const items = [
   { to: '/heartbeats', icon: HeartPulse, labelKey: 'nav.heartbeats' },
   { to: '/sources', icon: Plug, labelKey: 'nav.sources' },
   { to: '/notifications', icon: Send, labelKey: 'nav.notifications' },
+  { to: '/issues', icon: CircleDot, labelKey: 'nav.issues' },
   { to: '/tokens', icon: KeyRound, labelKey: 'nav.tokens' },
 ]
 

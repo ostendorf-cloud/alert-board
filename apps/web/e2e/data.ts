@@ -21,6 +21,7 @@ export interface State {
   sources: Schemas['Source'][]
   heartbeats: Schemas['Heartbeat'][]
   channels: Schemas['Channel'][]
+  targets: Schemas['Target'][]
   tokens: Schemas['Token'][]
 }
 
@@ -52,6 +53,7 @@ export function seed(now: number, apiUrl: string): State {
       last_seen_at: ago(seen),
       revision: 1,
       judgments: [],
+      tickets: [],
       episodes: [{ id: id(200 + n), started_at: ago(since) }],
     }
   }
@@ -182,6 +184,7 @@ export function seed(now: number, apiUrl: string): State {
         created_at: ago(60 * 24 * 30),
       },
     ],
+    targets: [{ id: id(50), kind: 'github', repository: 'example/shop', created_at: ago(60 * 24 * 7) }],
     tokens: [
       { id: id(40), name: 'Model', scope: 'judge', created_at: ago(60 * 24 * 7), last_used_at: ago(30) },
     ],
