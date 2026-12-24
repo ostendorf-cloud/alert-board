@@ -16,6 +16,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - Sends a Telegram message when an alert opens and when it is resolved.
 - With a model provider set, holds the alerts that need no person now and lists them in a daily summary. The rules are in [decision 0002](decisions/0002-sort-alerts-with-a-model.md).
 - Shows the open alerts on a board in English and German, and resolves an alert by hand.
+- Lets a person acknowledge an open alert and silence an alert until a time, which holds back its messages. Both stay on the board, and only a person sets them.
 - Lets a token read alerts, Heartbeats and the summary through the API, so that a model reads the same data as the person. A token of the scope `judge` also writes judgments.
 
 ## What it does not do

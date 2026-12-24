@@ -58,7 +58,7 @@
     },
     "messages": {
       "title": "Telegram-Nachrichten",
-      "text": "Ein Alert, der öffnet oder behoben ist, sendet eine Nachricht. Ist ein Modellanbieter gesetzt, senden nur die Alerts sofort, die eine Person brauchen, und die übrigen kommen in einer täglichen Übersicht. Heartbeats senden immer."
+      "text": "Ein Alert, der öffnet oder behoben ist, sendet eine Nachricht. Ist ein Modellanbieter gesetzt, senden nur die Alerts sofort, die eine Person brauchen, und die übrigen kommen in einer täglichen Übersicht. Heartbeats senden immer. Ein Mensch kann einen Alert stummschalten."
     },
     "api": {
       "title": "Eine API für dein Modell",

@@ -14,5 +14,5 @@ alert-board collects the alerts of several sources on one board. Alertmanager an
 ## Limits
 
 - alert-board sends nothing while it is down. Let [Uptime Kuma watch it](/guides/watch-uptime-kuma) and give that monitor a notification that does not go through alert-board.
-- It does not poll a source and writes nothing back. You silence an alert in its source.
+- It does not poll a source and writes nothing back. A silence on the board is not sent to the source.
 - It does not evaluate metrics, route alerts, escalate or plan on-call duty. Alertmanager does that before it sends.

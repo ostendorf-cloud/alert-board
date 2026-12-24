@@ -14,5 +14,5 @@ alert-board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager un
 ## Grenzen
 
 - alert-board schickt nichts, solange es ausgefallen ist. Lass [Uptime Kuma es überwachen](/guides/watch-uptime-kuma) und gib diesem Monitor eine Benachrichtigung, die nicht über alert-board läuft.
-- Es fragt keine Quelle ab und schreibt nichts zurück. Einen Alert schaltest du in seiner Quelle stumm.
+- Es fragt keine Quelle ab und schreibt nichts zurück. Eine Stummschaltung auf dem Board geht nicht an die Quelle.
 - Es wertet keine Metriken aus, leitet keine Alerts weiter, eskaliert nicht und plant keine Rufbereitschaft. Das macht Alertmanager, bevor er sendet.
