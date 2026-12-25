@@ -28,13 +28,6 @@ const (
 	summaryInterval = time.Minute
 )
 
-// Sorting is what runs only while a model sorts the alerts.
-type Sorting struct {
-	Judge *judge.Service
-	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
-	SummaryTime time.Duration
-}
-
 func every(ctx context.Context, interval time.Duration, do func()) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -48,8 +41,9 @@ func every(ctx context.Context, interval time.Duration, do func()) {
 	}
 }
 
-// Run works until ctx ends. sorting is nil while it is off.
-func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *Sorting) {
+// Run works until ctx ends. sorting is nil while it is off. summaryTime is the time of the day in
+// UTC at which the daily summary is sent.
+func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *judge.Service, summaryTime time.Duration) {
 	report := func(what string, err error) {
 		if err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, what, "error", err)
@@ -78,14 +72,20 @@ func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeat
 	if sorting != nil {
 		wg.Go(func() {
 			every(ctx, sendInterval, func() {
-				report("judging alerts failed", sorting.Judge.JudgeDue(ctx))
-			})
-		})
-		wg.Go(func() {
-			every(ctx, summaryInterval, func() {
-				report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), sorting.SummaryTime))
+				report("judging alerts failed", sorting.JudgeDue(ctx))
 			})
 		})
 	}
+	// It runs also while sorting is off, for what a model held before. An old pod of a rolling update
+	// can still hold a message, so it looks again every time.
+	wg.Go(func() {
+		every(ctx, summaryInterval, func() {
+			// First, so that a released message goes out before a summary would list its alert.
+			if sorting == nil {
+				report("releasing the held messages failed", judge.ReleaseHeld(ctx, pool, time.Now()))
+			}
+			report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), summaryTime, sorting != nil))
+		})
+	})
 	wg.Wait()
 }

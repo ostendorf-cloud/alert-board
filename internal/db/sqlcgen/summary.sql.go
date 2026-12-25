@@ -12,6 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
+const carryHeld = `-- name: CarryHeld :exec
+UPDATE notifications c SET summary_message_id = $1::uuid
+WHERE c.organization_id = $2 AND c.id IN (
+    SELECT n.id FROM notifications n
+    JOIN alert_episodes e ON e.organization_id = n.organization_id AND e.id = n.episode_id
+    JOIN alerts a ON a.organization_id = e.organization_id AND a.id = e.alert_id
+    LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
+    LEFT JOIN summary_messages m ON m.organization_id = n.organization_id AND m.id = n.summary_message_id
+    WHERE n.organization_id = $2 AND n.channel_id = $3 AND n.kind = 'opened'
+        AND ((n.state = 'held' AND NOT n.silenced) OR (n.state = 'pending' AND e.created_at >= $4::timestamptz))
+        AND e.created_at < $5::timestamptz
+        AND a.silenced_until IS NULL AND coalesce(s.notify, true)
+        AND (m.id IS NULL OR m.state IN ('failed', 'skipped'))
+)
+`
+
+type CarryHeldParams struct {
+	SummaryMessageID uuid.UUID
+	OrganizationID   uuid.UUID
+	ChannelID        uuid.UUID
+	Since            time.Time
+	Until            time.Time
+}
+
+// Assigns to a summary what it lists for the first time in its channel: every held message of an
+// alert from before its end that no other summary lists, however old, and the waiting ones of its
+// period, which it lists too. A summary that failed lists nothing.
+func (q *Queries) CarryHeld(ctx context.Context, arg CarryHeldParams) error {
+	_, err := q.db.Exec(ctx, carryHeld,
+		arg.SummaryMessageID,
+		arg.OrganizationID,
+		arg.ChannelID,
+		arg.Since,
+		arg.Until,
+	)
+	return err
+}
+
 const claimSummaryMessages = `-- name: ClaimSummaryMessages :many
 UPDATE summary_messages SET next_try_at = $1, updated_at = now()
 WHERE id IN (
@@ -68,19 +106,25 @@ func (q *Queries) ClaimSummaryMessages(ctx context.Context, arg ClaimSummaryMess
 const countPeriod = `-- name: CountPeriod :one
 WITH period AS (
     SELECT o.id FROM alert_episodes o
-    WHERE o.organization_id = $1 AND o.created_at >= $2::timestamptz AND o.created_at < $3::timestamptz
+    WHERE o.organization_id = $1 AND o.created_at >= $3::timestamptz AND o.created_at < $4::timestamptz
     UNION
     SELECT c.id FROM alert_episodes c
-    WHERE c.organization_id = $1 AND c.end_received_at >= $2::timestamptz AND c.end_received_at < $3::timestamptz
+    WHERE c.organization_id = $1 AND c.end_received_at >= $3::timestamptz AND c.end_received_at < $4::timestamptz
+    UNION
+    SELECT n.episode_id FROM notifications n
+    WHERE n.organization_id = $1 AND n.summary_message_id = $2::uuid
 ), counted AS (
-    SELECT e.created_at >= $2::timestamptz AND e.created_at < $3::timestamptz AS opened,
-        CASE WHEN e.end_received_at >= $2::timestamptz AND e.end_received_at < $3::timestamptz
+    SELECT e.created_at >= $3::timestamptz AND e.created_at < $4::timestamptz AS opened,
+        CASE WHEN e.end_received_at >= $3::timestamptz AND e.end_received_at < $4::timestamptz
             THEN e.ending ELSE '' END AS ending,
         NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
-            AND (NOT $4::boolean OR a.silenced_until IS NULL) AS not_sent
+            AND ($2::uuid IS NULL OR a.silenced_until IS NULL OR EXISTS (SELECT 1 FROM notifications n
+                WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.summary_message_id = $2::uuid)) AS not_sent
     FROM period p
     JOIN alert_episodes e ON e.id = p.id
     JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
+    LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
+    WHERE $2::uuid IS NULL OR coalesce(s.notify, true)
 )
 SELECT count(*) FILTER (WHERE opened) AS opened,
     count(*) FILTER (WHERE ending = 'resolved') AS resolved,
@@ -88,15 +132,18 @@ SELECT count(*) FILTER (WHERE opened) AS opened,
     count(*) FILTER (WHERE ending = 'stale') AS stale,
     count(*) FILTER (WHERE ending = 'removed') AS removed,
     count(*) FILTER (WHERE not_sent) AS not_sent,
-    (SELECT count(*) FROM alerts a WHERE a.organization_id = $1 AND a.state = 'open') AS open_now
+    (SELECT count(*) FROM alerts a
+        LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
+        WHERE a.organization_id = $1 AND a.state = 'open'
+            AND ($2::uuid IS NULL OR coalesce(s.notify, true))) AS open_now
 FROM counted
 `
 
 type CountPeriodParams struct {
-	OrganizationID  uuid.UUID
-	Since           time.Time
-	Until           time.Time
-	WithoutSilenced bool
+	OrganizationID   uuid.UUID
+	SummaryMessageID *uuid.UUID
+	Since            time.Time
+	Until            time.Time
 }
 
 type CountPeriodRow struct {
@@ -109,12 +156,14 @@ type CountPeriodRow struct {
 	OpenNow  int64
 }
 
+// Without a summary message it counts the whole board, for the API. With one it counts what that
+// daily summary says, as ListUnsentEpisodes lists it.
 func (q *Queries) CountPeriod(ctx context.Context, arg CountPeriodParams) (CountPeriodRow, error) {
 	row := q.db.QueryRow(ctx, countPeriod,
 		arg.OrganizationID,
+		arg.SummaryMessageID,
 		arg.Since,
 		arg.Until,
-		arg.WithoutSilenced,
 	)
 	var i CountPeriodRow
 	err := row.Scan(
@@ -160,11 +209,24 @@ const listChannelsWithoutSummary = `-- name: ListChannelsWithoutSummary :many
 SELECT c.id, c.organization_id FROM channels c
 WHERE c.deleted_at IS NULL AND c.created_at < $1::timestamptz
     AND NOT EXISTS (SELECT 1 FROM summary_messages m WHERE m.channel_id = c.id AND m.period_end = $1::timestamptz)
-ORDER BY c.id LIMIT $2
+    AND ($2::boolean OR EXISTS (
+        SELECT 1 FROM notifications n
+        JOIN alert_episodes e ON e.organization_id = n.organization_id AND e.id = n.episode_id
+        JOIN alerts a ON a.organization_id = e.organization_id AND a.id = e.alert_id
+        LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
+        LEFT JOIN summary_messages m ON m.organization_id = n.organization_id AND m.id = n.summary_message_id
+        WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
+            AND e.created_at < $1::timestamptz
+            AND a.silenced_until IS NULL AND coalesce(s.notify, true)
+            AND (m.id IS NULL OR m.state IN ('failed', 'skipped'))
+            AND NOT EXISTS (SELECT 1 FROM notifications t
+                WHERE t.organization_id = e.organization_id AND t.episode_id = e.id AND t.state = 'sent')))
+ORDER BY c.id LIMIT $3
 `
 
 type ListChannelsWithoutSummaryParams struct {
 	PeriodEnd time.Time
+	Sorting   bool
 	MaxRows   int32
 }
 
@@ -173,9 +235,11 @@ type ListChannelsWithoutSummaryRow struct {
 	OrganizationID uuid.UUID
 }
 
-// A channel that was created after the end of the period gets none for it.
+// A channel that was created after the end of the period gets none for it. While sorting is off,
+// only a channel with a held alert that no summary listed, and that CarryHeld would take and
+// ListUnsentEpisodes list, gets one.
 func (q *Queries) ListChannelsWithoutSummary(ctx context.Context, arg ListChannelsWithoutSummaryParams) ([]ListChannelsWithoutSummaryRow, error) {
-	rows, err := q.db.Query(ctx, listChannelsWithoutSummary, arg.PeriodEnd, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listChannelsWithoutSummary, arg.PeriodEnd, arg.Sorting, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -285,6 +349,9 @@ WITH period AS (
     UNION
     SELECT c.id FROM alert_episodes c
     WHERE c.organization_id = $3 AND c.end_received_at >= $4::timestamptz AND c.end_received_at < $5::timestamptz
+    UNION
+    SELECT n.episode_id FROM notifications n
+    WHERE n.organization_id = $3 AND n.summary_message_id = $1::uuid
 )
 SELECT coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
 FROM period p
@@ -293,17 +360,19 @@ JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
-    AND (NOT $1::boolean OR a.silenced_until IS NULL)
+    AND coalesce(s.notify, true)
+    AND (a.silenced_until IS NULL OR EXISTS (SELECT 1 FROM notifications n
+        WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.summary_message_id = $1::uuid))
 ORDER BY array_position(ARRAY['critical', 'warning', 'unknown', 'info'], coalesce(e.severity, a.severity)), e.id DESC
 LIMIT $2
 `
 
 type ListUnsentEpisodesParams struct {
-	WithoutSilenced bool
-	MaxRows         int32
-	OrganizationID  uuid.UUID
-	Since           time.Time
-	Until           time.Time
+	SummaryMessageID uuid.UUID
+	MaxRows          int32
+	OrganizationID   uuid.UUID
+	Since            time.Time
+	Until            time.Time
 }
 
 type ListUnsentEpisodesRow struct {
@@ -315,10 +384,12 @@ type ListUnsentEpisodesRow struct {
 	Ending     *string
 }
 
-// The episodes of the period for which no message went out, the most severe first.
+// What a daily summary lists: the episodes of its period and those it carries for which no message
+// went out, the most severe first. It leaves out sources with messages off and silenced alerts,
+// unless the summary already carries the episode.
 func (q *Queries) ListUnsentEpisodes(ctx context.Context, arg ListUnsentEpisodesParams) ([]ListUnsentEpisodesRow, error) {
 	rows, err := q.db.Query(ctx, listUnsentEpisodes,
-		arg.WithoutSilenced,
+		arg.SummaryMessageID,
 		arg.MaxRows,
 		arg.OrganizationID,
 		arg.Since,
@@ -372,5 +443,21 @@ func (q *Queries) MarkSummaryMessage(ctx context.Context, arg MarkSummaryMessage
 		arg.OrganizationID,
 		arg.ID,
 	)
+	return err
+}
+
+const releaseCarried = `-- name: ReleaseCarried :exec
+UPDATE notifications SET summary_message_id = NULL
+WHERE organization_id = $1 AND summary_message_id = $2::uuid
+`
+
+type ReleaseCarriedParams struct {
+	OrganizationID   uuid.UUID
+	SummaryMessageID uuid.UUID
+}
+
+// A summary that is tried again chooses anew what it lists.
+func (q *Queries) ReleaseCarried(ctx context.Context, arg ReleaseCarriedParams) error {
+	_, err := q.db.Exec(ctx, releaseCarried, arg.OrganizationID, arg.SummaryMessageID)
 	return err
 }

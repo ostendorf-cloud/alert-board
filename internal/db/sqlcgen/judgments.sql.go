@@ -197,7 +197,7 @@ func (q *Queries) GetAlertToJudge(ctx context.Context, arg GetAlertToJudgeParams
 }
 
 const holdOpenedMessages = `-- name: HoldOpenedMessages :many
-UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, claim = claim + 1, updated_at = now()
 WHERE organization_id = $1 AND episode_id = $2 AND kind = 'opened'
     AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND next_try_at > $3 AND next_try_at <= $4
 RETURNING channel_id
@@ -239,7 +239,7 @@ func (q *Queries) HoldOpenedMessages(ctx context.Context, arg HoldOpenedMessages
 }
 
 const holdResolvedMessages = `-- name: HoldResolvedMessages :exec
-UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, claim = claim + 1, updated_at = now()
 WHERE organization_id = $1 AND episode_id = $2 AND kind = 'resolved'
     AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND channel_id = ANY($3::uuid[])
 `
@@ -269,37 +269,6 @@ type InsertRelatedAlertsParams struct {
 func (q *Queries) InsertRelatedAlerts(ctx context.Context, arg InsertRelatedAlertsParams) error {
 	_, err := q.db.Exec(ctx, insertRelatedAlerts, arg.OrganizationID, arg.JudgmentID, arg.AlertIds)
 	return err
-}
-
-const listHeldChannels = `-- name: ListHeldChannels :many
-SELECT channel_id FROM notifications
-WHERE organization_id = $1 AND episode_id = $2 AND kind = 'opened' AND state = 'held'
-ORDER BY channel_id LIMIT 100
-`
-
-type ListHeldChannelsParams struct {
-	OrganizationID uuid.UUID
-	EpisodeID      uuid.UUID
-}
-
-func (q *Queries) ListHeldChannels(ctx context.Context, arg ListHeldChannelsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listHeldChannels, arg.OrganizationID, arg.EpisodeID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var channel_id uuid.UUID
-		if err := rows.Scan(&channel_id); err != nil {
-			return nil, err
-		}
-		items = append(items, channel_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listJudgments = `-- name: ListJudgments :many
@@ -424,6 +393,66 @@ func (q *Queries) ListOtherOpenAlerts(ctx context.Context, arg ListOtherOpenAler
 	return items, nil
 }
 
+const lockHeldAlerts = `-- name: LockHeldAlerts :many
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, a.last_up_at, a.last_up_received_at, e.id AS episode_id FROM alerts a
+JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
+LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
+WHERE a.state = 'open' AND coalesce(s.notify, true)
+    AND EXISTS (
+        SELECT 1 FROM notifications n
+        WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
+    )
+ORDER BY a.id LIMIT $1
+FOR NO KEY UPDATE OF a SKIP LOCKED
+`
+
+type LockHeldAlertsRow struct {
+	Alert     Alert
+	EpisodeID uuid.UUID
+}
+
+// The open alerts whose message only a judgment holds back, of sources with messages on.
+func (q *Queries) LockHeldAlerts(ctx context.Context, maxRows int32) ([]LockHeldAlertsRow, error) {
+	rows, err := q.db.Query(ctx, lockHeldAlerts, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockHeldAlertsRow{}
+	for rows.Next() {
+		var i LockHeldAlertsRow
+		if err := rows.Scan(
+			&i.Alert.ID,
+			&i.Alert.OrganizationID,
+			&i.Alert.SourceID,
+			&i.Alert.HeartbeatID,
+			&i.Alert.SourceKey,
+			&i.Alert.Title,
+			&i.Alert.Description,
+			&i.Alert.Severity,
+			&i.Alert.State,
+			&i.Alert.Labels,
+			&i.Alert.Link,
+			&i.Alert.GoesStale,
+			&i.Alert.LastSeenAt,
+			&i.Alert.Revision,
+			&i.Alert.CreatedAt,
+			&i.Alert.UpdatedAt,
+			&i.Alert.SilencedUntil,
+			&i.Alert.LastUpAt,
+			&i.Alert.LastUpReceivedAt,
+			&i.EpisodeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockJudgmentRequest = `-- name: LockJudgmentRequest :one
 SELECT id, episode_id, revision, hold_until FROM judgment_requests
 WHERE organization_id = $1 AND alert_id = $2
@@ -455,7 +484,7 @@ func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentReque
 }
 
 const releaseMessages = `-- name: ReleaseMessages :exec
-UPDATE notifications n SET state = 'pending', next_try_at = $1, updated_at = now()
+UPDATE notifications n SET state = 'pending', next_try_at = $1, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = $2 AND n.episode_id = $3
@@ -603,7 +632,7 @@ func (q *Queries) UpsertJudgmentRequest(ctx context.Context, arg UpsertJudgmentR
 }
 
 const waitAgain = `-- name: WaitAgain :exec
-UPDATE notifications SET state = 'pending', next_try_at = $1, updated_at = now()
+UPDATE notifications SET state = 'pending', next_try_at = $1, claim = claim + 1, updated_at = now()
 WHERE organization_id = $2 AND episode_id = $3 AND state = 'held'
 `
 

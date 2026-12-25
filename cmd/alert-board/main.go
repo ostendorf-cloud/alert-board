@@ -181,16 +181,13 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		app = github.New(github.Options{Settings: service.GitHub})
 	}
 	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, PublicURL: service.PublicURL, Logger: logger})
-	var sorting *worker.Sorting
+	var sorting *judge.Service
 	if service.AI.Provider != "" {
 		model := ai.New(ai.Options{
 			Pool: pool, Logger: logger,
 			Settings: func(context.Context, uuid.UUID) (ai.Settings, error) { return service.AI, nil },
 		})
-		sorting = &worker.Sorting{
-			Judge:       judge.New(judge.Options{Pool: pool, Model: model, Counter: counters, Logger: logger}),
-			SummaryTime: service.SummaryTime,
-		}
+		sorting = judge.New(judge.Options{Pool: pool, Model: model, Counter: counters, Logger: logger})
 		logger.InfoContext(ctx, "alerts are sorted by a model", "provider", service.AI.Provider, "model", service.AI.Model)
 	}
 
@@ -215,7 +212,9 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
-	jobs.Go(func() { worker.Run(background, logger, pool, heartbeats, messages, counters, sorting) })
+	jobs.Go(func() {
+		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime)
+	})
 	// The jobs end before the pool closes.
 	defer jobs.Wait()
 	defer stop()

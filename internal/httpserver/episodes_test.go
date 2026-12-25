@@ -140,17 +140,23 @@ func TestAnEndedEpisodeKeepsItsTitleAndSeverity(t *testing.T) {
 
 func TestEpisodesWithoutAMessageKeepTheirTitleAndSeverity(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	p := f.signIn(t, ada)
-	src := p.source(t, "alertmanager", false)
+	f := newSortingFixture(t)
+	p, src := f.board(t)
 	start := f.clock.Now().Add(-time.Hour)
-	since := f.clock.Now().Add(-time.Minute)
 	for i, c := range []struct{ title, severity string }{{"Previous", "critical"}, {"Next", "info"}} {
 		at := start.Add(time.Duration(i) * 10 * time.Minute)
 		want(t, f.deliver(t, src, problem(c.title, c.severity, "firing", at, time.Time{})), http.StatusNoContent)
 		want(t, f.deliver(t, src, problem(c.title, c.severity, "resolved", at, at.Add(time.Minute))), http.StatusNoContent)
 	}
-	_, episodes, err := summary.Unsent(t.Context(), f.pool, p.org, since, f.clock.Now().Add(time.Minute))
+	f.holdAll(t)
+	f.queueSummary(t, f.nextDay())
+	m := summary.Message{OrganizationID: p.org}
+	err := f.pool.QueryRow(t.Context(), "SELECT id, channel_id, period_start, period_end FROM summary_messages").
+		Scan(&m.ID, &m.ChannelID, &m.Since, &m.Until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, episodes, err := summary.Unsent(t.Context(), f.pool, m)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 const claimNotifications = `-- name: ClaimNotifications :many
-UPDATE notifications SET next_try_at = $1, updated_at = now()
+UPDATE notifications SET next_try_at = $1, claim = claim + 1, updated_at = now()
 WHERE id IN (
     SELECT n.id FROM notifications n
     WHERE n.state = 'pending' AND n.next_try_at <= $2
@@ -28,7 +28,7 @@ WHERE id IN (
     ORDER BY n.next_try_at LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, channel_id, episode_id, kind, tries, sequence
+RETURNING id, organization_id, channel_id, episode_id, kind, tries, sequence, claim
 `
 
 type ClaimNotificationsParams struct {
@@ -45,6 +45,7 @@ type ClaimNotificationsRow struct {
 	Kind           string
 	Tries          int32
 	Sequence       int64
+	Claim          int64
 }
 
 // A claimed message is hidden until the lease ends, so another pod does not send it too.
@@ -68,6 +69,7 @@ func (q *Queries) ClaimNotifications(ctx context.Context, arg ClaimNotifications
 			&i.Kind,
 			&i.Tries,
 			&i.Sequence,
+			&i.Claim,
 		); err != nil {
 			return nil, err
 		}
@@ -127,7 +129,7 @@ func (q *Queries) EnqueueNotification(ctx context.Context, arg EnqueueNotificati
 }
 
 const forgetSilence = `-- name: ForgetSilence :exec
-UPDATE notifications n SET silenced = false, updated_at = now()
+UPDATE notifications n SET state = 'skipped', silenced = false, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = $1 AND e.alert_id = $2 AND e.ended_at IS NULL
@@ -139,9 +141,8 @@ type ForgetSilenceParams struct {
 	AlertID        uuid.UUID
 }
 
-// After a silence, what it held back about the open episode and did not release no longer counts as
-// held by it, so a later silence does not send it. An ended episode keeps the mark: nothing sends
-// such a message anymore.
+// What a silence held back about the open episode and did not release is never sent. Only the
+// messages of a source with messages off are left at this point.
 func (q *Queries) ForgetSilence(ctx context.Context, arg ForgetSilenceParams) error {
 	_, err := q.db.Exec(ctx, forgetSilence, arg.OrganizationID, arg.AlertID)
 	return err
@@ -176,37 +177,41 @@ func (q *Queries) GetChannel(ctx context.Context, arg GetChannelParams) (Channel
 }
 
 const getMessageFacts = `-- name: GetMessageFacts :one
-SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, a.silenced_until, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
-FROM alert_episodes e
+SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+FROM notifications n
+JOIN alert_episodes e ON e.id = n.episode_id AND e.organization_id = n.organization_id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
-WHERE e.organization_id = $1 AND e.id = $2
+WHERE n.organization_id = $1 AND n.id = $2 AND n.state = 'pending' AND n.claim = $3
 `
 
 type GetMessageFactsParams struct {
 	OrganizationID uuid.UUID
-	EpisodeID      uuid.UUID
+	ID             uuid.UUID
+	Claim          int64
 }
 
 type GetMessageFactsRow struct {
-	AlertID       uuid.UUID
-	Title         string
-	Severity      string
-	SilencedUntil *time.Time
-	SourceName    string
-	StartedAt     time.Time
-	EndedAt       *time.Time
+	AlertID    uuid.UUID
+	Title      string
+	Severity   string
+	Notify     bool
+	SourceName string
+	StartedAt  time.Time
+	EndedAt    *time.Time
 }
 
+// What a claimed message says. No row when the claim no longer counts, because the message was
+// held, released or claimed again since.
 func (q *Queries) GetMessageFacts(ctx context.Context, arg GetMessageFactsParams) (GetMessageFactsRow, error) {
-	row := q.db.QueryRow(ctx, getMessageFacts, arg.OrganizationID, arg.EpisodeID)
+	row := q.db.QueryRow(ctx, getMessageFacts, arg.OrganizationID, arg.ID, arg.Claim)
 	var i GetMessageFactsRow
 	err := row.Scan(
 		&i.AlertID,
 		&i.Title,
 		&i.Severity,
-		&i.SilencedUntil,
+		&i.Notify,
 		&i.SourceName,
 		&i.StartedAt,
 		&i.EndedAt,
@@ -215,7 +220,7 @@ func (q *Queries) GetMessageFacts(ctx context.Context, arg GetMessageFactsParams
 }
 
 const holdNotifications = `-- name: HoldNotifications :exec
-UPDATE notifications n SET state = 'held', silenced = true, updated_at = now()
+UPDATE notifications n SET state = 'held', silenced = true, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = $1 AND e.alert_id = $2 AND n.state = 'pending'
@@ -275,30 +280,6 @@ func (q *Queries) InsertChannel(ctx context.Context, arg InsertChannelParams) (C
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const listChannelIDs = `-- name: ListChannelIDs :many
-SELECT id FROM channels WHERE organization_id = $1 AND deleted_at IS NULL ORDER BY id LIMIT 100
-`
-
-func (q *Queries) ListChannelIDs(ctx context.Context, organizationID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listChannelIDs, organizationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listChannels = `-- name: ListChannels :many
@@ -365,9 +346,55 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 	return items, nil
 }
 
+const listChannelsToTell = `-- name: ListChannelsToTell :many
+SELECT c.id FROM channels c
+WHERE c.organization_id = $1 AND c.deleted_at IS NULL AND c.id > $2
+    AND NOT EXISTS (
+        SELECT 1 FROM notifications n
+        WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.episode_id = $3
+            AND n.kind = 'opened' AND n.state IN ('held', 'skipped')
+    )
+ORDER BY c.id LIMIT $4
+`
+
+type ListChannelsToTellParams struct {
+	OrganizationID uuid.UUID
+	After          uuid.UUID
+	EpisodeID      uuid.UUID
+	MaxRows        int32
+}
+
+// The channels that get a message about an episode. One whose "opened" message is held or skipped
+// gets no "resolved" message either.
+func (q *Queries) ListChannelsToTell(ctx context.Context, arg ListChannelsToTellParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listChannelsToTell,
+		arg.OrganizationID,
+		arg.After,
+		arg.EpisodeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markNotification = `-- name: MarkNotification :exec
-UPDATE notifications SET state = CASE WHEN state = 'held' AND $1::text = 'pending' THEN state ELSE $1::text END, tries = $2, next_try_at = $3, last_error = $4, updated_at = now()
+UPDATE notifications SET state = $1::text, tries = $2, next_try_at = $3, last_error = $4, updated_at = now()
 WHERE organization_id = $5 AND id = $6
+    AND ($1::text = 'sent' OR (state = 'pending' AND claim = $7))
 `
 
 type MarkNotificationParams struct {
@@ -377,9 +404,11 @@ type MarkNotificationParams struct {
 	LastError      string
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
+	Claim          int64
 }
 
-// A message that a silence held back while it was being sent is not tried again.
+// A message that Telegram took is always sent, or the end of a silence would send it again. Any
+// other result counts only while the claim does.
 func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationParams) error {
 	_, err := q.db.Exec(ctx, markNotification,
 		arg.State,
@@ -388,12 +417,14 @@ func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationPara
 		arg.LastError,
 		arg.OrganizationID,
 		arg.ID,
+		arg.Claim,
 	)
 	return err
 }
 
 const releaseNotifications = `-- name: ReleaseNotifications :exec
 UPDATE notifications n SET state = 'pending', silenced = false, tries = 0, last_error = '',
+    claim = n.claim + 1,
     next_try_at = CASE WHEN n.tries = 0 AND n.next_try_at > $1::timestamptz AND n.next_try_at <= $2::timestamptz
         THEN n.next_try_at ELSE $1::timestamptz END,
     updated_at = now()
@@ -419,6 +450,23 @@ func (q *Queries) ReleaseNotifications(ctx context.Context, arg ReleaseNotificat
 		arg.OrganizationID,
 		arg.AlertID,
 	)
+	return err
+}
+
+const skipNotifications = `-- name: SkipNotifications :exec
+UPDATE notifications SET state = 'skipped', updated_at = now()
+WHERE organization_id = $1 AND channel_id = $2 AND episode_id = $3 AND state = 'pending'
+`
+
+type SkipNotificationsParams struct {
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	EpisodeID      uuid.UUID
+}
+
+// The source has messages off: what waits about this episode is never sent to the channel.
+func (q *Queries) SkipNotifications(ctx context.Context, arg SkipNotificationsParams) error {
+	_, err := q.db.Exec(ctx, skipNotifications, arg.OrganizationID, arg.ChannelID, arg.EpisodeID)
 	return err
 }
 

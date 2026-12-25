@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -494,32 +493,33 @@ func (r *Recorder) save(ctx context.Context, row sqlcgen.Alert) error {
 	return nil
 }
 
-// enqueue queues a message for every channel. A channel whose "opened" message is held gets no
-// "resolved" message either.
+// channelBatch is how many channels one query of enqueue reads.
+const channelBatch = 500
+
+// enqueue queues a message for every channel. A channel whose "opened" message is held or skipped
+// gets no "resolved" message either.
 func (r *Recorder) enqueue(ctx context.Context, episodeID uuid.UUID, kind string, due time.Time) error {
-	channels, err := r.Q.ListChannelIDs(ctx, r.OrganizationID)
-	if err != nil {
-		return fmt.Errorf("list the channels: %w", err)
-	}
-	var held []uuid.UUID
-	if kind == resolved {
-		held, err = r.Q.ListHeldChannels(ctx, sqlcgen.ListHeldChannelsParams{OrganizationID: r.OrganizationID, EpisodeID: episodeID})
-		if err != nil {
-			return fmt.Errorf("find the held messages: %w", err)
-		}
-	}
-	for _, channelID := range channels {
-		if slices.Contains(held, channelID) {
-			continue
-		}
-		err := r.Q.EnqueueNotification(ctx, sqlcgen.EnqueueNotificationParams{
-			ID: newID(), OrganizationID: r.OrganizationID, ChannelID: channelID, EpisodeID: episodeID, Kind: kind, NextTryAt: due,
+	var after uuid.UUID
+	for {
+		channels, err := r.Q.ListChannelsToTell(ctx, sqlcgen.ListChannelsToTellParams{
+			OrganizationID: r.OrganizationID, EpisodeID: episodeID, After: after, MaxRows: channelBatch,
 		})
 		if err != nil {
-			return fmt.Errorf("queue a message: %w", err)
+			return fmt.Errorf("list the channels: %w", err)
 		}
+		for _, channelID := range channels {
+			err := r.Q.EnqueueNotification(ctx, sqlcgen.EnqueueNotificationParams{
+				ID: newID(), OrganizationID: r.OrganizationID, ChannelID: channelID, EpisodeID: episodeID, Kind: kind, NextTryAt: due,
+			})
+			if err != nil {
+				return fmt.Errorf("queue a message: %w", err)
+			}
+		}
+		if len(channels) < channelBatch {
+			return nil
+		}
+		after = channels[len(channels)-1]
 	}
-	return nil
 }
 
 func (r *Recorder) publish(ctx context.Context, heartbeatID *uuid.UUID) error {

@@ -166,19 +166,21 @@ type Membership struct {
 }
 
 type Notification struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	ChannelID      uuid.UUID
-	EpisodeID      uuid.UUID
-	Kind           string
-	State          string
-	Tries          int32
-	NextTryAt      time.Time
-	LastError      string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Silenced       bool
-	Sequence       int64
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	ChannelID        uuid.UUID
+	EpisodeID        uuid.UUID
+	Kind             string
+	State            string
+	Tries            int32
+	NextTryAt        time.Time
+	LastError        string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Silenced         bool
+	Sequence         int64
+	Claim            int64
+	SummaryMessageID *uuid.UUID
 }
 
 type Organization struct {
