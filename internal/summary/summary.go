@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/page"
@@ -59,9 +60,10 @@ func deref(s *string) string {
 	return *s
 }
 
-func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, since, until time.Time, withoutSilenced bool) (Counts, error) {
+// count counts the whole board, or with a message what that daily summary says.
+func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, since, until time.Time, message *uuid.UUID) (Counts, error) {
 	c, err := q.CountPeriod(ctx, sqlcgen.CountPeriodParams{
-		OrganizationID: organizationID, Since: since, Until: until, WithoutSilenced: withoutSilenced,
+		OrganizationID: organizationID, Since: since, Until: until, SummaryMessageID: message,
 	})
 	if err != nil {
 		return Counts{}, fmt.Errorf("count the period: %w", err)
@@ -72,7 +74,7 @@ func count(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UUID, si
 // Read returns what opened or ended from since until before until, the newest first.
 func Read(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time, p page.Request) (Summary, error) {
 	q := sqlcgen.New(pool)
-	counts, err := count(ctx, q, organizationID, since, until, false)
+	counts, err := count(ctx, q, organizationID, since, until, nil)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -106,17 +108,42 @@ func Read(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, sin
 	return out, nil
 }
 
-// Unsent returns the counts of a period and the most severe alerts of it for which no message went
-// out, at most Listed. It is what the daily message says, so it leaves silenced alerts out of both
-// the list and the count of those without a message.
-func Unsent(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, since, until time.Time) (Counts, []Episode, error) {
+// Message is one daily summary of one channel.
+type Message struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	Since, Until   time.Time
+}
+
+// Unsent returns what a daily message says: the counts, and at most Listed of the most severe alerts
+// for which no message went out. These are the alerts of its period and the held ones of the channel
+// that no summary listed yet, which it takes over. Sources with messages off and silenced alerts are
+// left out.
+func Unsent(ctx context.Context, pool *pgxpool.Pool, m Message) (Counts, []Episode, error) {
+	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		err := q.ReleaseCarried(ctx, sqlcgen.ReleaseCarriedParams{OrganizationID: m.OrganizationID, SummaryMessageID: m.ID})
+		if err != nil {
+			return fmt.Errorf("release the carried alerts: %w", err)
+		}
+		err = q.CarryHeld(ctx, sqlcgen.CarryHeldParams{
+			OrganizationID: m.OrganizationID, ChannelID: m.ChannelID, SummaryMessageID: m.ID, Since: m.Since, Until: m.Until,
+		})
+		if err != nil {
+			return fmt.Errorf("carry the held alerts: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Counts{}, nil, err
+	}
 	q := sqlcgen.New(pool)
-	counts, err := count(ctx, q, organizationID, since, until, true)
+	counts, err := count(ctx, q, m.OrganizationID, m.Since, m.Until, &m.ID)
 	if err != nil || counts.NotSent == 0 {
 		return counts, nil, err
 	}
 	rows, err := q.ListUnsentEpisodes(ctx, sqlcgen.ListUnsentEpisodesParams{
-		OrganizationID: organizationID, Since: since, Until: until, MaxRows: Listed, WithoutSilenced: true,
+		OrganizationID: m.OrganizationID, Since: m.Since, Until: m.Until, MaxRows: Listed, SummaryMessageID: m.ID,
 	})
 	if err != nil {
 		return counts, nil, fmt.Errorf("list the episodes without a message: %w", err)
@@ -143,13 +170,14 @@ func LastDue(now time.Time, at time.Duration) time.Time {
 }
 
 // Queue queues the daily summary of every channel that has none for the last due moment. The period
-// is the 24 hours before it. A server that was down queues it late, once.
-func Queue(ctx context.Context, pool *pgxpool.Pool, now time.Time, at time.Duration) error {
+// is the 24 hours before it. A server that was down queues it late, once. While sorting is off, only
+// a channel with a held alert that no summary listed gets one.
+func Queue(ctx context.Context, pool *pgxpool.Pool, now time.Time, at time.Duration, sorting bool) error {
 	now = now.UTC().Truncate(time.Microsecond)
 	end := LastDue(now, at)
 	q := sqlcgen.New(pool)
 	for {
-		channels, err := q.ListChannelsWithoutSummary(ctx, sqlcgen.ListChannelsWithoutSummaryParams{PeriodEnd: end, MaxRows: channelBatch})
+		channels, err := q.ListChannelsWithoutSummary(ctx, sqlcgen.ListChannelsWithoutSummaryParams{PeriodEnd: end, Sorting: sorting, MaxRows: channelBatch})
 		if err != nil {
 			return fmt.Errorf("find the channels without a summary: %w", err)
 		}

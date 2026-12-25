@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
@@ -38,8 +39,9 @@ const (
 	stateSkipped = "skipped"
 )
 
-// errSilenced says that a claimed message is not sent, because its alert is silenced.
-var errSilenced = errors.New("the alert is silenced")
+// errNotDue says that a claimed message is not sent: the claim no longer counts, or the source has
+// messages off.
+var errNotDue = errors.New("the message is not due")
 
 // Outcome counts what one round did.
 type Outcome struct {
@@ -94,8 +96,8 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 	})
 	for _, n := range claimed {
 		delivered := s.deliver(ctx, q, n)
-		// The silence has already held the message back: there is no result to store or count.
-		if errors.Is(delivered, errSilenced) {
+		// The message was held, released or skipped: there is no result to store or count.
+		if errors.Is(delivered, errNotDue) {
 			continue
 		}
 		r, stop := s.attempt(ctx, logger, n.ID, n.Tries, delivered, &out)
@@ -103,7 +105,7 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 			return out, nil
 		}
 		err := q.MarkNotification(ctx, sqlcgen.MarkNotificationParams{
-			OrganizationID: n.OrganizationID, ID: n.ID, State: r.state, Tries: r.tries, NextTryAt: r.next, LastError: r.failure,
+			OrganizationID: n.OrganizationID, ID: n.ID, State: r.state, Tries: r.tries, NextTryAt: r.next, LastError: r.failure, Claim: n.Claim,
 		})
 		if err != nil {
 			return out, fmt.Errorf("store the result of a message: %w", err)
@@ -137,7 +139,7 @@ func (s *Service) sendSummaries(ctx context.Context, logger *slog.Logger, q *sql
 	return nil
 }
 
-// deliverSummary sends one daily summary. It is skipped when every alert of the period was sent.
+// deliverSummary sends one daily summary. It is skipped when it has no alert without a message.
 func (s *Service) deliverSummary(ctx context.Context, m sqlcgen.ClaimSummaryMessagesRow) (skipped bool, err error) {
 	channel, token, err := s.channel(ctx, m.OrganizationID, m.ChannelID)
 	if errors.Is(err, ErrNotFound) {
@@ -146,7 +148,9 @@ func (s *Service) deliverSummary(ctx context.Context, m sqlcgen.ClaimSummaryMess
 	if err != nil {
 		return false, err
 	}
-	counts, episodes, err := summary.Unsent(ctx, s.pool, m.OrganizationID, m.PeriodStart, m.PeriodEnd)
+	counts, episodes, err := summary.Unsent(ctx, s.pool, summary.Message{
+		ID: m.ID, OrganizationID: m.OrganizationID, ChannelID: m.ChannelID, Since: m.PeriodStart, Until: m.PeriodEnd,
+	})
 	if err != nil {
 		return false, err
 	}
@@ -164,13 +168,22 @@ func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.Cla
 	if err != nil {
 		return err
 	}
-	m, err := q.GetMessageFacts(ctx, sqlcgen.GetMessageFactsParams{OrganizationID: n.OrganizationID, EpisodeID: n.EpisodeID})
+	// Read just before sending: a hold, a release or another claim since this one revokes it.
+	m, err := q.GetMessageFacts(ctx, sqlcgen.GetMessageFactsParams{OrganizationID: n.OrganizationID, ID: n.ID, Claim: n.Claim})
+	if db.IsNoRows(err) {
+		return errNotDue
+	}
 	if err != nil {
 		return fmt.Errorf("read the alert: %w", err)
 	}
-	// The message was claimed before the alert was silenced.
-	if m.SilencedUntil != nil {
-		return errSilenced
+	if !m.Notify {
+		err := q.SkipNotifications(ctx, sqlcgen.SkipNotificationsParams{
+			OrganizationID: n.OrganizationID, ChannelID: n.ChannelID, EpisodeID: n.EpisodeID,
+		})
+		if err != nil {
+			return fmt.Errorf("skip the messages of a source with messages off: %w", err)
+		}
+		return errNotDue
 	}
 	message := text(facts{
 		Kind: n.Kind, AlertID: m.AlertID, Title: m.Title, Severity: m.Severity, Source: m.SourceName,

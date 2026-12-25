@@ -42,15 +42,24 @@ INSERT INTO notifications (id, organization_id, channel_id, episode_id, kind, ne
 VALUES (@id, @organization_id, @channel_id, @episode_id, @kind, @next_try_at)
 ON CONFLICT (channel_id, episode_id, kind) DO NOTHING;
 
--- name: ListChannelIDs :many
-SELECT id FROM channels WHERE organization_id = @organization_id AND deleted_at IS NULL ORDER BY id LIMIT 100;
+-- name: ListChannelsToTell :many
+-- The channels that get a message about an episode. One whose "opened" message is held or skipped
+-- gets no "resolved" message either.
+SELECT c.id FROM channels c
+WHERE c.organization_id = @organization_id AND c.deleted_at IS NULL AND c.id > @after
+    AND NOT EXISTS (
+        SELECT 1 FROM notifications n
+        WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.episode_id = @episode_id
+            AND n.kind = 'opened' AND n.state IN ('held', 'skipped')
+    )
+ORDER BY c.id LIMIT @max_rows;
 
 -- name: ClaimNotifications :many
 -- A claimed message is hidden until the lease ends, so another pod does not send it too.
 -- The messages of one alert go to a channel in the order of their changes: a message waits while
 -- an earlier one of the same alert is pending. The sequence says which is earlier, no clock does:
 -- every message is queued under the lock of its alert.
-UPDATE notifications SET next_try_at = @lease_until, updated_at = now()
+UPDATE notifications SET next_try_at = @lease_until, claim = claim + 1, updated_at = now()
 WHERE id IN (
     SELECT n.id FROM notifications n
     WHERE n.state = 'pending' AND n.next_try_at <= @now
@@ -65,19 +74,27 @@ WHERE id IN (
     ORDER BY n.next_try_at LIMIT @max_rows
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, organization_id, channel_id, episode_id, kind, tries, sequence;
+RETURNING id, organization_id, channel_id, episode_id, kind, tries, sequence, claim;
 
 -- name: GetMessageFacts :one
-SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, a.silenced_until, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
-FROM alert_episodes e
+-- What a claimed message says. No row when the claim no longer counts, because the message was
+-- held, released or claimed again since.
+SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+FROM notifications n
+JOIN alert_episodes e ON e.id = n.episode_id AND e.organization_id = n.organization_id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
-WHERE e.organization_id = @organization_id AND e.id = @episode_id;
+WHERE n.organization_id = @organization_id AND n.id = @id AND n.state = 'pending' AND n.claim = @claim;
+
+-- name: SkipNotifications :exec
+-- The source has messages off: what waits about this episode is never sent to the channel.
+UPDATE notifications SET state = 'skipped', updated_at = now()
+WHERE organization_id = @organization_id AND channel_id = @channel_id AND episode_id = @episode_id AND state = 'pending';
 
 -- name: HoldNotifications :exec
 -- Every message of the alert that waits to be sent is held back by its silence.
-UPDATE notifications n SET state = 'held', silenced = true, updated_at = now()
+UPDATE notifications n SET state = 'held', silenced = true, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = @organization_id AND e.alert_id = @alert_id AND n.state = 'pending';
@@ -86,6 +103,7 @@ WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
 -- The silence is over: the message about the open episode that it held back becomes due. A message
 -- that still waits for a judgment keeps waiting. A longer wait, of a claim or a retry, ends.
 UPDATE notifications n SET state = 'pending', silenced = false, tries = 0, last_error = '',
+    claim = n.claim + 1,
     next_try_at = CASE WHEN n.tries = 0 AND n.next_try_at > sqlc.arg(now)::timestamptz AND n.next_try_at <= sqlc.arg(waiting_until)::timestamptz
         THEN n.next_try_at ELSE sqlc.arg(now)::timestamptz END,
     updated_at = now()
@@ -95,16 +113,17 @@ WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.kind = 'opened' AND n.state = 'held' AND n.silenced;
 
 -- name: ForgetSilence :exec
--- After a silence, what it held back about the open episode and did not release no longer counts as
--- held by it, so a later silence does not send it. An ended episode keeps the mark: nothing sends
--- such a message anymore.
-UPDATE notifications n SET silenced = false, updated_at = now()
+-- What a silence held back about the open episode and did not release is never sent. Only the
+-- messages of a source with messages off are left at this point.
+UPDATE notifications n SET state = 'skipped', silenced = false, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = @organization_id AND e.alert_id = @alert_id AND e.ended_at IS NULL
     AND n.silenced AND n.state = 'held';
 
 -- name: MarkNotification :exec
--- A message that a silence held back while it was being sent is not tried again.
-UPDATE notifications SET state = CASE WHEN state = 'held' AND @state::text = 'pending' THEN state ELSE @state::text END, tries = @tries, next_try_at = @next_try_at, last_error = @last_error, updated_at = now()
-WHERE organization_id = @organization_id AND id = @id;
+-- A message that Telegram took is always sent, or the end of a silence would send it again. Any
+-- other result counts only while the claim does.
+UPDATE notifications SET state = @state::text, tries = @tries, next_try_at = @next_try_at, last_error = @last_error, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id
+    AND (@state::text = 'sent' OR (state = 'pending' AND claim = @claim));

@@ -26,7 +26,15 @@ func (f *fixture) nextDay() time.Duration {
 
 func (f *fixture) queueSummary(t *testing.T, at time.Duration) {
 	t.Helper()
-	if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at); err != nil {
+	if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.sorting); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// holdAll holds every queued message, as a model that finds no alert worth one.
+func (f *fixture) holdAll(t *testing.T) {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), "UPDATE notifications SET state = 'held'"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -64,7 +72,7 @@ func TestDailySummary(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
-			if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at); err != nil {
+			if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.sorting); err != nil {
 				t.Error(err)
 			}
 		})
@@ -154,7 +162,7 @@ func TestDailySummaryStaysBelowTheLimit(t *testing.T) {
 	f := newSortingFixture(t)
 	p := f.signIn(t, ada)
 	p.channel(t)
-	src := p.source(t, "alertmanager", false)
+	src := p.source(t, "alertmanager", true)
 	alerts := make([]any, 200)
 	for i := range alerts {
 		title := strings.Repeat("<&😀", 160) + string(rune('A'+i%26)) + strings.Repeat("x", i%7)
@@ -163,6 +171,7 @@ func TestDailySummaryStaysBelowTheLimit(t *testing.T) {
 		alerts[i] = a
 	}
 	want(t, f.deliver(t, src, map[string]any{"version": "4", "alerts": alerts}), http.StatusNoContent)
+	f.holdAll(t)
 	f.queueSummary(t, f.nextDay())
 	f.sendDue(t)
 	sent := f.telegram.sent()

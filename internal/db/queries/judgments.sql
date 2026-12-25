@@ -29,29 +29,37 @@ FOR UPDATE;
 -- name: DeleteJudgmentRequest :exec
 DELETE FROM judgment_requests WHERE organization_id = @organization_id AND id = @id;
 
--- name: ListHeldChannels :many
-SELECT channel_id FROM notifications
-WHERE organization_id = @organization_id AND episode_id = @episode_id AND kind = 'opened' AND state = 'held'
-ORDER BY channel_id LIMIT 100;
+-- name: LockHeldAlerts :many
+-- The open alerts whose message only a judgment holds back, of sources with messages on.
+SELECT sqlc.embed(a), e.id AS episode_id FROM alerts a
+JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
+LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
+WHERE a.state = 'open' AND coalesce(s.notify, true)
+    AND EXISTS (
+        SELECT 1 FROM notifications n
+        WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
+    )
+ORDER BY a.id LIMIT @max_rows
+FOR NO KEY UPDATE OF a SKIP LOCKED;
 
 -- name: HoldOpenedMessages :many
 -- Only a message that still waits for the judgment can be held: never tried, not yet due, and not
 -- claimed by a sender, whose lease is longer than any wait. One that a silence holds back meanwhile
 -- is held by the judgment from then on, and stays back when the silence ends.
-UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, claim = claim + 1, updated_at = now()
 WHERE organization_id = @organization_id AND episode_id = @episode_id AND kind = 'opened'
     AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND next_try_at > @now AND next_try_at <= @waiting_until
 RETURNING channel_id;
 
 -- name: HoldResolvedMessages :exec
-UPDATE notifications SET state = 'held', silenced = false, updated_at = now()
+UPDATE notifications SET state = 'held', silenced = false, claim = claim + 1, updated_at = now()
 WHERE organization_id = @organization_id AND episode_id = @episode_id AND kind = 'resolved'
     AND (state = 'pending' OR (state = 'held' AND silenced)) AND tries = 0 AND channel_id = ANY(@channel_ids::uuid[]);
 
 -- name: ReleaseMessages :exec
 -- A held message and one that waits for a judgment become due. What a silence held back about an
 -- episode that is over stays back.
-UPDATE notifications n SET state = 'pending', next_try_at = @now, updated_at = now()
+UPDATE notifications n SET state = 'pending', next_try_at = @now, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
 WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
     AND n.organization_id = @organization_id AND n.episode_id = @episode_id
@@ -60,7 +68,7 @@ WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
 
 -- name: WaitAgain :exec
 -- The content of an alert changed: its held messages wait for the new judgment.
-UPDATE notifications SET state = 'pending', next_try_at = @hold_until, updated_at = now()
+UPDATE notifications SET state = 'pending', next_try_at = @hold_until, claim = claim + 1, updated_at = now()
 WHERE organization_id = @organization_id AND episode_id = @episode_id AND state = 'held';
 
 -- name: ExternalNeedsPerson :one
