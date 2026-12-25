@@ -82,6 +82,8 @@ Kubernetes: `>=1.30.0-0`
 | ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
 | migrationDeadlineSeconds | int | `240` |  |
+| monitorUrlSecretKey | string | `"url"` | Key in that Secret. |
+| monitorUrlSecretName | string | `""` | Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It limits ingress only. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |

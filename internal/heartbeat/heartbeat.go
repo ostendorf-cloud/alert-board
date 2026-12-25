@@ -308,3 +308,12 @@ func (s *Service) Check(ctx context.Context) (map[string]int, error) {
 	})
 	return changed, err
 }
+
+// LastCheck returns when a process last checked the Heartbeats, the zero time before the first check.
+func (s *Service) LastCheck(ctx context.Context) (time.Time, error) {
+	last, err := sqlcgen.New(s.pool).GetLastCheck(ctx)
+	if err != nil && !db.IsNoRows(err) {
+		return time.Time{}, fmt.Errorf("read the last check: %w", err)
+	}
+	return last, nil
+}
