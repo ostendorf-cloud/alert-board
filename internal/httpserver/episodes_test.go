@@ -268,6 +268,77 @@ func TestClockOfUptimeKumaSetBack(t *testing.T) {
 	}
 }
 
+// A person resolves the alert that a Down from the clock that was ahead opened. The start stored
+// for it must not hide the next Down until the clock has caught up.
+func TestClockOfUptimeKumaSetBackAndResolvedByHand(t *testing.T) {
+	t.Parallel()
+	for name, steps := range map[string][]string{
+		"an up, then by hand": {"up", "resolve"},
+		"by hand, then an up": {"resolve", "up"},
+		"by hand without up":  {"resolve"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			src := p.source(t, "uptime_kuma", false)
+			send := func(status int, at time.Time) {
+				t.Helper()
+				want(t, f.deliver(t, src, kuma(status, at)), http.StatusNoContent)
+			}
+			wantEndings := func(when string, wanted ...string) {
+				t.Helper()
+				if diff := cmp.Diff(wanted, endings(only(t, p, ""))); diff != "" {
+					t.Fatalf("%s (-want +got):\n%s", when, diff)
+				}
+			}
+			ahead := f.clock.Now().Add(time.Hour)
+			send(down, ahead)
+			for _, step := range steps {
+				f.clock.Advance(time.Minute)
+				if step == "up" {
+					send(up, f.clock.Now())
+					continue
+				}
+				a := only(t, p, "")
+				want(t, p.send(t, http.MethodPost, p.path("alerts", a.Id.String(), "resolve"), nil), http.StatusOK)
+			}
+
+			f.clock.Advance(12 * time.Second)
+			send(down, ahead)
+			wantEndings("after a copy of the old down", "manual")
+			f.clock.Advance(20 * time.Minute)
+			send(down, ahead)
+			wantEndings("after a late copy of the old down", "manual")
+			send(down, f.clock.Now())
+			wantEndings("after the next down", "open", "manual")
+		})
+	}
+}
+
+// Without an Up, a Down with an earlier time counts only a few minutes after the end by hand.
+func TestDownRightAfterTheEndByHand(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "uptime_kuma", false)
+	start := f.clock.Now()
+	want(t, f.deliver(t, src, kuma(down, start.Add(time.Hour))), http.StatusNoContent)
+	a := only(t, p, "")
+	want(t, p.send(t, http.MethodPost, p.path("alerts", a.Id.String(), "resolve"), nil), http.StatusOK)
+
+	f.clock.Advance(4 * time.Minute)
+	want(t, f.deliver(t, src, kuma(down, f.clock.Now())), http.StatusNoContent)
+	if diff := cmp.Diff([]string{"manual"}, endings(only(t, p, ""))); diff != "" {
+		t.Fatalf("within the window (-want +got):\n%s", diff)
+	}
+	f.clock.Advance(time.Minute)
+	want(t, f.deliver(t, src, kuma(down, f.clock.Now())), http.StatusNoContent)
+	if diff := cmp.Diff([]string{"open", "manual"}, endings(only(t, p, ""))); diff != "" {
+		t.Errorf("after the window (-want +got):\n%s", diff)
+	}
+}
+
 // The request to judge a problem waits when the end of a later one arrives, which replaces the
 // content of the alert. The model must not judge that content for the problem before.
 func TestNoJudgmentOfTheContentOfALaterProblem(t *testing.T) {

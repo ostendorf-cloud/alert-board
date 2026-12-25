@@ -250,7 +250,7 @@ func (r *Recorder) openEpisode(ctx context.Context, report Report, row sqlcgen.A
 }
 
 // reopens says whether a firing report starts a new episode of an ended alert.
-func (r *Recorder) reopens(report Report, episode sqlcgen.AlertEpisode) bool {
+func (r *Recorder) reopens(report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) bool {
 	// The checker of the Heartbeats decides under the lock of the row. It is never late.
 	if report.HeartbeatID != nil {
 		return true
@@ -259,11 +259,23 @@ func (r *Recorder) reopens(report Report, episode sqlcgen.AlertEpisode) bool {
 	case EndingResolved:
 		return startsNew(report, episode) || r.Now.Sub(*episode.EndReceivedAt) >= lateWindow
 	case EndingManual:
-		return startsNew(report, episode)
+		return startsNew(report, episode) || report.Ordered && r.downAfterManualEnd(report, row, episode)
 	default:
 		// Stale and removed do not say that the problem was over, whatever start is reported.
 		return true
 	}
+}
+
+// downAfterManualEnd says whether a Down that does not start later than an episode ended by hand
+// is about a new problem all the same. The stored start may be of a clock that was set back since,
+// so it must not block for good. A Down that is later than an Up of this episode counts at once,
+// another one only a while after the end. A Down with the stored start is a copy.
+func (r *Recorder) downAfterManualEnd(report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) bool {
+	if report.Started.Equal(episode.ReportedStart) {
+		return false
+	}
+	afterUp := row.LastUpAt != nil && row.LastUpReceivedAt.After(episode.CreatedAt) && report.Started.After(*row.LastUpAt)
+	return afterUp || r.Now.Sub(*episode.EndReceivedAt) >= upWindow
 }
 
 // startsNew says whether a report is about a later problem than the one of an ended episode.
@@ -279,7 +291,7 @@ func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row
 	if notAfterUp && r.Now.Sub(*row.LastUpReceivedAt) < upWindow {
 		return nil
 	}
-	reopen := row.State != StateOpen && (notAfterUp || r.reopens(report, episode))
+	reopen := row.State != StateOpen && (notAfterUp || r.reopens(report, row, episode))
 	// A report of an earlier start than the stored one is older than what is stored. While the alert
 	// is open it still says that the problem lasts: replicas of a sender differ in their starts, and
 	// Alertmanager may repeat only the earlier one. It keeps the alert from going stale and changes
