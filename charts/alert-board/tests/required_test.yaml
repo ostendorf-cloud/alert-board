@@ -39,3 +39,15 @@ tests:
       githubAppClientId: Iv1.example
     asserts:
       - failedTemplate: { errorMessage: "set githubAppSecretName" }
+
+  - it: fails without an allowed e-mail address
+    set:
+      publicUrl: "https://api.example.com"
+      appUrl: "https://app.example.com"
+      oidcIssuer: "https://id.example.com"
+      oidcClientId: alert-board
+      databaseUrlSecretName: database
+      oidcClientSecretName: oidc
+      encryptionKeySecretName: key
+    asserts:
+      - failedTemplate: { errorMessage: "set allowedEmails" }
