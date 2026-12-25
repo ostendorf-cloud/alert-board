@@ -268,6 +268,30 @@ func TestClockOfUptimeKumaSetBack(t *testing.T) {
 	}
 }
 
+// The request to judge a problem waits when the end of a later one arrives, which replaces the
+// content of the alert. The model must not judge that content for the problem before.
+func TestNoJudgmentOfTheContentOfALaterProblem(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	start := f.clock.Now().Add(-time.Hour)
+	want(t, f.deliver(t, src, problem("A", "critical", "firing", start, time.Time{})), http.StatusNoContent)
+	want(t, f.deliver(t, src, problem("A", "critical", "resolved", start, f.clock.Now())), http.StatusNoContent)
+	f.clock.Advance(time.Minute)
+	started := f.clock.Now()
+	f.clock.Advance(time.Minute)
+	want(t, f.deliver(t, src, problem("B", "warning", "resolved", started, f.clock.Now())), http.StatusNoContent)
+
+	f.judgeDue(t)
+	var judgments int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM judgments").Scan(&judgments); err != nil {
+		t.Fatal(err)
+	}
+	if judgments != 0 {
+		t.Errorf("judgments = %d", judgments)
+	}
+}
+
 // Alertmanager reports the end of a later problem whose start did not arrive.
 func TestEndOfALaterProblemWithoutItsStart(t *testing.T) {
 	t.Parallel()

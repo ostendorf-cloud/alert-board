@@ -344,6 +344,23 @@ func (r *Recorder) request(ctx context.Context, alertID, episodeID uuid.UUID, re
 	return until, nil
 }
 
+// dropRequest removes the open request for a judgment of an alert whose content is now the one of
+// another episode. The held message of the asked episode goes out when its wait ends.
+func (r *Recorder) dropRequest(ctx context.Context, alertID uuid.UUID) error {
+	request, err := r.Q.LockJudgmentRequest(ctx, sqlcgen.LockJudgmentRequestParams{OrganizationID: r.OrganizationID, AlertID: alertID})
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find the request for a judgment: %w", err)
+	}
+	err = r.Q.DeleteJudgmentRequest(ctx, sqlcgen.DeleteJudgmentRequestParams{OrganizationID: r.OrganizationID, ID: request.ID})
+	if err != nil {
+		return fmt.Errorf("drop the request for a judgment: %w", err)
+	}
+	return nil
+}
+
 // judgeAgain asks about the new content of an open alert. A held message waits again, unless the
 // source sends no messages anymore.
 func (r *Recorder) judgeAgain(ctx context.Context, report Report, row sqlcgen.Alert, episodeID uuid.UUID) error {
@@ -370,6 +387,9 @@ func (r *Recorder) over(ctx context.Context, report Report, labels []byte, row s
 		row.GoesStale, row.State, row.LastSeenAt = report.GoesStale, StateResolved, r.Now
 		row.Revision++
 		if err := r.save(ctx, row); err != nil {
+			return err
+		}
+		if err := r.dropRequest(ctx, row.ID); err != nil {
 			return err
 		}
 		return r.completedEpisode(ctx, report, row.ID, later(report.Started, *episode.EndedAt))
