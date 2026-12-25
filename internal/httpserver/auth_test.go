@@ -52,6 +52,10 @@ func TestSignInRefusals(t *testing.T) {
 	unverified["email_verified"] = false
 	badNonce := claims(ada)
 	badNonce["nonce"] = "another"
+	noSubject := claims(ada)
+	delete(noSubject, "sub")
+	blankSubject := claims(ada)
+	blankSubject["sub"] = " \t"
 	tests := []struct {
 		name   string
 		claims map[string]any
@@ -61,6 +65,8 @@ func TestSignInRefusals(t *testing.T) {
 		{"an address off the list", claims("mallory@example.com"), nil, "not_allowed"},
 		{"an unverified address", unverified, nil, "not_allowed"},
 		{"a wrong nonce", badNonce, nil, "failed"},
+		{"no subject", noSubject, nil, "failed"},
+		{"a blank subject", blankSubject, nil, "failed"},
 		{"a wrong state", claims(ada), func(c string, k []*http.Cookie) (string, []*http.Cookie) {
 			u, _ := url.Parse(c)
 			q := u.Query()
@@ -87,9 +93,9 @@ func TestSignInRefusals(t *testing.T) {
 			}
 		})
 	}
-	var sessions int
-	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM web_sessions").Scan(&sessions); err != nil || sessions != 0 {
-		t.Errorf("sessions = %d, %v", sessions, err)
+	var sessions, users int
+	if err := f.pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM web_sessions), (SELECT count(*) FROM users)").Scan(&sessions, &users); err != nil || sessions != 0 || users != 0 {
+		t.Errorf("sessions = %d, users = %d, %v", sessions, users, err)
 	}
 }
 

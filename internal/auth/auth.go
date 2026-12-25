@@ -214,6 +214,10 @@ func (s *Service) Finish(ctx context.Context, state, code, verifier string) (Sig
 	if subtle.ConstantTimeCompare(attempt.NonceHash, token.Hash(id.Nonce)) != 1 {
 		return result, fmt.Errorf("%w: the nonce does not match", ErrSignIn)
 	}
+	// The subject is half of the key of an account. Without it, two people would share one.
+	if strings.TrimSpace(id.Subject) == "" {
+		return result, fmt.Errorf("%w: the ID token has no subject", ErrSignIn)
+	}
 	var claims struct {
 		Email         string `json:"email"`
 		EmailVerified any    `json:"email_verified"`
