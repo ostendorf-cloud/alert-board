@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.1.0...v0.2.0) (2026-12-25)
+
+### Features
+
+- call a monitor outside while the background jobs work ([#14](https://github.com/ostendorf-cloud/alert-board/pull/14))
+
+### Bug Fixes
+
+- **chart:** reject an empty allowedEmails list at install ([#16](https://github.com/ostendorf-cloud/alert-board/pull/16))
+
 ## v0.1.0 (2026-12-25)
 
 ### Features
