@@ -130,3 +130,33 @@ func TestRetriesAStartingDatabase(t *testing.T) {
 		t.Errorf("err = %v, calls = %d", err, calls)
 	}
 }
+
+// A database that accepts the connection and never answers must not outlast the budget.
+func TestTheBudgetEndsAPingThatHangs(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ping := func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	err := dbwait.For(ctx, ping, fast(50*time.Millisecond))
+	if !errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Errorf("For = %v, the test ended it: %v", err, ctx.Err())
+	}
+}
+
+func TestZeroBudgetSetsNoDeadline(t *testing.T) {
+	t.Parallel()
+
+	ping := func(ctx context.Context) error {
+		if _, ok := ctx.Deadline(); ok {
+			return errors.New("the ping has a deadline")
+		}
+		return nil
+	}
+	if err := dbwait.For(context.WithoutCancel(t.Context()), ping, fast(0)); err != nil {
+		t.Error(err)
+	}
+}

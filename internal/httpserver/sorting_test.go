@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -167,8 +168,15 @@ func TestSortingFailsOpen(t *testing.T) {
 		"missing field":   {change: func(m *modelStub) { m.content = `{"needs_person":false}` }, result: "invalid"},
 		"two objects":     {change: func(m *modelStub) { m.content = valid + valid }, result: "invalid"},
 		"text for a bool": {change: func(m *modelStub) { m.content = strings.Replace(valid, "false", `"false"`, 1) }, result: "invalid"},
-		"no reason":       {change: func(m *modelStub) { m.content = strings.Replace(valid, `"r"`, `""`, 1) }, result: "invalid"},
-		"used-up budget":  {change: func(*modelStub) {}, budget: 4095, result: "budget_exceeded"},
+		"field twice": {change: func(m *modelStub) {
+			m.content = strings.Replace(valid, `"needs_person":false`, `"needs_person":true,"needs_person":false`, 1)
+		}, result: "invalid"},
+		"field twice in another spelling": {change: func(m *modelStub) {
+			m.content = strings.Replace(valid, `"needs_person":false`, `"needs_person":true,"Needs_Person":false`, 1)
+		}, result: "invalid"},
+		"field in another spelling": {change: func(m *modelStub) { m.content = strings.Replace(valid, "needs_person", "Needs_Person", 1) }, result: "invalid"},
+		"no reason":                 {change: func(m *modelStub) { m.content = strings.Replace(valid, `"r"`, `""`, 1) }, result: "invalid"},
+		"used-up budget":            {change: func(*modelStub) {}, budget: 4095, result: "budget_exceeded"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -482,8 +490,8 @@ func TestBudgetPerOrganizationAndDay(t *testing.T) {
 	p, src := f.board(t)
 	other := f.signIn(t, grace)
 	otherSrc := other.source(t, "alertmanager", false)
-	f.budget = 5000
-	f.model.set(func(m *modelStub) { m.tokens = 1000 })
+	f.budget = 20_000
+	f.model.set(func(m *modelStub) { m.tokens = 15_000 })
 	fire := func(s gen.SourceSecret, title string) {
 		t.Helper()
 		want(t, f.deliver(t, s, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
@@ -504,5 +512,71 @@ func TestBudgetPerOrganizationAndDay(t *testing.T) {
 	fire(src, "harmless 3")
 	if !judged(p, "harmless 3") {
 		t.Error("a new day starts at 0")
+	}
+}
+
+// usage is what is booked for all organizations and days.
+func (f *fixture) usage(t *testing.T) (tokens, calls int64) {
+	t.Helper()
+	err := f.pool.QueryRow(t.Context(), "SELECT coalesce(sum(input_tokens + output_tokens), 0)::bigint, coalesce(sum(calls), 0)::bigint FROM ai_usage").Scan(&tokens, &calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tokens, calls
+}
+
+func TestBudgetCountsTheInput(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	f.budget = 20_000
+	body := named("harmless", "firing", "", f.clock.Now())
+	labels := body["alerts"].([]any)[0].(map[string]any)["labels"].(map[string]string)
+	for i := range 40 {
+		labels["label_"+strconv.Itoa(i)] = strings.Repeat("x", 500)
+	}
+	want(t, f.deliver(t, src, body), http.StatusNoContent)
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened harmless")
+	if tokens, _ := f.usage(t); f.model.calls() != 0 || tokens != 0 {
+		t.Errorf("calls = %d, booked = %d, want none", f.model.calls(), tokens)
+	}
+}
+
+// A call that runs holds its tokens, and the reported usage replaces them.
+func TestBudgetOfCallsAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	f.budget = 12_000
+	fire := func(title string) {
+		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
+		f.judgeDue(t)
+	}
+	f.model.set(func(m *modelStub) { m.during = func() { fire("harmless 2") } })
+	fire("harmless 1")
+	if n := f.model.calls(); n != 1 {
+		t.Fatalf("calls = %d, want 1: the second has no room beside the first", n)
+	}
+	if tokens, calls := f.usage(t); tokens != 100 || calls != 1 {
+		t.Errorf("booked = %d in %d calls, want 100 in 1", tokens, calls)
+	}
+	fire("harmless 3")
+	if n := f.model.calls(); n != 2 {
+		t.Errorf("calls = %d, want 2: the first freed what it did not use", n)
+	}
+}
+
+func TestBudgetIsFreedByAFailedCall(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	_, src := f.board(t)
+	f.budget = 12_000
+	f.model.set(func(m *modelStub) { m.status = http.StatusInternalServerError })
+	want(t, f.deliver(t, src, named("harmless", "firing", "", f.clock.Now())), http.StatusNoContent)
+	f.judgeDue(t)
+	if tokens, calls := f.usage(t); f.model.calls() != 1 || tokens != 0 || calls != 0 {
+		t.Errorf("sent = %d, booked = %d in %d calls, want nothing booked", f.model.calls(), tokens, calls)
 	}
 }

@@ -38,6 +38,8 @@ const (
 	lockKey = 0x616c657274 // "alert"
 	// alertKey is the source key of the one alert of a Heartbeat.
 	alertKey = "missed"
+	// lockWait is the longest a check waits for a locked row. Then it fails, and the next one tries again.
+	lockWait = "2s"
 	// batch is how many missed Heartbeats one check handles.
 	batch = 500
 )
@@ -269,6 +271,9 @@ func (s *Service) Check(ctx context.Context) (map[string]int, error) {
 		}
 		if !locked {
 			return nil
+		}
+		if err := q.LimitLockWait(ctx, lockWait); err != nil {
+			return fmt.Errorf("limit the wait for locks: %w", err)
 		}
 		last, err := q.GetLastCheck(ctx)
 		if err != nil && !db.IsNoRows(err) {

@@ -34,10 +34,11 @@ UPDATE heartbeats SET deleted_at = @now, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 
 -- name: LockOverdueHeartbeats :many
+-- A locked Heartbeat holds up no other: the next check looks at it again.
 SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
 WHERE state = 'up' AND deleted_at IS NULL AND deadline_at <= @now
 ORDER BY deadline_at LIMIT @max_rows
-FOR UPDATE;
+FOR UPDATE SKIP LOCKED;
 
 -- name: PostponeMissedHeartbeats :execrows
 -- Every ping that was due while nothing checked gets one new interval and grace period. A ping is
@@ -45,6 +46,10 @@ FOR UPDATE;
 UPDATE heartbeats SET deadline_at = sqlc.arg(now)::timestamptz + make_interval(secs => interval_seconds + grace_seconds), updated_at = now()
 WHERE state = 'up' AND deleted_at IS NULL AND deadline_at > sqlc.arg(since)::timestamptz
     AND deadline_at - make_interval(secs => grace_seconds) <= sqlc.arg(now)::timestamptz;
+
+-- name: LimitLockWait :exec
+-- Bounds every wait for a row lock in the rest of the transaction.
+SELECT set_config('lock_timeout', @timeout::text, true);
 
 -- name: TryCheckerLock :one
 SELECT pg_try_advisory_xact_lock(@key::bigint);
