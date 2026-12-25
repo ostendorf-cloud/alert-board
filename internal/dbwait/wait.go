@@ -18,7 +18,7 @@ import (
 
 // Wait is how a command waits for the database at start.
 type Wait struct {
-	// Budget is the total time to wait. Zero tries once.
+	// Budget is the total time to wait, including the attempts. Zero tries once, without a limit.
 	Budget time.Duration
 	// Initial is the pause after the first failed attempt. It doubles each time.
 	Initial time.Duration
@@ -38,8 +38,14 @@ func Default(budget time.Duration, logger *slog.Logger) Wait {
 func For(ctx context.Context, ping func(context.Context) error, w Wait) error {
 	deadline := time.Now().Add(w.Budget)
 	pause := w.Initial
+	attemptCtx := ctx
+	if w.Budget > 0 {
+		var cancel context.CancelFunc
+		attemptCtx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
 	for attempt := 1; ; attempt++ {
-		err := ping(ctx)
+		err := ping(attemptCtx)
 		if err == nil {
 			return nil
 		}

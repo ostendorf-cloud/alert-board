@@ -86,6 +86,16 @@ func (q *Queries) InsertHeartbeat(ctx context.Context, arg InsertHeartbeatParams
 	return i, err
 }
 
+const limitLockWait = `-- name: LimitLockWait :exec
+SELECT set_config('lock_timeout', $1::text, true)
+`
+
+// Bounds every wait for a row lock in the rest of the transaction.
+func (q *Queries) LimitLockWait(ctx context.Context, timeout string) error {
+	_, err := q.db.Exec(ctx, limitLockWait, timeout)
+	return err
+}
+
 const listHeartbeats = `-- name: ListHeartbeats :many
 SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
 WHERE organization_id = $1 AND deleted_at IS NULL AND id > $2
@@ -190,7 +200,7 @@ const lockOverdueHeartbeats = `-- name: LockOverdueHeartbeats :many
 SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
 WHERE state = 'up' AND deleted_at IS NULL AND deadline_at <= $1
 ORDER BY deadline_at LIMIT $2
-FOR UPDATE
+FOR UPDATE SKIP LOCKED
 `
 
 type LockOverdueHeartbeatsParams struct {
@@ -198,6 +208,7 @@ type LockOverdueHeartbeatsParams struct {
 	MaxRows int32
 }
 
+// A locked Heartbeat holds up no other: the next check looks at it again.
 func (q *Queries) LockOverdueHeartbeats(ctx context.Context, arg LockOverdueHeartbeatsParams) ([]Heartbeat, error) {
 	rows, err := q.db.Query(ctx, lockOverdueHeartbeats, arg.Now, arg.MaxRows)
 	if err != nil {

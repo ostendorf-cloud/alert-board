@@ -66,6 +66,15 @@ func provider(client *http.Client, s Settings) (Provider, error) {
 	return nil, fmt.Errorf("the provider %q does not exist", s.Provider)
 }
 
+// envelopeTokens is room for what a provider adds to the text of a request.
+const envelopeTokens = 1024
+
+// mostTokens is the most a request can use. A token stands for at least one byte of text, so the
+// real count is lower, for English text about a quarter.
+func mostTokens(req Request) int64 {
+	return int64(len(req.System)+len(req.User)+len(req.Schema)) + envelopeTokens + int64(req.MaxTokens)
+}
+
 // Complete sends a request through the provider of the organization. The model of the request is
 // the one of the settings, which the response names also when the call fails.
 func (s *Service) Complete(ctx context.Context, organizationID uuid.UUID, req Request) (Response, error) {
@@ -82,13 +91,16 @@ func (s *Service) Complete(ctx context.Context, organizationID uuid.UUID, req Re
 	n := s.o.Now().UTC()
 	day := pgtype.Date{Time: time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
 	q := sqlcgen.New(s.o.Pool)
+	var reserved int64
 	if settings.DailyTokenBudget > 0 {
-		used, err := q.GetAIUsage(ctx, sqlcgen.GetAIUsageParams{OrganizationID: organizationID, Day: day})
+		reserved = mostTokens(req)
+		n, err := q.ReserveAIUsage(ctx, sqlcgen.ReserveAIUsageParams{
+			OrganizationID: organizationID, Day: day, Tokens: reserved, Budget: settings.DailyTokenBudget,
+		})
 		if err != nil {
-			return none, fmt.Errorf("read the usage: %w", err)
+			return none, fmt.Errorf("reserve the tokens: %w", err)
 		}
-		// Calls that run at the same moment can pass the budget slightly.
-		if used+int64(req.MaxTokens) > settings.DailyTokenBudget {
+		if n == 0 {
 			return none, ErrBudgetExceeded
 		}
 	}
@@ -96,12 +108,16 @@ func (s *Service) Complete(ctx context.Context, organizationID uuid.UUID, req Re
 	defer cancel()
 	resp, callErr := p.Complete(call, req)
 	resp.Model = settings.Model
+	// What the provider counted replaces the reservation. A call that failed without a count frees it.
+	usage := sqlcgen.AddAIUsageParams{
+		OrganizationID: organizationID, Day: day, InputTokens: resp.Usage.Input - reserved, OutputTokens: resp.Usage.Output,
+	}
 	if callErr == nil || resp.Usage != (Usage{}) {
+		usage.Calls = 1
+	}
+	if usage.Calls > 0 || reserved > 0 {
 		// The answer is paid for. A failure to book it must not lose it.
-		err := q.AddAIUsage(context.WithoutCancel(ctx), sqlcgen.AddAIUsageParams{
-			OrganizationID: organizationID, Day: day, InputTokens: resp.Usage.Input, OutputTokens: resp.Usage.Output,
-		})
-		if err != nil {
+		if err := q.AddAIUsage(context.WithoutCancel(ctx), usage); err != nil {
 			s.o.Logger.ErrorContext(ctx, "booking the tokens of a call failed", "organization_id", organizationID, "error", err)
 		}
 	}

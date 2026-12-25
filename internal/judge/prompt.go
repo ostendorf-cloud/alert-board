@@ -3,11 +3,10 @@
 package judge
 
 import (
-	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -81,13 +80,10 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 		Reason         *string `json:"reason"`
 		Related        *[]int  `json:"related"`
 	}
-	d := json.NewDecoder(bytes.NewReader([]byte(text)))
-	d.DisallowUnknownFields()
-	if err := d.Decode(&a); err != nil {
+	// Version 2 refuses a field that is given twice, a field in another spelling and a second object.
+	// Version 1 would take the last value.
+	if err := jsonv2.Unmarshal([]byte(text), &a, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return Verdict{}, fmt.Errorf("decode the answer: %w", err)
-	}
-	if _, err := d.Token(); !errors.Is(err, io.EOF) {
-		return Verdict{}, errors.New("the answer holds more than one object")
 	}
 	if a.Relevant == nil || a.NeedsPerson == nil || a.AutoResolvable == nil || a.Flapping == nil || a.Reason == nil || a.Related == nil {
 		return Verdict{}, errors.New("the answer misses a field")

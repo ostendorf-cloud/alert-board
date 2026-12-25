@@ -126,14 +126,21 @@ LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organi
 WHERE a.organization_id = @organization_id AND a.state = 'open' AND a.id <> @alert_id
 ORDER BY a.id DESC LIMIT @max_rows;
 
--- name: GetAIUsage :one
-SELECT coalesce(sum(input_tokens + output_tokens), 0)::bigint FROM ai_usage
-WHERE organization_id = @organization_id AND day = @day;
+-- name: ReserveAIUsage :execrows
+-- Books the most a call can use before it is sent, when the budget of the day has room for it. One
+-- statement, so two calls cannot take the same rest. It changes no row when there is no room.
+INSERT INTO ai_usage (organization_id, day, input_tokens)
+SELECT @organization_id, @day, sqlc.arg(tokens)::bigint
+WHERE sqlc.arg(tokens)::bigint <= sqlc.arg(budget)::bigint
+ON CONFLICT (organization_id, day) DO UPDATE SET
+    input_tokens = ai_usage.input_tokens + excluded.input_tokens, updated_at = now()
+WHERE ai_usage.input_tokens + ai_usage.output_tokens + excluded.input_tokens <= sqlc.arg(budget)::bigint;
 
 -- name: AddAIUsage :exec
+-- input_tokens is negative when a call used less than was reserved for it.
 INSERT INTO ai_usage (organization_id, day, input_tokens, output_tokens, calls)
-VALUES (@organization_id, @day, @input_tokens, @output_tokens, 1)
+VALUES (@organization_id, @day, @input_tokens, @output_tokens, @calls)
 ON CONFLICT (organization_id, day) DO UPDATE SET
     input_tokens = ai_usage.input_tokens + excluded.input_tokens,
     output_tokens = ai_usage.output_tokens + excluded.output_tokens,
-    calls = ai_usage.calls + 1, updated_at = now();
+    calls = ai_usage.calls + excluded.calls, updated_at = now();

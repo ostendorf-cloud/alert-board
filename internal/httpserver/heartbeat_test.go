@@ -3,6 +3,8 @@
 package httpserver_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 )
@@ -209,5 +212,73 @@ func TestPingTokenStaysSecret(t *testing.T) {
 	}
 	if metrics := scrape(t, f); strings.Contains(metrics, secret) {
 		t.Error("the metrics hold the token")
+	}
+}
+
+// lockHeartbeat locks the row of a Heartbeat, like a slow request, until the returned function runs.
+func lockHeartbeat(t *testing.T, f *fixture, hb gen.HeartbeatSecret) func() {
+	t.Helper()
+	tx, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }
+	t.Cleanup(release)
+	if _, err := tx.Exec(t.Context(), "SELECT id FROM heartbeats WHERE id = $1 FOR UPDATE", hb.Heartbeat.Id); err != nil {
+		t.Fatal(err)
+	}
+	return release
+}
+
+func TestLockedHeartbeatHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	locked, free := p.heartbeat(t, "locked"), p.heartbeat(t, "free")
+	ping(t, f, locked, http.MethodGet)
+	ping(t, f, free, http.MethodGet)
+	f.check(t)
+	f.clock.Advance(100 * time.Second)
+	release := lockHeartbeat(t, f, locked)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, err := f.heartbeats.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a := only(t, p, ""); a.Title != "free" {
+		t.Fatalf("alert = %q", a.Title)
+	}
+	release()
+	f.clock.Advance(15 * time.Second)
+	f.check(t)
+	if got := p.alerts(t, "?state=open"); len(got) != 2 {
+		t.Errorf("open alerts = %d, want 2", len(got))
+	}
+}
+
+// After downtime of alert-board, a check that cannot move the deadline of a locked Heartbeat gives
+// up. The next one moves it, so nothing is blamed for the downtime.
+func TestLockedHeartbeatAfterOwnDowntime(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	hb := p.heartbeat(t, "Job")
+	ping(t, f, hb, http.MethodGet)
+	f.check(t)
+	f.clock.Advance(time.Hour)
+	release := lockHeartbeat(t, f, hb)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var pgErr *pgconn.PgError
+	if _, err := f.heartbeats.Check(ctx); !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("Check = %v, want a lock timeout", err)
+	}
+	release()
+	f.clock.Advance(15 * time.Second)
+	f.check(t)
+	if got := p.beat(t); got.State != gen.Up || len(p.alerts(t, "")) != 0 {
+		t.Errorf("after the release: %s", got.State)
 	}
 }

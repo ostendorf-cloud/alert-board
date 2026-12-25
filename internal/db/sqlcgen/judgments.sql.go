@@ -16,11 +16,11 @@ import (
 
 const addAIUsage = `-- name: AddAIUsage :exec
 INSERT INTO ai_usage (organization_id, day, input_tokens, output_tokens, calls)
-VALUES ($1, $2, $3, $4, 1)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (organization_id, day) DO UPDATE SET
     input_tokens = ai_usage.input_tokens + excluded.input_tokens,
     output_tokens = ai_usage.output_tokens + excluded.output_tokens,
-    calls = ai_usage.calls + 1, updated_at = now()
+    calls = ai_usage.calls + excluded.calls, updated_at = now()
 `
 
 type AddAIUsageParams struct {
@@ -28,14 +28,17 @@ type AddAIUsageParams struct {
 	Day            pgtype.Date
 	InputTokens    int64
 	OutputTokens   int64
+	Calls          int64
 }
 
+// input_tokens is negative when a call used less than was reserved for it.
 func (q *Queries) AddAIUsage(ctx context.Context, arg AddAIUsageParams) error {
 	_, err := q.db.Exec(ctx, addAIUsage,
 		arg.OrganizationID,
 		arg.Day,
 		arg.InputTokens,
 		arg.OutputTokens,
+		arg.Calls,
 	)
 	return err
 }
@@ -150,23 +153,6 @@ func (q *Queries) ExternalNeedsPerson(ctx context.Context, arg ExternalNeedsPers
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const getAIUsage = `-- name: GetAIUsage :one
-SELECT coalesce(sum(input_tokens + output_tokens), 0)::bigint FROM ai_usage
-WHERE organization_id = $1 AND day = $2
-`
-
-type GetAIUsageParams struct {
-	OrganizationID uuid.UUID
-	Day            pgtype.Date
-}
-
-func (q *Queries) GetAIUsage(ctx context.Context, arg GetAIUsageParams) (int64, error) {
-	row := q.db.QueryRow(ctx, getAIUsage, arg.OrganizationID, arg.Day)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const getAlertToJudge = `-- name: GetAlertToJudge :one
@@ -494,6 +480,37 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 		arg.WaitingUntil,
 	)
 	return err
+}
+
+const reserveAIUsage = `-- name: ReserveAIUsage :execrows
+INSERT INTO ai_usage (organization_id, day, input_tokens)
+SELECT $1, $2, $3::bigint
+WHERE $3::bigint <= $4::bigint
+ON CONFLICT (organization_id, day) DO UPDATE SET
+    input_tokens = ai_usage.input_tokens + excluded.input_tokens, updated_at = now()
+WHERE ai_usage.input_tokens + ai_usage.output_tokens + excluded.input_tokens <= $4::bigint
+`
+
+type ReserveAIUsageParams struct {
+	OrganizationID uuid.UUID
+	Day            pgtype.Date
+	Tokens         int64
+	Budget         int64
+}
+
+// Books the most a call can use before it is sent, when the budget of the day has room for it. One
+// statement, so two calls cannot take the same rest. It changes no row when there is no room.
+func (q *Queries) ReserveAIUsage(ctx context.Context, arg ReserveAIUsageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reserveAIUsage,
+		arg.OrganizationID,
+		arg.Day,
+		arg.Tokens,
+		arg.Budget,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertJudgment = `-- name: UpsertJudgment :one
