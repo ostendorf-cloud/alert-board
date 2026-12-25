@@ -209,11 +209,15 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		return err
 	}
 
+	var monitor *worker.Monitor
+	if service.MonitorURL != "" {
+		monitor = worker.NewMonitor(service.MonitorURL)
+	}
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() {
-		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime)
+		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime, monitor)
 	})
 	// The jobs end before the pool closes.
 	defer jobs.Wait()

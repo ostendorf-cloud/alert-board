@@ -31,7 +31,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - A model writes no message and no summary.
 - It has no status page. The board is for the people who run the systems, not for their users.
 - It has no open registration, because the allow list is how a host controls who gets in.
-- It does not notify while it is down. Another monitor has to watch it.
+- It does not notify while it is down. Another monitor has to watch it, and alert-board can call that monitor while its background jobs work.
 
 ## Basics
 

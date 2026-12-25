@@ -23,6 +23,8 @@ githubAppSecretName: "alert-board-github"
 githubAppClientSecretKey: "clientSecret"
 githubAppPrivateKeyKey: "privateKey"
 summaryTime: "07:30"
+monitorUrlSecretName: "alert-board-monitor"
+monitorUrlSecretKey: "url"
 trustedProxyHeader: "CF-Connecting-IP"
 webReplicaCount: 2
 webResources:

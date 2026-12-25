@@ -173,3 +173,38 @@ func TestLoadServiceRefusesModelSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadServiceMonitor(t *testing.T) {
+	t.Parallel()
+	const address = "https://uptime.example.com/api/push/hunter2?status=up&msg=OK"
+	file := filepath.Join(t.TempDir(), "monitor")
+	if err := os.WriteFile(file, []byte(address+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		env     map[string]string
+		want    string
+		refused bool
+	}{
+		"off":            {},
+		"value":          {env: map[string]string{"API_MONITOR_URL": address}, want: address},
+		"file":           {env: map[string]string{"API_MONITOR_URL_FILE": file}, want: address},
+		"both":           {env: map[string]string{"API_MONITOR_URL": address, "API_MONITOR_URL_FILE": file}, refused: true},
+		"another scheme": {env: map[string]string{"API_MONITOR_URL": "ftp://uptime.example.com/hunter2"}, refused: true},
+		"no host":        {env: map[string]string{"API_MONITOR_URL": "hunter2"}, refused: true},
+		"not an address": {env: map[string]string{"API_MONITOR_URL": "https://uptime.example.com/hunter2\x7f"}, refused: true},
+	} {
+		env := complete()
+		maps.Copy(env, tc.env)
+		got, err := load(env)
+		if tc.refused {
+			if err == nil || !strings.Contains(err.Error(), "API_MONITOR_URL") || strings.Contains(err.Error(), "hunter2") {
+				t.Errorf("%s: error = %v", name, err)
+			}
+			continue
+		}
+		if err != nil || got.MonitorURL.Reveal() != tc.want || strings.Contains(fmt.Sprintf("%v %+v", got, got), "uptime.example.com") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

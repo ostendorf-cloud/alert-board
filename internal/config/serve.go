@@ -63,6 +63,8 @@ type Service struct {
 	GitHub github.Settings
 	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
 	SummaryTime time.Duration
+	// MonitorURL is the address outside that is called while the background jobs work. Empty means none.
+	MonitorURL secret.String
 }
 
 type reader struct {
@@ -215,6 +217,15 @@ func (r *reader) duration(name string, fallback, minimum, maximum time.Duration)
 	return d
 }
 
+// monitor reads the address of the monitor outside. It holds a secret, so no error repeats it.
+func (r *reader) monitor() secret.String {
+	address := r.optionalSecret("MONITOR_URL")
+	if u, err := url.Parse(address.Reveal()); address != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+		r.fail("MONITOR_URL", "want an address that starts with https:// or http://")
+	}
+	return address
+}
+
 func (r *reader) database() Database {
 	return Database{URL: r.secret("DATABASE_URL"), Wait: r.duration("DB_WAIT", DefaultDBWait, 0, time.Hour)}
 }
@@ -261,6 +272,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		AI:                 r.model(),
 		GitHub:             r.gitHubApp(),
 		SummaryTime:        r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
+		MonitorURL:         r.monitor(),
 	}
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()

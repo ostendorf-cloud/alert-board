@@ -7,6 +7,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -42,50 +43,58 @@ func every(ctx context.Context, interval time.Duration, do func()) {
 }
 
 // Run works until ctx ends. sorting is nil while it is off. summaryTime is the time of the day in
-// UTC at which the daily summary is sent.
-func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *judge.Service, summaryTime time.Duration) {
-	report := func(what string, err error) {
+// UTC at which the daily summary is sent. monitor is nil while no address outside is set.
+func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *judge.Service, summaryTime time.Duration, monitor *Monitor) {
+	report := func(what string, err error) error {
 		if err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, what, "error", err)
 		}
+		return err
 	}
 	var wg sync.WaitGroup
-	wg.Go(func() {
-		every(ctx, heartbeat.CheckInterval, func() {
-			changed, err := heartbeats.Check(ctx)
-			report("checking the Heartbeats failed", err)
-			counters.Changes(ctx, changed)
-			stale, err := alert.ExpireStale(ctx, pool, time.Now())
-			report("ending stale alerts failed", err)
-			counters.Changes(ctx, map[string]int{alert.EndingStale: stale})
-			_, err = alert.EndSilences(ctx, pool, time.Now())
-			report("ending silences failed", err)
+	var jobs rounds
+	start := func(job string, interval time.Duration, round func() error) {
+		jobs.expect(job)
+		wg.Go(func() {
+			every(ctx, interval, func() {
+				if round() == nil {
+					jobs.set(job, time.Now())
+				}
+			})
 		})
+	}
+	start("checks", heartbeat.CheckInterval, func() error {
+		changed, err := heartbeats.Check(ctx)
+		failed := report("checking the Heartbeats failed", err)
+		counters.Changes(ctx, changed)
+		stale, err := alert.ExpireStale(ctx, pool, time.Now())
+		failed = errors.Join(failed, report("ending stale alerts failed", err))
+		counters.Changes(ctx, map[string]int{alert.EndingStale: stale})
+		_, err = alert.EndSilences(ctx, pool, time.Now())
+		return errors.Join(failed, report("ending silences failed", err))
 	})
-	wg.Go(func() {
-		every(ctx, sendInterval, func() {
-			out, err := messages.SendDue(ctx, logger)
-			report("sending messages failed", err)
-			counters.Messages(ctx, out.Sent, out.Retried, out.Failed)
-		})
+	start("messages", sendInterval, func() error {
+		out, err := messages.SendDue(ctx, logger)
+		counters.Messages(ctx, out.Sent, out.Retried, out.Failed)
+		return report("sending messages failed", err)
 	})
 	if sorting != nil {
-		wg.Go(func() {
-			every(ctx, sendInterval, func() {
-				report("judging alerts failed", sorting.JudgeDue(ctx))
-			})
+		start("judging", sendInterval, func() error {
+			return report("judging alerts failed", sorting.JudgeDue(ctx))
 		})
 	}
 	// It runs also while sorting is off, for what a model held before. An old pod of a rolling update
 	// can still hold a message, so it looks again every time.
-	wg.Go(func() {
-		every(ctx, summaryInterval, func() {
-			// First, so that a released message goes out before a summary would list its alert.
-			if sorting == nil {
-				report("releasing the held messages failed", judge.ReleaseHeld(ctx, pool, time.Now()))
-			}
-			report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), summaryTime, sorting != nil))
-		})
+	start("summary", summaryInterval, func() error {
+		var failed error
+		// First, so that a released message goes out before a summary would list its alert.
+		if sorting == nil {
+			failed = report("releasing the held messages failed", judge.ReleaseHeld(ctx, pool, time.Now()))
+		}
+		return errors.Join(failed, report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), summaryTime, sorting != nil)))
 	})
+	if monitor != nil {
+		wg.Go(func() { monitor.run(ctx, logger, &jobs, heartbeats.LastCheck) })
+	}
 	wg.Wait()
 }

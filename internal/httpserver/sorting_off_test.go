@@ -33,7 +33,7 @@ func (f *fixture) workWithoutSorting(t *testing.T, summaryTime time.Duration, wh
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		worker.Run(ctx, f.logger, f.pool, f.heartbeats, f.notify, counters, nil, summaryTime)
+		worker.Run(ctx, f.logger, f.pool, f.heartbeats, f.notify, counters, nil, summaryTime, nil)
 	}()
 	defer func() {
 		cancel()
