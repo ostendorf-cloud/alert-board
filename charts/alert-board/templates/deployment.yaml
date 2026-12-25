@@ -82,7 +82,7 @@ spec:
                   name: {{ required "set oidcClientSecretName" .Values.oidcClientSecretName | quote }}
                   key: {{ .Values.oidcClientSecretKey | quote }}
             - name: API_ALLOWED_EMAILS
-              value: {{ join "," (required "set allowedEmails" .Values.allowedEmails) | quote }}
+              value: {{ required "set allowedEmails" (join "," .Values.allowedEmails) | quote }}
             - name: API_SECRETS_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:
