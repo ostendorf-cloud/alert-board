@@ -60,6 +60,11 @@ const JudgmentWait = 60 * time.Second
 // hours later, while a late copy that it lets through only opens the alert once too often.
 const lateWindow = 10 * time.Second
 
+// upWindow is how long after an Up arrived a Down that is not later than it counts as an old
+// message. Uptime Kuma sends a message once, so an old Down is one that was held up or sent again
+// on its way. The window ends because a clock that was set back gives a new Down an old time too.
+const upWindow = 5 * time.Minute
+
 // Report is what a source or the checker of the Heartbeats says about one problem.
 type Report struct {
 	// Exactly one of SourceID and HeartbeatID is set.
@@ -82,6 +87,9 @@ type Report struct {
 	Started time.Time
 	// Ended is when it was over, for a report that is not firing.
 	Ended time.Time
+	// Ordered says that Started and Ended come from one clock of the source and name when the state
+	// changed.
+	Ordered bool
 	// Notify queues a message for every channel when the alert opens or resolves.
 	Notify bool
 	// Judge asks the model about the alert when it opens or its content changes while it is open.
@@ -141,14 +149,36 @@ func (r *Recorder) Apply(ctx context.Context, report Report) error {
 	} else if err != nil {
 		return fmt.Errorf("find the alert: %w", err)
 	}
-	episode, err := r.Q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: r.OrganizationID, AlertID: row.ID})
+	episode, err := lastEpisode(ctx, r.Q, row)
 	if err != nil {
 		return fmt.Errorf("find the last episode: %w", err)
 	}
 	if report.Firing {
 		return r.firing(ctx, report, labels, row, episode)
 	}
-	return r.over(ctx, report, row, episode)
+	return r.over(ctx, report, labels, row, episode)
+}
+
+// lastEpisode returns the open episode of an open alert and the latest one of another.
+func lastEpisode(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) (sqlcgen.AlertEpisode, error) {
+	if row.State == StateOpen {
+		return q.OpenEpisode(ctx, sqlcgen.OpenEpisodeParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+	}
+	return q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+}
+
+// rememberUp stores the time of an Up, so that a Down that it overtook opens nothing.
+func (r *Recorder) rememberUp(ctx context.Context, report Report, alertID uuid.UUID) error {
+	if !report.Ordered {
+		return nil
+	}
+	err := r.Q.SetLastUp(ctx, sqlcgen.SetLastUpParams{
+		OrganizationID: r.OrganizationID, ID: alertID, LastUpAt: report.Ended, ReceivedAt: r.Now, ExpiredBefore: r.Now.Add(-upWindow),
+	})
+	if err != nil {
+		return fmt.Errorf("store the last up: %w", err)
+	}
+	return nil
 }
 
 func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bool, error) {
@@ -172,16 +202,24 @@ func (r *Recorder) create(ctx context.Context, report Report, labels []byte) (bo
 		return true, r.openEpisode(ctx, report, sqlcgen.Alert{ID: id, OrganizationID: r.OrganizationID, Revision: 1}, report.Started)
 	}
 	// The end arrived before the start, or the start was never delivered: it goes into the history.
+	if err := r.rememberUp(ctx, report, id); err != nil {
+		return false, err
+	}
+	return true, r.completedEpisode(ctx, report, id, report.Started)
+}
+
+// completedEpisode stores a problem of which only the end arrived. No message goes out for it.
+func (r *Recorder) completedEpisode(ctx context.Context, report Report, alertID uuid.UUID, startedAt time.Time) error {
 	ending := EndingResolved
-	ended := later(report.Ended, report.Started)
-	err = r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
-		ID: newID(), OrganizationID: r.OrganizationID, AlertID: id, StartedAt: report.Started, ReportedStart: report.Started,
-		EndedAt: &ended, Ending: &ending, EndReceivedAt: &r.Now, CreatedAt: r.Now,
+	ended := later(report.Ended, startedAt)
+	err := r.Q.InsertEpisode(ctx, sqlcgen.InsertEpisodeParams{
+		ID: newID(), OrganizationID: r.OrganizationID, AlertID: alertID, StartedAt: startedAt, ReportedStart: report.Started,
+		EndedAt: &ended, Ending: &ending, EndReceivedAt: &r.Now, CreatedAt: r.Now, Title: &report.Title, Severity: &report.Severity,
 	})
 	if err != nil {
-		return false, fmt.Errorf("insert the episode: %w", err)
+		return fmt.Errorf("insert the episode: %w", err)
 	}
-	return true, r.publish(ctx, report.HeartbeatID)
+	return r.publish(ctx, report.HeartbeatID)
 }
 
 func (r *Recorder) openEpisode(ctx context.Context, report Report, row sqlcgen.Alert, startedAt time.Time) error {
@@ -217,23 +255,31 @@ func (r *Recorder) reopens(report Report, episode sqlcgen.AlertEpisode) bool {
 	if report.HeartbeatID != nil {
 		return true
 	}
-	newer := report.Started.After(episode.ReportedStart)
 	switch *episode.Ending {
 	case EndingResolved:
-		if newer && !report.Started.Before(*episode.EndedAt) {
-			return true
-		}
-		return r.Now.Sub(*episode.EndReceivedAt) >= lateWindow
+		return startsNew(report, episode) || r.Now.Sub(*episode.EndReceivedAt) >= lateWindow
 	case EndingManual:
-		return newer
+		return startsNew(report, episode)
 	default:
 		// Stale and removed do not say that the problem was over, whatever start is reported.
 		return true
 	}
 }
 
+// startsNew says whether a report is about a later problem than the one of an ended episode.
+func startsNew(report Report, episode sqlcgen.AlertEpisode) bool {
+	return report.Started.After(episode.ReportedStart) &&
+		(*episode.Ending == EndingManual || !report.Started.Before(*episode.EndedAt))
+}
+
 func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
-	reopen := row.State != StateOpen && r.reopens(report, episode)
+	// A Down that is not later than the last Up is an old message for a while. Afterwards its time
+	// says nothing: it opens the alert, because the clock of the source may have been set back.
+	notAfterUp := report.Ordered && row.LastUpAt != nil && !report.Started.After(*row.LastUpAt)
+	if notAfterUp && r.Now.Sub(*row.LastUpReceivedAt) < upWindow {
+		return nil
+	}
+	reopen := row.State != StateOpen && (notAfterUp || r.reopens(report, episode))
 	// A report of an earlier start than the stored one is older than what is stored. While the alert
 	// is open it still says that the problem lasts: replicas of a sender differ in their starts, and
 	// Alertmanager may repeat only the earlier one. It keeps the alert from going stale and changes
@@ -312,7 +358,22 @@ func (r *Recorder) judgeAgain(ctx context.Context, report Report, row sqlcgen.Al
 	return HoldIfSilenced(ctx, r.Q, row)
 }
 
-func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
+func (r *Recorder) over(ctx context.Context, report Report, labels []byte, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) error {
+	// An Up counts for a later Down, also when it changes nothing else.
+	if err := r.rememberUp(ctx, report, row.ID); err != nil {
+		return err
+	}
+	// The end of a later problem whose start did not arrive. An Up of Uptime Kuma names no start, so
+	// its start is its end. A ping always ends the alert that is open.
+	if row.State != StateOpen && report.HeartbeatID == nil && report.Ended.After(report.Started) && startsNew(report, episode) {
+		row.Title, row.Description, row.Severity, row.Link, row.Labels = report.Title, report.Description, report.Severity, report.Link, labels
+		row.GoesStale, row.State, row.LastSeenAt = report.GoesStale, StateResolved, r.Now
+		row.Revision++
+		if err := r.save(ctx, row); err != nil {
+			return err
+		}
+		return r.completedEpisode(ctx, report, row.ID, later(report.Started, *episode.EndedAt))
+	}
 	if row.State != StateOpen && row.State != StateStale {
 		return nil
 	}
@@ -332,6 +393,11 @@ func (r *Recorder) over(ctx context.Context, report Report, row sqlcgen.Alert, e
 func (r *Recorder) lateEnd(ctx context.Context, report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) (bool, error) {
 	if report.Ended.Before(episode.ReportedStart) {
 		return true, nil
+	}
+	// The times of an ordered source are compared above. The end of the episode before may be of a
+	// clock that was set back since.
+	if report.Ordered {
+		return false, nil
 	}
 	// An alert that came back with its old start: a second copy of the earlier end is not after it.
 	episodes, err := r.Q.ListEpisodes(ctx, sqlcgen.ListEpisodesParams{OrganizationID: r.OrganizationID, AlertID: row.ID, MaxRows: 2})
@@ -358,6 +424,7 @@ func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.A
 	at = later(at, episode.StartedAt)
 	err := r.Q.EndEpisode(ctx, sqlcgen.EndEpisodeParams{
 		OrganizationID: r.OrganizationID, ID: episode.ID, EndedAt: &at, Ending: &ending, EndReceivedAt: &r.Now,
+		Title: &row.Title, Severity: &row.Severity,
 	})
 	if err != nil {
 		return fmt.Errorf("end the episode: %w", err)
@@ -376,7 +443,7 @@ func (r *Recorder) end(ctx context.Context, row sqlcgen.Alert, episode sqlcgen.A
 
 // End ends an open alert that the caller has locked, without a report of a source.
 func (r *Recorder) End(ctx context.Context, row sqlcgen.Alert, ending string, notify bool) error {
-	episode, err := r.Q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: r.OrganizationID, AlertID: row.ID})
+	episode, err := lastEpisode(ctx, r.Q, row)
 	if err != nil {
 		return fmt.Errorf("find the last episode: %w", err)
 	}
@@ -513,7 +580,7 @@ func current(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.Alert) (uuid.U
 	if row.State != StateOpen {
 		return uuid.Nil, ErrNotOpen
 	}
-	episode, err := q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: row.OrganizationID, AlertID: row.ID})
+	episode, err := lastEpisode(ctx, q, row)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("find the last episode: %w", err)
 	}

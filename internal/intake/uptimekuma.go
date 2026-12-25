@@ -63,10 +63,11 @@ func ParseUptimeKuma(body []byte, now time.Time) (Delivery, error) {
 		return Delivery{}, nil
 	}
 	at, err := time.ParseInLocation(kumaTime, p.Heartbeat.Time, time.UTC)
-	if err != nil {
+	// Only a time of Uptime Kuma orders its messages, not the one that stands for it.
+	valid := err == nil && sensible(at, now).Equal(at)
+	if !valid {
 		at = now
 	}
-	at = sensible(at, now)
 	title := p.Monitor.Name
 	if title == "" {
 		title = *p.Msg
@@ -82,7 +83,7 @@ func ParseUptimeKuma(body []byte, now time.Time) (Delivery, error) {
 		Description: text(p.Heartbeat.Msg, maxDescription), Severity: alert.SeverityCritical,
 		Labels: labels(values), Link: link(p.Monitor.URL),
 		// Uptime Kuma reports a failure once, so silence says nothing.
-		GoesStale: false, Firing: status == kumaDown, Started: at,
+		GoesStale: false, Firing: status == kumaDown, Started: at, Ordered: valid,
 	}
 	if !report.Firing {
 		report.Ended = at

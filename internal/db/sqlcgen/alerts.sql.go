@@ -31,14 +31,17 @@ func (q *Queries) AcknowledgeEpisode(ctx context.Context, arg AcknowledgeEpisode
 }
 
 const endEpisode = `-- name: EndEpisode :exec
-UPDATE alert_episodes SET ended_at = $1, ending = $2, end_received_at = $3, updated_at = now()
-WHERE organization_id = $4 AND id = $5
+UPDATE alert_episodes SET ended_at = $1, ending = $2, end_received_at = $3, title = $4,
+    severity = $5, updated_at = now()
+WHERE organization_id = $6 AND id = $7
 `
 
 type EndEpisodeParams struct {
 	EndedAt        *time.Time
 	Ending         *string
 	EndReceivedAt  *time.Time
+	Title          *string
+	Severity       *string
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
@@ -48,6 +51,8 @@ func (q *Queries) EndEpisode(ctx context.Context, arg EndEpisodeParams) error {
 		arg.EndedAt,
 		arg.Ending,
 		arg.EndReceivedAt,
+		arg.Title,
+		arg.Severity,
 		arg.OrganizationID,
 		arg.ID,
 	)
@@ -103,8 +108,8 @@ func (q *Queries) InsertAlert(ctx context.Context, arg InsertAlertParams) (int64
 }
 
 const insertEpisode = `-- name: InsertEpisode :exec
-INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO alert_episodes (id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, title, severity)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertEpisodeParams struct {
@@ -117,6 +122,8 @@ type InsertEpisodeParams struct {
 	Ending         *string
 	EndReceivedAt  *time.Time
 	CreatedAt      time.Time
+	Title          *string
+	Severity       *string
 }
 
 // created_at is the clock of the server, like end_received_at: the summary compares both.
@@ -131,14 +138,16 @@ func (q *Queries) InsertEpisode(ctx context.Context, arg InsertEpisodeParams) er
 		arg.Ending,
 		arg.EndReceivedAt,
 		arg.CreatedAt,
+		arg.Title,
+		arg.Severity,
 	)
 	return err
 }
 
 const latestEpisode = `-- name: LatestEpisode :one
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at, sequence, title, severity FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
-ORDER BY id DESC LIMIT 1
+ORDER BY sequence DESC LIMIT 1
 `
 
 type LatestEpisodeParams struct {
@@ -161,12 +170,15 @@ func (q *Queries) LatestEpisode(ctx context.Context, arg LatestEpisodeParams) (A
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AcknowledgedAt,
+		&i.Sequence,
+		&i.Title,
+		&i.Severity,
 	)
 	return i, err
 }
 
 const listAlerts = `-- name: ListAlerts :many
-SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, a.last_up_at, a.last_up_received_at, coalesce(s.kind, 'heartbeat')::text AS source_kind, coalesce(s.name, h.name)::text AS source_name,
     e.id AS episode_id, e.started_at, e.ended_at, e.acknowledged_at
 FROM alerts a
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
@@ -174,7 +186,7 @@ LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organi
 JOIN LATERAL (
     SELECT id, started_at, ended_at, acknowledged_at FROM alert_episodes
     WHERE organization_id = a.organization_id AND alert_id = a.id
-    ORDER BY id DESC LIMIT 1
+    ORDER BY sequence DESC LIMIT 1
 ) e ON true
 WHERE a.organization_id = $1
     AND a.id < $2
@@ -240,6 +252,8 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 			&i.Alert.CreatedAt,
 			&i.Alert.UpdatedAt,
 			&i.Alert.SilencedUntil,
+			&i.Alert.LastUpAt,
+			&i.Alert.LastUpReceivedAt,
 			&i.SourceKind,
 			&i.SourceName,
 			&i.EpisodeID,
@@ -258,9 +272,9 @@ func (q *Queries) ListAlerts(ctx context.Context, arg ListAlertsParams) ([]ListA
 }
 
 const listEpisodes = `-- name: ListEpisodes :many
-SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at FROM alert_episodes
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at, sequence, title, severity FROM alert_episodes
 WHERE organization_id = $1 AND alert_id = $2
-ORDER BY id DESC LIMIT $3
+ORDER BY sequence DESC LIMIT $3
 `
 
 type ListEpisodesParams struct {
@@ -290,6 +304,9 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.AcknowledgedAt,
+			&i.Sequence,
+			&i.Title,
+			&i.Severity,
 		); err != nil {
 			return nil, err
 		}
@@ -302,7 +319,7 @@ func (q *Queries) ListEpisodes(ctx context.Context, arg ListEpisodesParams) ([]A
 }
 
 const lockAlert = `-- name: LockAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until, last_up_at, last_up_received_at FROM alerts WHERE organization_id = $1 AND id = $2 FOR NO KEY UPDATE
 `
 
 type LockAlertParams struct {
@@ -331,12 +348,14 @@ func (q *Queries) LockAlert(ctx context.Context, arg LockAlertParams) (Alert, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SilencedUntil,
+		&i.LastUpAt,
+		&i.LastUpReceivedAt,
 	)
 	return i, err
 }
 
 const lockEndedSilences = `-- name: LockEndedSilences :many
-SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until FROM alerts a
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, a.last_up_at, a.last_up_received_at FROM alerts a
 WHERE a.silenced_until <= $1::timestamptz
 ORDER BY a.silenced_until, a.id LIMIT $2
 FOR NO KEY UPDATE SKIP LOCKED
@@ -378,6 +397,8 @@ func (q *Queries) LockEndedSilences(ctx context.Context, arg LockEndedSilencesPa
 			&i.Alert.CreatedAt,
 			&i.Alert.UpdatedAt,
 			&i.Alert.SilencedUntil,
+			&i.Alert.LastUpAt,
+			&i.Alert.LastUpReceivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -390,7 +411,7 @@ func (q *Queries) LockEndedSilences(ctx context.Context, arg LockEndedSilencesPa
 }
 
 const lockHeartbeatAlert = `-- name: LockHeartbeatAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until, last_up_at, last_up_received_at FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND source_key = $3
 FOR NO KEY UPDATE
 `
@@ -422,12 +443,14 @@ func (q *Queries) LockHeartbeatAlert(ctx context.Context, arg LockHeartbeatAlert
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SilencedUntil,
+		&i.LastUpAt,
+		&i.LastUpReceivedAt,
 	)
 	return i, err
 }
 
 const lockOpenAlertsOfHeartbeat = `-- name: LockOpenAlertsOfHeartbeat :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until, last_up_at, last_up_received_at FROM alerts
 WHERE organization_id = $1 AND heartbeat_id = $2 AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE
 `
@@ -464,6 +487,8 @@ func (q *Queries) LockOpenAlertsOfHeartbeat(ctx context.Context, arg LockOpenAle
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SilencedUntil,
+			&i.LastUpAt,
+			&i.LastUpReceivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -476,7 +501,7 @@ func (q *Queries) LockOpenAlertsOfHeartbeat(ctx context.Context, arg LockOpenAle
 }
 
 const lockOpenAlertsOfSource = `-- name: LockOpenAlertsOfSource :many
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until, last_up_at, last_up_received_at FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND state = 'open'
 ORDER BY id FOR NO KEY UPDATE
 `
@@ -513,6 +538,8 @@ func (q *Queries) LockOpenAlertsOfSource(ctx context.Context, arg LockOpenAlerts
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SilencedUntil,
+			&i.LastUpAt,
+			&i.LastUpReceivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -525,7 +552,7 @@ func (q *Queries) LockOpenAlertsOfSource(ctx context.Context, arg LockOpenAlerts
 }
 
 const lockSourceAlert = `-- name: LockSourceAlert :one
-SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until FROM alerts
+SELECT id, organization_id, source_id, heartbeat_id, source_key, title, description, severity, state, labels, link, goes_stale, last_seen_at, revision, created_at, updated_at, silenced_until, last_up_at, last_up_received_at FROM alerts
 WHERE organization_id = $1 AND source_id = $2 AND source_key = $3
 FOR NO KEY UPDATE
 `
@@ -559,12 +586,14 @@ func (q *Queries) LockSourceAlert(ctx context.Context, arg LockSourceAlertParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SilencedUntil,
+		&i.LastUpAt,
+		&i.LastUpReceivedAt,
 	)
 	return i, err
 }
 
 const lockStaleAlerts = `-- name: LockStaleAlerts :many
-SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until FROM alerts a
+SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.title, a.description, a.severity, a.state, a.labels, a.link, a.goes_stale, a.last_seen_at, a.revision, a.created_at, a.updated_at, a.silenced_until, a.last_up_at, a.last_up_received_at FROM alerts a
 JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
 WHERE a.state = 'open' AND a.goes_stale AND a.last_seen_at < $1::timestamptz - make_interval(hours => s.stale_after_hours)
 ORDER BY a.id LIMIT $2
@@ -607,6 +636,8 @@ func (q *Queries) LockStaleAlerts(ctx context.Context, arg LockStaleAlertsParams
 			&i.Alert.CreatedAt,
 			&i.Alert.UpdatedAt,
 			&i.Alert.SilencedUntil,
+			&i.Alert.LastUpAt,
+			&i.Alert.LastUpReceivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -630,6 +661,38 @@ type NotifyParams struct {
 func (q *Queries) Notify(ctx context.Context, arg NotifyParams) error {
 	_, err := q.db.Exec(ctx, notify, arg.Channel, arg.Payload)
 	return err
+}
+
+const openEpisode = `-- name: OpenEpisode :one
+SELECT id, organization_id, alert_id, started_at, reported_start, ended_at, ending, end_received_at, created_at, updated_at, acknowledged_at, sequence, title, severity FROM alert_episodes
+WHERE organization_id = $1 AND alert_id = $2 AND ended_at IS NULL
+`
+
+type OpenEpisodeParams struct {
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+}
+
+func (q *Queries) OpenEpisode(ctx context.Context, arg OpenEpisodeParams) (AlertEpisode, error) {
+	row := q.db.QueryRow(ctx, openEpisode, arg.OrganizationID, arg.AlertID)
+	var i AlertEpisode
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.AlertID,
+		&i.StartedAt,
+		&i.ReportedStart,
+		&i.EndedAt,
+		&i.Ending,
+		&i.EndReceivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AcknowledgedAt,
+		&i.Sequence,
+		&i.Title,
+		&i.Severity,
+	)
+	return i, err
 }
 
 const removeAcknowledgment = `-- name: RemoveAcknowledgment :exec
@@ -679,6 +742,37 @@ func (q *Queries) SaveAlert(ctx context.Context, arg SaveAlertParams) error {
 		arg.GoesStale,
 		arg.LastSeenAt,
 		arg.Revision,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	return err
+}
+
+const setLastUp = `-- name: SetLastUp :exec
+UPDATE alerts SET
+    last_up_at = CASE WHEN last_up_at <= $1::timestamptz OR coalesce(last_up_received_at <= $2::timestamptz, true)
+        THEN $1::timestamptz ELSE last_up_at END,
+    last_up_received_at = CASE WHEN last_up_at <= $1::timestamptz OR coalesce(last_up_received_at <= $2::timestamptz, true)
+        THEN $3::timestamptz ELSE last_up_received_at END,
+    updated_at = now()
+WHERE organization_id = $4 AND id = $5
+`
+
+type SetLastUpParams struct {
+	LastUpAt       time.Time
+	ExpiredBefore  time.Time
+	ReceivedAt     time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+// The newest Up stays. One that arrived before expired_before protects nothing anymore, so the next
+// Up takes its place, also with an earlier time: the clock of the source may have been set back.
+func (q *Queries) SetLastUp(ctx context.Context, arg SetLastUpParams) error {
+	_, err := q.db.Exec(ctx, setLastUp,
+		arg.LastUpAt,
+		arg.ExpiredBefore,
+		arg.ReceivedAt,
 		arg.OrganizationID,
 		arg.ID,
 	)
