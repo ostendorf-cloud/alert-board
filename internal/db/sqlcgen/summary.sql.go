@@ -203,7 +203,7 @@ WITH period AS (
     SELECT c.id FROM alert_episodes c
     WHERE c.organization_id = $3 AND c.end_received_at >= $4::timestamptz AND c.end_received_at < $5::timestamptz
 )
-SELECT e.id AS episode_id, a.id AS alert_id, a.title, a.severity, coalesce(s.kind, 'heartbeat')::text AS source_kind,
+SELECT e.id AS episode_id, a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.kind, 'heartbeat')::text AS source_kind,
     coalesce(s.name, h.name)::text AS source_name, coalesce(a.source_id, a.heartbeat_id)::uuid AS source_id,
     e.started_at, e.ended_at, e.ending,
     EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent') AS sent
@@ -286,7 +286,7 @@ WITH period AS (
     SELECT c.id FROM alert_episodes c
     WHERE c.organization_id = $3 AND c.end_received_at >= $4::timestamptz AND c.end_received_at < $5::timestamptz
 )
-SELECT a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
+SELECT coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
 FROM period p
 JOIN alert_episodes e ON e.id = p.id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
@@ -294,7 +294,7 @@ LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.state = 'sent')
     AND (NOT $1::boolean OR a.silenced_until IS NULL)
-ORDER BY array_position(ARRAY['critical', 'warning', 'unknown', 'info'], a.severity), e.id DESC
+ORDER BY array_position(ARRAY['critical', 'warning', 'unknown', 'info'], coalesce(e.severity, a.severity)), e.id DESC
 LIMIT $2
 `
 

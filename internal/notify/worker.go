@@ -3,7 +3,6 @@
 package notify
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -91,7 +90,7 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 	}
 	// UPDATE ... RETURNING gives no order. The oldest change goes first.
 	slices.SortFunc(claimed, func(a, b sqlcgen.ClaimNotificationsRow) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), bytes.Compare(a.EpisodeID[:], b.EpisodeID[:]), cmp.Compare(a.Kind, b.Kind))
+		return cmp.Compare(a.Sequence, b.Sequence)
 	})
 	for _, n := range claimed {
 		delivered := s.deliver(ctx, q, n)

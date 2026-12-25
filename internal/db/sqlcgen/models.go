@@ -23,23 +23,25 @@ type AiUsage struct {
 }
 
 type Alert struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	SourceID       *uuid.UUID
-	HeartbeatID    *uuid.UUID
-	SourceKey      string
-	Title          string
-	Description    string
-	Severity       string
-	State          string
-	Labels         json.RawMessage
-	Link           string
-	GoesStale      bool
-	LastSeenAt     time.Time
-	Revision       int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	SilencedUntil  *time.Time
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	SourceID         *uuid.UUID
+	HeartbeatID      *uuid.UUID
+	SourceKey        string
+	Title            string
+	Description      string
+	Severity         string
+	State            string
+	Labels           json.RawMessage
+	Link             string
+	GoesStale        bool
+	LastSeenAt       time.Time
+	Revision         int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	SilencedUntil    *time.Time
+	LastUpAt         *time.Time
+	LastUpReceivedAt *time.Time
 }
 
 type AlertEpisode struct {
@@ -54,6 +56,9 @@ type AlertEpisode struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	AcknowledgedAt *time.Time
+	Sequence       int64
+	Title          *string
+	Severity       *string
 }
 
 type ApiToken struct {
@@ -173,6 +178,7 @@ type Notification struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	Silenced       bool
+	Sequence       int64
 }
 
 type Organization struct {
