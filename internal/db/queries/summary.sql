@@ -110,15 +110,23 @@ FROM counted;
 
 -- name: ListChannelsWithoutSummary :many
 -- A channel that was created after the end of the period gets none for it. While sorting is off,
--- only a channel with a held alert that no summary listed gets one.
+-- only a channel with a held alert that no summary listed, and that CarryHeld would take and
+-- ListUnsentEpisodes list, gets one.
 SELECT c.id, c.organization_id FROM channels c
 WHERE c.deleted_at IS NULL AND c.created_at < sqlc.arg(period_end)::timestamptz
     AND NOT EXISTS (SELECT 1 FROM summary_messages m WHERE m.channel_id = c.id AND m.period_end = sqlc.arg(period_end)::timestamptz)
     AND (sqlc.arg(sorting)::boolean OR EXISTS (
         SELECT 1 FROM notifications n
+        JOIN alert_episodes e ON e.organization_id = n.organization_id AND e.id = n.episode_id
+        JOIN alerts a ON a.organization_id = e.organization_id AND a.id = e.alert_id
+        LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
         LEFT JOIN summary_messages m ON m.organization_id = n.organization_id AND m.id = n.summary_message_id
         WHERE n.organization_id = c.organization_id AND n.channel_id = c.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
-            AND (m.id IS NULL OR m.state IN ('failed', 'skipped'))))
+            AND e.created_at < sqlc.arg(period_end)::timestamptz
+            AND a.silenced_until IS NULL AND coalesce(s.notify, true)
+            AND (m.id IS NULL OR m.state IN ('failed', 'skipped'))
+            AND NOT EXISTS (SELECT 1 FROM notifications t
+                WHERE t.organization_id = e.organization_id AND t.episode_id = e.id AND t.state = 'sent')))
 ORDER BY c.id LIMIT @max_rows;
 
 -- name: InsertSummaryMessage :exec

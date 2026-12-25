@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/summary"
 	"github.com/ostendorf-cloud/alert-board/internal/worker"
@@ -100,5 +101,69 @@ func TestSortingOffStillSendsTheOutstandingSummary(t *testing.T) {
 	}
 	if got := f.summaryStates(t); got != "sent" {
 		t.Errorf("states = %s", got)
+	}
+}
+
+// While sorting is off, a held alert that a summary would not list queues none.
+func TestSortingOffQueuesNoSummaryForAnAlertItWouldLeaveOut(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		leaveOut, takeBack func(*testing.T, *fixture, *person, gen.SourceSecret)
+		want               string
+	}{
+		"source with messages off": {
+			leaveOut: func(t *testing.T, _ *fixture, p *person, src gen.SourceSecret) { p.switchMessages(t, src, false) },
+			takeBack: func(t *testing.T, _ *fixture, p *person, src gen.SourceSecret) { p.switchMessages(t, src, true) },
+			want:     "pending",
+		},
+		"silenced alert": {
+			leaveOut: func(t *testing.T, f *fixture, p *person, _ gen.SourceSecret) {
+				p.silence(t, p.alertNamed(t, "harmless").Id, f.clock.Now().Add(time.Hour))
+			},
+			takeBack: func(t *testing.T, _ *fixture, p *person, _ gen.SourceSecret) {
+				p.endSilence(t, p.alertNamed(t, "harmless").Id)
+			},
+			want: "pending",
+		},
+		"alert that another channel got": {
+			leaveOut: func(t *testing.T, f *fixture, _ *person, _ gen.SourceSecret) {
+				_, err := f.pool.Exec(t.Context(), "UPDATE notifications SET state = 'sent' WHERE id = (SELECT id FROM notifications WHERE kind = 'opened' ORDER BY id LIMIT 1)")
+				if err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSortingFixture(t)
+			p, src := f.board(t)
+			p.channel(t)
+			start := f.clock.Now()
+			want(t, f.deliver(t, src, named("harmless", "firing", "", start)), http.StatusNoContent)
+			f.judgeDue(t)
+			c.leaveOut(t, f, p, src)
+			want(t, f.deliver(t, src, named("harmless", "resolved", "", start)), http.StatusNoContent)
+
+			queue := func() {
+				t.Helper()
+				now := f.clock.Now().Add(time.Second).Truncate(time.Second)
+				if err := summary.Queue(t.Context(), f.pool, now, timeOfDay(now), false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			queue()
+			if got := f.summaryStates(t); got != "" {
+				t.Errorf("states while left out = %s", got)
+			}
+			if c.takeBack == nil {
+				return
+			}
+			c.takeBack(t, f, p, src)
+			queue()
+			if got := f.summaryStates(t); got != c.want+","+c.want {
+				t.Errorf("states afterwards = %s", got)
+			}
+		})
 	}
 }
