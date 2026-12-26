@@ -3,8 +3,8 @@
     "name": "alert-board"
   },
   "meta": {
-    "title": "alert-board, ein Board für Alerts von Alertmanager und Uptime Kuma",
-    "description": "Ein selbst betriebenes Board für die Alerts von Alertmanager und Uptime Kuma, mit Heartbeats, Telegram-Nachrichten und einer API, die ein Modell lesen kann."
+    "title": "alert-board: die Alerts von Alertmanager und Uptime Kuma auf einem Board",
+    "description": "Ein Board für die Alerts von Alertmanager und Uptime Kuma, das du selbst betreibst, mit Heartbeats, Nachrichten in Telegram und einer API, über die auch ein Modell mitlesen kann."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -26,79 +26,79 @@
     "system": "System"
   },
   "hero": {
-    "eyebrow": "Alert-Board zum Selbstbetreiben",
+    "eyebrow": "Ein Alert-Board, das du selbst betreibst",
     "title": "Ein Board für die Alerts von Alertmanager und Uptime Kuma",
-    "lead": "Beide senden an alert-board. Ein Heartbeat öffnet einen Alert, wenn ein Dienst sich nicht mehr meldet. Telegram bekommt eine Nachricht, und ein API-Token liest dieselben Alerts.",
+    "lead": "Alertmanager und Uptime Kuma melden ihre Alerts an alert-board. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Du bekommst eine Nachricht in Telegram, und mit einem API-Token lassen sich dieselben Alerts abfragen.",
     "start": "Dokumentation lesen",
     "source": "Quellcode ansehen",
-    "screenshot": "Das Board von alert-board mit Beispieldaten: offene Alerts nach Quelle gruppiert, kritische zuerst, jeder mit Beginn und letzter Meldung."
+    "screenshot": "Das Board von alert-board mit Beispieldaten. Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben, und bei jedem siehst du, wann er begonnen hat und wann er zuletzt gesehen wurde."
   },
   "run": {
-    "label": "Wege, alert-board zu starten",
+    "label": "Installationsart",
     "compose": "Compose",
     "helm": "Helm",
-    "composeNote": "Läuft auf deinem Rechner mit einem Anmelde-Stub. Du brauchst mise und Podman oder Docker.",
-    "helmNote": "Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt."
+    "composeNote": "Läuft auf deinem Rechner und bringt einen Anmelde-Stub mit. Du brauchst mise und Podman oder Docker.",
+    "helmNote": "Wie du values.yaml schreibst und die Secrets anlegst, steht in der Dokumentation."
   },
   "features": {
-    "eyebrow": "Was es tut",
-    "title": "Sieh, was gerade nicht stimmt",
-    "intro": "alert-board sammelt, was dein Monitoring schon meldet. Es wertet keine Metriken aus und ersetzt den Alertmanager nicht.",
+    "eyebrow": "Funktionen",
+    "title": "Offene Alerts auf einen Blick",
+    "intro": "alert-board sammelt, was dein Monitoring ohnehin schon meldet. Es wertet selbst keine Metriken aus und ersetzt auch den Alertmanager nicht.",
     "board": {
       "title": "Ein Board",
-      "text": "Offene Alerts sind nach Quelle gruppiert, die kritischen zuerst. Die Seite aktualisiert sich, wenn eine Lieferung ankommt. Ist eine GitHub-App eingerichtet, legt ein Mensch aus einem Alert ein GitHub-Issue an."
+      "text": "Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben. Sobald eine Lieferung ankommt, aktualisiert sich die Seite. Ist eine GitHub-App eingerichtet, kann ein Mensch aus einem Alert ein GitHub-Issue anlegen."
     },
     "sources": {
-      "title": "Quellen senden",
-      "text": "Alertmanager und Uptime Kuma schicken Webhooks mit einem Token. alert-board braucht keinen Zugang in dein Netz."
+      "title": "Anbindung per Webhook",
+      "text": "Alertmanager und Uptime Kuma schicken ihre Alerts als Webhook mit einem Token. Deshalb braucht alert-board keinen Zugang zu deinem Netz."
     },
     "heartbeats": {
       "title": "Heartbeats",
-      "text": "Ein Dienst ruft regelmäßig seine Adresse auf. Bleiben die Aufrufe länger als die Toleranz aus, öffnet sich ein kritischer Alert."
+      "text": "Ein Dienst ruft regelmäßig eine eigene Adresse auf. Bleiben die Aufrufe länger als die Toleranz aus, entsteht ein kritischer Alert."
     },
     "messages": {
       "title": "Telegram-Nachrichten",
-      "text": "Ein Alert, der öffnet oder behoben ist, sendet eine Nachricht. Ist ein Modellanbieter gesetzt, senden nur die Alerts sofort, die eine Person brauchen, und die übrigen kommen in einer täglichen Übersicht. Heartbeats senden immer. Ein Mensch kann einen Alert stummschalten."
+      "text": "Du bekommst eine Nachricht, sobald ein Alert auftritt oder behoben ist. Ist ein Modellanbieter eingetragen, kommen nur die Alerts sofort, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht. Ein Mensch kann einen Alert stummschalten."
     },
     "api": {
       "title": "Eine API für dein Modell",
-      "text": "Ein Token liest Alerts, Heartbeats und die Übersicht, für ein Skript oder ein Modell. Mit eigenem Zugriff schreibt er auch Einschätzungen. Ein MCP-Client liest dasselbe über /mcp. api/openapi.yaml beschreibt jedes Feld."
+      "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts, die Heartbeats und die Übersicht lesen. Ein Token mit dem passenden Zugriff schreibt auch Einschätzungen. Ein MCP-Client liest dasselbe über /mcp, und jedes Feld ist in api/openapi.yaml beschrieben."
     },
     "states": {
-      "title": "Stille heißt nicht gesund",
-      "text": "Ein Alert, den eine Quelle nicht mehr wiederholt, endet als nicht mehr gemeldet, nie als behoben. Ein leeres Board zeigt, wann jede Quelle zuletzt geliefert hat."
+      "title": "Wenn eine Quelle verstummt",
+      "text": "Wird ein Alert von seiner Quelle nicht mehr erneut gemeldet, endet er als nicht mehr gemeldet und gilt nie als behoben. Auch ein leeres Board zeigt dir, wann jede Quelle zuletzt geliefert hat."
     }
   },
   "how": {
-    "eyebrow": "So funktioniert es",
+    "eyebrow": "Ablauf",
     "title": "Vom Webhook zum Board",
-    "intro": "Eine Quelle verbindest du einmal.",
+    "intro": "Jede Quelle verbindest du nur einmal.",
     "create": {
       "title": "Quelle anlegen",
-      "text": "Die App zeigt den Token einmal, in einer fertigen Konfiguration für Alertmanager oder Uptime Kuma."
+      "text": "Die App zeigt das Token nur einmal, gleich in einer fertigen Konfiguration für Alertmanager oder Uptime Kuma."
     },
     "deliver": {
       "title": "Konfiguration kopieren",
-      "text": "Füge sie in die Quelle ein. Jede Lieferung öffnet, aktualisiert oder behebt einen Alert."
+      "text": "Füge sie bei der Quelle ein. Von da an öffnet, aktualisiert oder behebt jede Lieferung einen Alert."
     },
     "read": {
       "title": "Board lesen",
-      "text": "Öffne die Web-App, warte auf die Telegram-Nachricht oder lies die Alerts mit einem API-Token."
+      "text": "Öffne die Web-App, warte auf die Nachricht in Telegram oder frage die Alerts mit einem API-Token ab."
     }
   },
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Das Repository baut die Container-Images und enthält ein Helm-Chart. Die Daten bleiben in deiner PostgreSQL-Datenbank. Setzt du einen Modellanbieter, geht der Text der Alerts auch an ihn.",
-    "security": "Anmelden können sich nur die E-Mail-Adressen deiner Erlaubnisliste, über deinen OpenID-Connect-Anbieter. Tokens sind als Hash gespeichert und der Bot-Token für Telegram ist verschlüsselt.",
+    "intro": "Die Container-Images werden aus dem Repository gebaut, und ein Helm-Chart liegt dort ebenfalls. Deine Daten bleiben in deiner PostgreSQL-Datenbank. Wenn du einen Modellanbieter einträgst, geht der Text der Alerts auch an ihn.",
+    "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht, und zwar über deinen OpenID-Connect-Anbieter. Von den Tokens wird nur der Hash gespeichert, und das Bot-Token für Telegram ist verschlüsselt.",
     "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
   "cta": {
-    "title": "Starte es auf deinem Rechner",
-    "text": "Die erste Anleitung startet alert-board mit Compose und meldet dich an."
+    "title": "Auf deinem Rechner ausprobieren",
+    "text": "Mit der ersten Anleitung startest du alert-board über Compose und meldest dich an."
   },
   "footer": {
-    "text": "Quellcode und Lizenz liegen im Repository.",
+    "text": "Quellcode und Lizenz findest du im Repository.",
     "label": "Links",
     "legalLabel": "Rechtliches",
     "docs": "Dokumentation",
@@ -110,7 +110,7 @@
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
-    "text": "Unter dieser Adresse hat die Website keine Seite. Gehe zur Startseite und mache von dort weiter.",
+    "text": "Unter dieser Adresse hat die Website keine Seite. Über die Startseite findest du zurück.",
     "home": "Zur Startseite"
   }
 }
