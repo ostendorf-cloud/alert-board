@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.1](https://github.com/ostendorf-cloud/alert-board/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+### Bug Fixes
+
+- write the German texts again so they read as German ([#20](https://github.com/ostendorf-cloud/alert-board/pull/20))
+- **landing:** hydrate the page when an optional address is empty ([#19](https://github.com/ostendorf-cloud/alert-board/pull/19))
+- stop the release and the signature check on unclear lookups ([#17](https://github.com/ostendorf-cloud/alert-board/pull/17))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 ### Features
