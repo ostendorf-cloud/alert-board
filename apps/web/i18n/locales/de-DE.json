@@ -161,7 +161,7 @@
       },
       "flapping": {
         "yes": "Kommt und geht immer wieder",
-        "no": "Kein ständiges Auf und Ab"
+        "no": "Kommt und geht nicht ständig"
       },
       "related": "Alerts mit wahrscheinlich derselben Ursache"
     },
@@ -302,7 +302,7 @@
   },
   "heartbeats": {
     "title": "Heartbeats",
-    "text": "Bei einem Heartbeat ruft ein Dienst regelmäßig eine eigene Adresse auf. Bleiben die Aufrufe aus, entsteht ein kritischer Alert, und jeder Kanal bekommt eine Nachricht.",
+    "text": "Bei einem Heartbeat ruft ein Dienst regelmäßig eine Adresse auf, die nur für ihn gilt. Bleiben die Aufrufe aus, entsteht ein kritischer Alert, und jeder Kanal bekommt eine Nachricht.",
     "lastPing": "Letzter Ping",
     "never": "Noch nie",
     "deadline": "Alert, falls kein Ping bis",
