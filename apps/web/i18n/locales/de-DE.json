@@ -469,7 +469,7 @@
       "conflict": "Der Eintrag hat sich inzwischen geändert. Lade die Seite neu und versuche es erneut.",
       "tooLarge": "Die Eingabe ist zu groß. Kürze sie und versuche es erneut.",
       "rateLimited": "Zu viele Anfragen. Warte eine Minute und versuche es erneut.",
-      "channelFailed": "Telegram hat die Nachricht nicht angenommen. Prüfe den Bot-Token und die Chat-ID.",
+      "channelFailed": "Telegram hat die Nachricht nicht angenommen. Prüfe das Bot-Token und die Chat-ID.",
       "unavailable": "Das geht auf dem Server gerade nicht. Versuche es gleich noch einmal.",
       "server": "Die API meldet einen Fehler. Versuche es gleich noch einmal.",
       "targetFailed": "GitHub hat das Issue nicht bestätigt. Zeigt der Alert einen unbestätigten Eintrag, sieh im Repository nach, bevor du das Issue erneut anlegst."
