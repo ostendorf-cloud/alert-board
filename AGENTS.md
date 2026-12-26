@@ -2,9 +2,9 @@
 
 The skills apply and are not repeated here.
 
-Ask the user by the skill `ask-user`: through the question tool, not as text at the end of a message. A run without a person returns the question and does not guess.
+Ask the user by the skill `ask-user`. A run without a person returns the question and does not guess.
 
-alert-board collects the alerts of Alertmanager, Uptime Kuma and Heartbeats on one board that a person and a model read. `CONCEPT.md` says what it does and what it leaves out.
+`CONCEPT.md` says what alert-board does and what it leaves out.
 
 ## Commands
 
@@ -28,10 +28,24 @@ A feature changes every component it touches.
 
 ## Constraints
 
-- The repository comes from the variant `go-service` of the template `scaffold`. `.scaffold.json` records a hash of every file that the template keeps up to date. `python scripts/sync_template.py` shows what a newer tag changes.
-- Every script is Python, standard library only, with a test in `tests/`.
+- The repository comes from the variant `go-service` of the template `scaffold`. `.scaffold.json` records its managed files, `python scripts/sync_template.py` shows what a newer tag changes.
+- Scripts: Python, standard library only, tested in `tests/`.
 - A new check is a task, a CI job and an entry in `.github/affected-checks.json`.
 - The ping address holds a secret. No log line, metric or error text may hold it, so log the route pattern, never the path. Error texts of Telegram requests hold the bot token.
 - Go tests start a private PostgreSQL from the `PATH` and need no container. `go test -race` needs `gcc`.
 - `chart-install`, `image-build` and `image-run` need a container engine.
 - The publish steps of `scripts/release.py` run only in the workflow `release`. A new image needs an entry in `IMAGES` and in both matrices of that workflow.
+
+## German terms
+
+- delivery: die Lieferung
+- severity: der Schweregrad, never "Schwere"
+- judgment: die Einschätzung
+- needs a person: "Eingreifen nötig"
+- silence, acknowledge: stummschalten, quittieren
+- stale: nicht mehr gemeldet, never "veraltet"
+- daily summary: die tägliche Übersicht
+- grace: die Toleranz
+- message: die Nachricht. "Benachrichtigungen" only names the page and the switch
+- default: der Standard, never "Vorgabe"
+- MCP tool: das Tool
