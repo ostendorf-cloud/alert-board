@@ -18,7 +18,7 @@
     "issues": "Issues"
   },
   "userMenu": {
-    "label": "Dein Menü öffnen",
+    "label": "Benutzermenü öffnen",
     "signOut": "Abmelden"
   },
   "preferences": {
@@ -40,11 +40,11 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Du meldest dich mit deinem Konto beim Anbieter dieser Installation an. Hinein kommen nur Adressen, die der Betreiber erlaubt.",
+    "text": "Du meldest dich mit deinem Konto beim Anbieter dieser Installation an. Zugang bekommst du nur mit einer Adresse, die der Betreiber erlaubt.",
     "button": "Anmelden",
     "error": {
       "notAllowed": "Diese E-Mail-Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen, und melde dich dann erneut an.",
-      "failed": "Die Anmeldung wurde nicht abgeschlossen. Starte sie neu.",
+      "failed": "Die Anmeldung wurde nicht abgeschlossen. Melde dich noch einmal an.",
       "unavailable": "Der Anmeldeanbieter antwortet nicht. Versuche es in ein paar Minuten erneut."
     }
   },
@@ -84,10 +84,10 @@
   },
   "board": {
     "title": "Board",
-    "truncated": "Die Liste zeigt {count} Alerts. Wähle eine Quelle oder eine Schwere, um die übrigen zu sehen.",
+    "truncated": "Die Liste zeigt {count} Alerts. Wenn du nach einer Quelle oder einem Schweregrad filterst, siehst du auch die übrigen.",
     "filter": {
       "state": "Status",
-      "severity": "Schwere",
+      "severity": "Schweregrad",
       "source": "Quelle",
       "allSeverities": "Alle Schweregrade",
       "allSources": "Alle Quellen"
@@ -101,11 +101,11 @@
     "empty": {
       "none": {
         "title": "Noch keine Quellen",
-        "text": "An dieses Board kann noch nichts melden. Lege eine Quelle für Alertmanager oder Uptime Kuma an."
+        "text": "Bisher kann nichts an dieses Board melden. Lege eine Quelle für Alertmanager oder Uptime Kuma an."
       },
       "quiet": {
         "title": "Keine offenen Alerts",
-        "text": "Prüfe unten, ob jede Quelle noch liefert. Eine Quelle, die nichts mehr liefert, wirkt so ruhig wie eine gesunde."
+        "text": "Prüfe unten, ob noch jede Quelle liefert, denn auch wenn eine ausgefallen ist, bleibt es hier ruhig."
       },
       "filtered": {
         "title": "Kein Alert passt zu den Filtern",
@@ -117,7 +117,7 @@
       "lastPing": "Letzter Ping",
       "neverPinged": "Noch nie gepingt"
     },
-    "needsPerson": "Braucht eine Person",
+    "needsPerson": "Eingreifen nötig",
     "acknowledged": "Quittiert",
     "silencedUntil": "Stumm bis {time}"
   },
@@ -132,12 +132,12 @@
     "history": {
       "title": "Verlauf",
       "until": "bis {time}",
-      "running": "Läuft"
+      "running": "Dauert an"
     },
     "resolve": {
       "action": "Als behoben markieren",
       "title": "{title} als behoben markieren?",
-      "text": "Der Alert endet als von Hand behoben. Die Quelle erfährt davon nichts, und eine neue Meldung öffnet den Alert wieder.",
+      "text": "Der Alert gilt dann als von Hand behoben. Die Quelle erfährt davon nichts, und wenn sie ihn erneut meldet, ist er wieder offen.",
       "done": "Der Alert ist behoben."
     },
     "judgments": {
@@ -148,8 +148,8 @@
       },
       "older": "Der Alert hat sich seit dieser Einschätzung geändert.",
       "needsPerson": {
-        "yes": "Braucht eine Person",
-        "no": "Braucht gerade keine Person"
+        "yes": "Eingreifen nötig",
+        "no": "Derzeit kein Eingreifen nötig"
       },
       "relevant": {
         "yes": "Relevant",
@@ -160,8 +160,8 @@
         "no": "Lässt sich nicht automatisch beheben"
       },
       "flapping": {
-        "yes": "Öffnet und endet immer wieder",
-        "no": "Flattert nicht"
+        "yes": "Kommt und geht immer wieder",
+        "no": "Kein ständiges Auf und Ab"
       },
       "related": "Alerts mit wahrscheinlich derselben Ursache"
     },
@@ -178,20 +178,20 @@
       "change": "Stummschaltung ändern",
       "end": "Stummschaltung beenden",
       "title": "{title} stummschalten?",
-      "text": "Bis zum gewählten Zeitpunkt wird keine Nachricht zu diesem Alert gesendet, auch wenn er erneut öffnet. Die Quelle erfährt davon nichts.",
+      "text": "Bis zum gewählten Zeitpunkt geht keine Nachricht zu diesem Alert raus, auch dann nicht, wenn er erneut auftritt. Die Quelle erfährt davon nichts.",
       "duration": "Dauer",
-      "custom": "Bis Datum und Uhrzeit",
+      "custom": "Bis zu einem bestimmten Zeitpunkt",
       "until": "Stumm bis",
       "untilHint": "Höchstens 30 Tage ab jetzt, in deiner Ortszeit.",
       "past": "Wähle einen Zeitpunkt in der Zukunft.",
-      "tooFar": "Wähle einen Zeitpunkt, der höchstens 30 Tage entfernt ist.",
+      "tooFar": "Wähle einen Zeitpunkt innerhalb der nächsten 30 Tage.",
       "done": "Der Alert ist bis {time} stumm.",
       "ended": "Der Alert ist nicht mehr stumm."
     },
     "issue": {
       "action": "GitHub-Issue anlegen",
       "title": "GitHub-Issue anlegen",
-      "text": "Prüfe den Text, bevor du ihn sendest. Alle, die das Repository lesen können, können Titel und Text lesen.",
+      "text": "Prüfe den Text, bevor du ihn sendest. Titel und Text kann jeder lesen, der das Repository lesen kann.",
       "repository": "Repository",
       "field": {
         "title": "Titel",
@@ -200,7 +200,7 @@
       "done": "Das Issue {name} ist angelegt.",
       "section": "GitHub-Issues",
       "requested": "Angefragt {time}",
-      "unconfirmed": "GitHub hat ein Issue in {repository} nicht bestätigt. Sieh zuerst im Repository nach. Nach einer Minute kannst du es erneut anlegen.",
+      "unconfirmed": "GitHub hat nicht bestätigt, dass in {repository} ein Issue angelegt wurde. Sieh zuerst im Repository nach. Nach einer Minute kannst du es erneut anlegen.",
       "look": "Issues von {repository} öffnen",
       "again": "Erneut anlegen",
       "words": {
@@ -215,7 +215,7 @@
         "judgment": "Einschätzung"
       },
       "reason": {
-        "unclear": "GitHub hat nicht eindeutig geantwortet, das Issue kann also angelegt sein. Sieh im Repository nach, bevor du es erneut anlegst.",
+        "unclear": "GitHub hat nicht eindeutig geantwortet, vielleicht gibt es das Issue also schon. Sieh im Repository nach, bevor du es erneut anlegst.",
         "issuesOff": "Issues sind in diesem Repository abgeschaltet.",
         "notPermitted": "Die GitHub-App darf in diesem Repository keine Issues anlegen.",
         "repositoryUnavailable": "Das Repository ist für die GitHub-App nicht verfügbar.",
@@ -245,7 +245,7 @@
   },
   "sources": {
     "title": "Quellen",
-    "text": "Eine Quelle ist ein System, das seine Alerts an das Board schickt. Jede Quelle hat einen eigenen Token.",
+    "text": "Eine Quelle ist ein System, das seine Alerts an das Board meldet. Jede Quelle hat ein eigenes Token.",
     "lastDelivery": "letzte Lieferung",
     "neverDelivered": "noch nie geliefert",
     "empty": {
@@ -254,72 +254,72 @@
     },
     "notify": {
       "label": "Benachrichtigungen senden",
-      "hint": "Sende eine Nachricht an jeden Kanal, wenn ein Alert dieser Quelle öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen.",
-      "on": "{name} sendet jetzt Benachrichtigungen.",
-      "off": "{name} sendet keine Benachrichtigungen mehr."
+      "hint": "Sobald ein Alert dieser Quelle auftritt oder behoben ist, geht eine Nachricht an jeden Kanal. Wenn ein Modell die Alerts sortiert, kommen nur die sofort an, bei denen Eingreifen nötig ist.",
+      "on": "Benachrichtigungen für {name} sind jetzt an.",
+      "off": "Benachrichtigungen für {name} sind jetzt aus."
     },
     "field": {
       "kind": "Art",
-      "nameHint": "Benenne das System, zum Beispiel Cluster.",
-      "hours": "Stunden bis nicht mehr gemeldet",
-      "hoursHint": "Ein Alert, den die Quelle in dieser Zeit nicht wiederholt, endet als nicht mehr gemeldet. Alerts von Uptime-Kuma-Monitoren tun das nie."
+      "nameHint": "Name des Systems, zum Beispiel Cluster.",
+      "hours": "Frist für Wiederholungen in Stunden",
+      "hoursHint": "Wenn die Quelle einen Alert in dieser Zeit nicht erneut meldet, endet er als nicht mehr gemeldet. Für Alerts von Uptime-Kuma-Monitoren gilt das nie."
     },
     "create": {
       "action": "Quelle anlegen",
       "title": "Quelle anlegen",
-      "text": "Wähle, was liefert, und gib ihm einen Namen. Benachrichtigungen sind aus, bis du sie einschaltest."
+      "text": "Wähle die Art der Quelle und gib ihr einen Namen. Benachrichtigungen sind für sie aus, bis du sie einschaltest."
     },
     "edit": {
       "title": "Quelle bearbeiten",
-      "text": "Ändere den Namen oder wie lange ein Alert ohne Wiederholung bleiben darf.",
+      "text": "Ändere den Namen oder wie lange ein Alert offen bleibt, ohne erneut gemeldet zu werden.",
       "hoursRange": "Gib eine ganze Zahl von 1 bis 720 ein.",
       "done": "Die Quelle ist gespeichert."
     },
     "setup": {
       "title": "{name} einrichten",
-      "once": "Kopiere das jetzt. Der Token wird nur dieses eine Mal gezeigt.",
+      "once": "Das Token siehst du nur dieses eine Mal, kopiere es also gleich.",
       "alertmanager": {
         "config": "Konfiguration für Alertmanager",
-        "hint": "Füge das in deine Konfiguration ein. Halte repeat_interval unter {hours} Stunden, sonst enden offene Alerts als nicht mehr gemeldet."
+        "hint": "Übernimm das in deine Konfiguration. repeat_interval muss unter {hours} Stunden bleiben, sonst enden offene Alerts als nicht mehr gemeldet."
       },
       "kuma": {
-        "steps": "Lege in Uptime Kuma eine Benachrichtigung vom Typ Webhook mit dem Request-Body application/json an. Trage die beiden Werte unten ein und schalte sie für deine Monitore ein.",
+        "steps": "Lege in Uptime Kuma eine Benachrichtigung vom Typ Webhook mit dem Request-Body application/json an. Trage dort die beiden Werte von unten ein und schalte die Benachrichtigung für deine Monitore ein.",
         "url": "Post-URL",
         "headers": "Zusätzliche Header"
       }
     },
     "token": {
-      "action": "Neuer Token",
+      "action": "Neues Token",
       "title": "Token von {name} ersetzen?",
-      "text": "Der alte Token gilt sofort nicht mehr. Lieferungen scheitern, bis die Quelle den neuen hat."
+      "text": "Das alte Token wird sofort ungültig. Bis die Quelle das neue hat, schlagen ihre Lieferungen fehl."
     },
     "delete": {
       "action": "Quelle löschen",
       "title": "Quelle {name} löschen?",
-      "text": "Ihr Token gilt nicht mehr und ihre offenen Alerts enden. Der Verlauf bleibt.",
+      "text": "Das Token der Quelle wird ungültig, und ihre offenen Alerts werden beendet. Der Verlauf bleibt erhalten.",
       "done": "Die Quelle ist gelöscht."
     }
   },
   "heartbeats": {
     "title": "Heartbeats",
-    "text": "Ein Heartbeat erwartet, dass ein Dienst regelmäßig seine Adresse aufruft. Bleiben die Aufrufe aus, öffnet sich ein kritischer Alert und jeder Kanal bekommt eine Nachricht.",
+    "text": "Bei einem Heartbeat ruft ein Dienst regelmäßig eine eigene Adresse auf. Bleiben die Aufrufe aus, entsteht ein kritischer Alert, und jeder Kanal bekommt eine Nachricht.",
     "lastPing": "Letzter Ping",
     "never": "Noch nie",
-    "deadline": "Alert ohne Ping bis",
+    "deadline": "Alert, falls kein Ping bis",
     "empty": {
       "title": "Noch keine Heartbeats",
-      "text": "Lege einen Heartbeat für einen Dienst an, der nicht unbemerkt ausfallen darf, zum Beispiel dein Monitoring."
+      "text": "Lege einen Heartbeat für einen Dienst an, der nicht unbemerkt ausfallen darf, zum Beispiel für dein Monitoring."
     },
     "field": {
-      "nameHint": "Benenne den Dienst, der pingt, zum Beispiel Uptime Kuma.",
+      "nameHint": "Name des Dienstes, der pingt, zum Beispiel Uptime Kuma.",
       "interval": "Intervall",
       "intervalUnit": "Einheit des Intervalls",
       "intervalHint": "Wie oft der Dienst pingt.",
-      "intervalRange": "Gib eine ganze Zahl ein, die 30 Sekunden bis 31 Tage ergibt.",
+      "intervalRange": "Gib eine ganze Zahl ein, mit der das Intervall zwischen 30 Sekunden und 31 Tagen liegt.",
       "grace": "Toleranz",
       "graceUnit": "Einheit der Toleranz",
-      "graceHint": "Wie spät ein Ping kommen darf, bevor der Alert öffnet.",
-      "graceRange": "Gib eine ganze Zahl ein, die höchstens 7 Tage ergibt."
+      "graceHint": "So viel darf sich ein Ping verspäten, bevor der Alert ausgelöst wird.",
+      "graceRange": "Gib eine ganze Zahl ein, mit der die Toleranz höchstens 7 Tage beträgt."
     },
     "create": {
       "action": "Heartbeat anlegen",
@@ -333,15 +333,15 @@
     },
     "setup": {
       "title": "Ping-Adresse von {name}",
-      "once": "Kopiere das jetzt. Die Adresse enthält ein Geheimnis und wird nur dieses eine Mal gezeigt.",
+      "once": "Die Adresse enthält ein Geheimnis und wird nur dieses eine Mal angezeigt, kopiere sie also gleich.",
       "address": "Ping-Adresse",
-      "kuma": "Lege in Uptime Kuma einen HTTP-Monitor mit dieser Adresse und demselben Intervall an. Eine GET- oder POST-Anfrage zählt als Ping.",
-      "watchdog": "Konfiguration für den Watchdog-Alert des Alertmanagers"
+      "kuma": "Lege in Uptime Kuma einen HTTP-Monitor mit dieser Adresse und demselben Intervall an. Als Ping zählt eine GET- oder POST-Anfrage.",
+      "watchdog": "Alertmanager-Konfiguration für den Watchdog-Alert"
     },
     "pause": {
       "action": "Pausieren",
       "title": "{name} pausieren?",
-      "text": "Während der Pause öffnet sich kein Alert, und der offene Alert endet.",
+      "text": "Während der Pause entsteht kein Alert, und ein offener Alert wird beendet.",
       "done": "{name} ist pausiert."
     },
     "resume": {
@@ -351,38 +351,38 @@
     "token": {
       "action": "Neue Adresse",
       "title": "Ping-Adresse von {name} ersetzen?",
-      "text": "Die alte Adresse gilt sofort nicht mehr. Dem Heartbeat fehlen Pings, bis der Dienst die neue hat."
+      "text": "Die alte Adresse wird sofort ungültig. Bis der Dienst die neue hat, fehlen dem Heartbeat die Pings."
     },
     "delete": {
       "action": "Heartbeat löschen",
       "title": "Heartbeat {name} löschen?",
-      "text": "Seine Ping-Adresse gilt nicht mehr und sein offener Alert endet. Der Verlauf bleibt.",
+      "text": "Die Ping-Adresse wird ungültig, und ein offener Alert wird beendet. Der Verlauf bleibt erhalten.",
       "done": "Der Heartbeat ist gelöscht."
     }
   },
   "channels": {
     "title": "Benachrichtigungen",
-    "text": "Telegram-Chats, die eine Nachricht bekommen, wenn ein Alert öffnet oder behoben ist. Sortiert ein Modell die Alerts, kommen nur die sofort an, die eine Person brauchen, und die übrigen in einer täglichen Übersicht. Heartbeats senden immer. Ein stummgeschalteter Alert sendet nichts. Eine Quelle sendet nur, wenn ihr Schalter Benachrichtigungen senden an ist.",
+    "text": "Diese Telegram-Chats bekommen eine Nachricht, wenn ein Alert auftritt oder behoben ist. Wenn ein Modell die Alerts sortiert, kommen nur die sofort an, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht, zu einem stummgeschalteten Alert keine. Bei einer Quelle muss dafür der Schalter Benachrichtigungen senden an sein.",
     "summary": "Telegram-Chat {chat}, Nachrichten auf {language}",
-    "lastError": "Eine Nachricht ist gescheitert, {time}:",
+    "lastError": "Am {time} konnte eine Nachricht nicht gesendet werden:",
     "empty": {
       "title": "Noch keine Kanäle",
       "text": "Füge einen Telegram-Chat hinzu, damit alert-board dich erreicht."
     },
     "field": {
-      "nameHint": "Benenne, wer den Chat liest, zum Beispiel Bereitschaft.",
+      "nameHint": "Wer den Chat liest, zum Beispiel Bereitschaft.",
       "token": "Bot-Token",
-      "tokenHint": "Lege in Telegram mit {'@'}BotFather einen Bot an und füge seinen Token ein. Er wird verschlüsselt gespeichert und nie wieder gezeigt.",
-      "tokenKeep": "Füge einen neuen Token ein, um den gespeicherten zu ersetzen. Bleibt das Feld leer, bleibt der alte.",
+      "tokenHint": "Lege in Telegram mit {'@'}BotFather einen Bot an und füge sein Token hier ein. Es wird verschlüsselt gespeichert und nie wieder angezeigt.",
+      "tokenKeep": "Wenn du das gespeicherte Token ersetzen willst, füge ein neues ein. Bleibt das Feld leer, bleibt das alte erhalten.",
       "chat": "Chat-ID",
-      "chatHint": "Füge den Bot dem Chat hinzu und trage dann die Nummer des Chats ein. Eine Gruppe beginnt mit -100.",
+      "chatHint": "Füge den Bot zum Chat hinzu und trage dann die Nummer des Chats ein. Bei einer Gruppe beginnt sie mit -100.",
       "language": "Sprache der Nachrichten",
-      "languageHint": "Wähle, in welcher Sprache dieser Chat seine Nachrichten bekommt."
+      "languageHint": "In dieser Sprache bekommt der Chat seine Nachrichten."
     },
     "create": {
       "action": "Kanal hinzufügen",
       "title": "Telegram-Kanal hinzufügen",
-      "text": "Verbinde einen Bot und einen Chat, die die Nachrichten bekommen.",
+      "text": "Verbinde einen Bot und den Chat, in dem die Nachrichten ankommen sollen.",
       "done": "Der Kanal ist angelegt. Sende eine Testnachricht, um ihn zu prüfen."
     },
     "edit": {
@@ -397,50 +397,50 @@
     "delete": {
       "action": "Kanal löschen",
       "title": "Kanal {name} löschen?",
-      "text": "Es geht keine Nachricht mehr dorthin, und der gespeicherte Bot-Token wird gelöscht.",
+      "text": "Dorthin gehen keine Nachrichten mehr, und das gespeicherte Bot-Token wird gelöscht.",
       "done": "Der Kanal ist gelöscht."
     }
   },
   "tokens": {
     "title": "API-Tokens",
-    "text": "Mit einem Token liest ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation. Darf er Einschätzungen schreiben, kann er auch einen Alert sofort senden lassen. Sonst kann er nichts ändern.",
+    "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation lesen. Darf es auch Einschätzungen schreiben, kann es damit erreichen, dass ein Alert sofort gemeldet wird. Sonst kann es nichts ändern.",
     "created": "Angelegt {time}",
     "lastUsed": "Zuletzt benutzt {time}",
     "neverUsed": "Noch nie benutzt",
     "revoked": "Widerrufen {time}",
     "empty": {
       "title": "Noch keine API-Tokens",
-      "text": "Lege einen Token an, um das Board mit curl oder mit einem Modell zu lesen."
+      "text": "Lege ein Token an, um das Board mit curl oder mit einem Modell zu lesen."
     },
     "create": {
       "action": "Token anlegen",
       "title": "API-Token anlegen",
-      "text": "Benenne den Token und wähle seinen Zugriff.",
-      "nameHint": "Benenne, was ihn benutzt, zum Beispiel Modell."
+      "text": "Gib dem Token einen Namen und wähle seinen Zugriff.",
+      "nameHint": "Wer das Token verwendet, zum Beispiel Modell."
     },
     "secret": {
       "title": "Token {name}",
-      "once": "Kopiere das jetzt. Der Token wird nur dieses eine Mal gezeigt.",
+      "once": "Das Token siehst du nur dieses eine Mal, kopiere es also gleich.",
       "value": "Token",
       "example": "Offene Alerts lesen"
     },
     "revoke": {
       "action": "Widerrufen",
       "title": "Token {name} widerrufen?",
-      "text": "Was ihn benutzt, verliert sofort den Zugriff.",
-      "done": "Der Token ist widerrufen."
+      "text": "Alles, was dieses Token verwendet, verliert sofort den Zugriff.",
+      "done": "Das Token ist widerrufen."
     },
     "scope": {
       "label": "Zugriff",
       "read": "Lesen",
       "judge": "Lesen und Einschätzungen schreiben",
-      "hint": "Wähle, was der Token darf. Mit geschriebenen Einschätzungen kann ein Modell einen zurückgehaltenen Alert sofort senden lassen. Den Zugriff kannst du später nicht ändern."
+      "hint": "Wähle, was das Token darf. Schreibt ein Modell damit Einschätzungen, kann es erreichen, dass ein zurückgehaltener Alert sofort gemeldet wird. Den Zugriff kannst du später nicht ändern."
     }
   },
   "settings": {
     "account": {
       "title": "Konto",
-      "text": "Dein Name und deine Adresse kommen vom Anmeldeanbieter.",
+      "text": "Name und E-Mail-Adresse kommen vom Anmeldeanbieter.",
       "name": "Name",
       "email": "E-Mail",
       "organization": "Organisation",
@@ -448,7 +448,7 @@
     },
     "appearance": {
       "title": "Darstellung",
-      "text": "Wähle die Sprache und den Farbmodus dieses Browsers. Beides wird hier gespeichert und gilt für jede Seite der App. System folgt der Einstellung deines Geräts."
+      "text": "Wähle Sprache und Farbmodus. Beides wird in diesem Browser gespeichert und gilt auf jeder Seite der App. Mit System richtet sich die App nach der Einstellung deines Geräts."
     }
   },
   "states": {
@@ -463,20 +463,20 @@
     "toStart": "Zum Board",
     "code": {
       "invalidRequest": "Die API hat die Eingabe abgelehnt. Prüfe die Felder und versuche es erneut.",
-      "unauthenticated": "Deine Sitzung ist zu Ende. Melde dich erneut an.",
-      "forbidden": "Das darfst du nicht. Frage einen Owner der Organisation.",
+      "unauthenticated": "Deine Sitzung ist abgelaufen. Melde dich erneut an.",
+      "forbidden": "Dafür fehlt dir die Berechtigung. Wende dich an einen Owner der Organisation.",
       "notFound": "Diesen Eintrag gibt es nicht mehr. Gehe zurück und lade die Liste neu.",
       "conflict": "Der Eintrag hat sich inzwischen geändert. Lade die Seite neu und versuche es erneut.",
       "tooLarge": "Die Eingabe ist zu groß. Kürze sie und versuche es erneut.",
       "rateLimited": "Zu viele Anfragen. Warte eine Minute und versuche es erneut.",
       "channelFailed": "Telegram hat die Nachricht nicht angenommen. Prüfe den Bot-Token und die Chat-ID.",
-      "unavailable": "Der Server kann das gerade nicht. Versuche es in einem Moment erneut.",
-      "server": "Die API meldet einen Fehler. Versuche es in einem Moment erneut.",
+      "unavailable": "Das geht auf dem Server gerade nicht. Versuche es gleich noch einmal.",
+      "server": "Die API meldet einen Fehler. Versuche es gleich noch einmal.",
       "targetFailed": "GitHub hat das Issue nicht bestätigt. Zeigt der Alert einen unbestätigten Eintrag, sieh im Repository nach, bevor du das Issue erneut anlegst."
     },
     "settings": {
       "title": "Die Einstellungen fehlen",
-      "text": "Die App konnte config.json oder deren api_url nicht lesen. Setze STATIC_SERVER_VAR_API_URL, wenn du den Container startest, und lade die Seite neu."
+      "text": "Die App konnte config.json oder die api_url darin nicht lesen. Setze beim Start des Containers STATIC_SERVER_VAR_API_URL und lade dann die Seite neu."
     },
     "unreachable": {
       "title": "Die API antwortet nicht",
@@ -484,12 +484,12 @@
     },
     "page": {
       "title": "Diese Seite gibt es nicht",
-      "text": "Unter dieser Adresse hat die App keine Seite. Gehe zum Board und mache von dort weiter."
+      "text": "Unter dieser Adresse hat die App keine Seite. Über das Board findest du zurück."
     }
   },
   "issues": {
     "title": "Issues",
-    "text": "Die GitHub-Repositorys, in denen du aus einem Alert ein Issue anlegen kannst. Der Knopf dafür steht auf der Seite jedes Alerts.",
+    "text": "Hier stehen die GitHub-Repositorys, in denen du aus einem Alert ein Issue anlegen kannst. Den Button dafür findest du auf der Seite jedes Alerts.",
     "install": "GitHub-App installieren",
     "installHint": "Installiere die App bei GitHub auf einem Repository, bevor du es hier hinzufügst.",
     "added": "Das Repository ist hinzugefügt.",
@@ -510,7 +510,7 @@
     "add": {
       "action": "Repository hinzufügen",
       "title": "Repository hinzufügen",
-      "text": "GitHub bittet dich zu bestätigen, wer du bist. Du brauchst Schreibzugriff auf das Repository.",
+      "text": "Bei GitHub bestätigst du, wer du bist. Du brauchst Schreibzugriff auf das Repository.",
       "field": "Repository",
       "hint": "Gib Besitzer und Namen ein, zum Beispiel example/shop.",
       "invalid": "Gib das Repository als besitzer/name ein.",
@@ -519,7 +519,7 @@
     "delete": {
       "action": "Repository entfernen",
       "title": "Repository {name} entfernen?",
-      "text": "Du kannst darin von hier aus keine Issues mehr anlegen. Die Links an den Alerts bleiben.",
+      "text": "Du kannst dann von hier aus keine Issues mehr darin anlegen. Die Links an den Alerts bleiben erhalten.",
       "done": "Das Repository ist entfernt."
     }
   }
