@@ -54,7 +54,7 @@
     },
     "heartbeats": {
       "title": "Heartbeats",
-      "text": "Ein Dienst ruft regelmäßig eine eigene Adresse auf. Bleiben die Aufrufe länger als die Toleranz aus, entsteht ein kritischer Alert."
+      "text": "Ein Dienst ruft regelmäßig eine Adresse auf, die nur für ihn gilt. Bleiben die Aufrufe länger als die Toleranz aus, entsteht ein kritischer Alert."
     },
     "messages": {
       "title": "Telegram-Nachrichten",
@@ -62,11 +62,11 @@
     },
     "api": {
       "title": "Eine API für dein Modell",
-      "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts, die Heartbeats und die Übersicht lesen. Ein Token mit dem passenden Zugriff schreibt auch Einschätzungen. Ein MCP-Client liest dasselbe über /mcp, und jedes Feld ist in api/openapi.yaml beschrieben."
+      "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts, die Heartbeats und die Übersicht lesen. Mit dem passenden Zugriff können beide auch Einschätzungen schreiben. Ein MCP-Client liest dasselbe über /mcp, und jedes Feld ist in api/openapi.yaml beschrieben."
     },
     "states": {
       "title": "Wenn eine Quelle verstummt",
-      "text": "Wird ein Alert von seiner Quelle nicht mehr erneut gemeldet, endet er als nicht mehr gemeldet und gilt nie als behoben. Auch ein leeres Board zeigt dir, wann jede Quelle zuletzt geliefert hat."
+      "text": "Wenn eine Quelle einen Alert nicht mehr wiederholt, steht er als nicht mehr gemeldet im Verlauf und gilt nie als behoben. Auch ein leeres Board zeigt dir, wann jede Quelle zuletzt geliefert hat."
     }
   },
   "how": {
