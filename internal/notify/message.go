@@ -37,7 +37,7 @@ var languages = map[string]words{
 	"de-DE": {
 		opened: "Neuer Alert", resolved: "Behoben", test: "Testnachricht von alert-board", source: "Quelle",
 		since: "Seit", until: "Behoben am", open: "In alert-board öffnen", layout: "02.01.2006, 15:04 UTC",
-		severity: map[string]string{"critical": "kritisch", "warning": "Warnung", "info": "Info", "unknown": "Schwere unbekannt"},
+		severity: map[string]string{"critical": "kritisch", "warning": "Warnung", "info": "Info", "unknown": "Schweregrad unbekannt"},
 	},
 }
 
