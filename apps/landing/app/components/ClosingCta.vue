@@ -14,11 +14,11 @@ const links = useSiteLinks()
       </h2>
       <p class="mx-auto mt-4 max-w-xl text-lg text-muted-foreground text-pretty">{{ t('cta.text') }}</p>
       <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
-        <UiButton v-if="links.start" as-child size="lg">
-          <a :href="links.start">{{ t('hero.start') }}<ArrowRight aria-hidden="true" /></a>
+        <UiButton v-for="href in links.start" :key="href" as-child size="lg">
+          <a :href="href">{{ t('hero.start') }}<ArrowRight aria-hidden="true" /></a>
         </UiButton>
-        <UiButton v-if="links.repository" as-child size="lg" variant="outline">
-          <a :href="links.repository"><GithubMark />{{ t('hero.source') }}</a>
+        <UiButton v-for="href in links.repository" :key="href" as-child size="lg" variant="outline">
+          <a :href="href"><GithubMark />{{ t('hero.source') }}</a>
         </UiButton>
       </div>
     </div>

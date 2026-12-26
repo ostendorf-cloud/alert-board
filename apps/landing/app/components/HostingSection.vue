@@ -18,8 +18,13 @@ const links = useSiteLinks()
     <p class="mx-auto mt-6 max-w-2xl text-center text-muted-foreground text-pretty">
       {{ t('hosting.security') }}
     </p>
-    <p v-if="links.license" class="mx-auto mt-4 max-w-2xl text-center text-muted-foreground text-pretty">
-      <a :href="links.license" class="underline underline-offset-4">{{ t('hosting.license') }}</a>
+    <p
+      v-for="href in links.license"
+      :key="href"
+      :data-ss-any="href"
+      class="mx-auto mt-4 max-w-2xl text-center text-muted-foreground text-pretty"
+    >
+      <a :href="href" class="underline underline-offset-4">{{ t('hosting.license') }}</a>
     </p>
   </section>
 </template>

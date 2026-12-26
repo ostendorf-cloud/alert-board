@@ -99,4 +99,13 @@ test('takes its links from the settings', async ({ page }) => {
     'href',
     'https://docs.example.com/de-DE/getting-started/run-alert-board',
   )
+  await expect(page.getByRole('tabpanel').locator('code')).toHaveText(
+    [
+      'git clone https://git.example.com/alert-board',
+      'cd alert-board',
+      'mise install',
+      'mise exec -- task up',
+    ].join('\n'),
+    { useInnerText: true },
+  )
 })
