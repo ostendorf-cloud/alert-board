@@ -21,7 +21,7 @@ export interface Settings {
   /** The imprint and the privacy policy, hosted by the operator. Empty means no link. */
   imprintUrl: string
   privacyUrl: string
-  /** The base path in the files the build writes by hand: the root page. Empty at the root of a host. */
+  /** The base path in the files the build writes by hand: the start pages. Empty at the root of a host. */
   basePath: string
 }
 
@@ -89,7 +89,10 @@ export function docsLink(settings: Settings, locale: string, path = ''): string 
   return `${settings.docsUrl}${prefix}${path}`
 }
 
-/** The address of this site in one locale. */
-export function pageUrl(settings: Settings, locale: string): string {
-  return `${settings.siteUrl}/${locale}`
+/**
+ * The address of a page of this site in one locale, the start page without a path. It ends with a
+ * slash: the page is the index of a folder, and static-server redirects the address without the slash.
+ */
+export function pageUrl(settings: Settings, locale: string, path = ''): string {
+  return `${settings.siteUrl}/${locale}${path}/`
 }

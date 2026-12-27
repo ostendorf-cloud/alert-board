@@ -19,6 +19,10 @@
     "apps/web/**",
     "packages/**",
     "build/web/**",
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/docs/**",
+    "build/docs/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml"

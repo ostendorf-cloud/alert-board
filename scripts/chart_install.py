@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
-"""Installs the chart into a throwaway k3s cluster with the image built from the branch.
+"""Installs the chart into a throwaway k3s cluster with the images built from the branch.
 
 The cluster is k3s in one container. It is k3s and not kind on purpose: k3s enforces NetworkPolicy
 with kube-router, the controller of production, and a new pod waits about two seconds before
@@ -8,15 +8,16 @@ all, so a start-up that fails in that gap passes on kind and fails in production
 
 The check loads the images that the task built, starts a PostgreSQL and the sign-in stub from
 `ci/backing-fixture.yaml`, creates the Secrets and installs the chart with the NetworkPolicy and the
-Ingresses on. The policy lets only the pods of the own namespace reach the API. The install runs
-with `--wait` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4). The check then
-proves the policy: a pod of the same namespace reaches the API and a pod of another namespace does
-not. It runs `helm test`, loads the probes of the API and the settings of the web app through the
-Services, starts a sign-in, which proves that the API reaches its provider, and upgrades twice, with
-a changed log level and with the container hardening switched off (`ci/hardening-off.yaml`). `helm
-test` runs after each upgrade. A test that did not run, or did not pass, fails the check. The
-cluster is deleted at the end, also after a failure. A failure prints the pods, the events and the
-logs of the API.
+Ingresses on. The landing page and the documentation are on, with an invented operator. The policy
+lets only the pods of the own namespace reach the API. The install runs with `--wait` and
+`--rollback-on-failure` (the new name of `--atomic` in Helm 4). The check then proves the policy: a
+pod of the same namespace reaches the API and a pod of another namespace does not. It runs
+`helm test`, loads the probes of the API, the settings of the web app, the imprint of the landing
+page and the health check of the documentation through the Services, starts a sign-in, which proves
+that the API reaches its provider, and upgrades twice, with a changed log level and with the
+container hardening switched off (`ci/hardening-off.yaml`). `helm test` runs after each upgrade. A
+test that did not run, or did not pass, fails the check. The cluster is deleted at the end, also
+after a failure. A failure prints the pods, the events and the logs of the API.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -49,8 +50,16 @@ K3S_IMAGE = (
 )
 # Compose builds these images. The engines name them differently (Podman adds localhost/), so the
 # check tags each as localhost/<name>:local and loads that name into the cluster.
-BUILT_IMAGES = ("alert-board-api:local", "alert-board-web:local", "alert-board-oidc-stub:local")
-IMAGE, WEB_IMAGE, STUB_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
+BUILT_IMAGES = (
+    "alert-board-api:local",
+    "alert-board-web:local",
+    "alert-board-oidc-stub:local",
+    "alert-board-landing:local",
+    "alert-board-docs:local",
+)
+IMAGE, WEB_IMAGE, STUB_IMAGE, LANDING_IMAGE, DOCS_IMAGE = (
+    f"localhost/{built}" for built in BUILT_IMAGES
+)
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
@@ -95,11 +104,23 @@ class Step:
     replace: tuple[str, str] | None = None
 
 
+# The invented operator of the throwaway installation. The postal code has letters: `--set` reads
+# digits as a number, which the schema of the chart refuses.
+OPERATOR = {
+    "name": "Example Operator",
+    "street": "Example Street 1",
+    "postalCode": "EX-1",
+    "city": "Example City",
+    "email": "legal@example.com",
+}
+
 # The Service, the path below it and the text the answer must hold.
 ADDRESSES = (
     (RELEASE, "/healthz", "ok"),
     (RELEASE, "/readyz", "ready"),
     (f"{RELEASE}-web", "/config.json", "http://localhost:8080"),
+    (f"{RELEASE}-landing", "/en-US/imprint/", OPERATOR["name"]),
+    (f"{RELEASE}-docs", "/healthz", "ok"),
 )
 
 
@@ -131,7 +152,7 @@ def free_port() -> int:
 
 
 def install_arguments() -> list[str]:
-    """The values that point the chart at the local image, and switch on what production has: the
+    """The values that point the chart at the local images, and switch on what production has: the
     NetworkPolicy, which admits the pods of the own namespace only, and the Ingress."""
     values = {
         "imageRepository": IMAGE_REPOSITORY,
@@ -144,6 +165,17 @@ def install_arguments() -> list[str]:
         "webImageTag": "local",
         "webImagePullPolicy": "Never",
         "webIngressHost": "app.example.test",
+        "landingEnabled": "true",
+        "landingImageRepository": LANDING_IMAGE.rsplit(":", 1)[0],
+        "landingImageTag": "local",
+        "landingImagePullPolicy": "Never",
+        "landingIngressHost": "www.example.test",
+        "docsEnabled": "true",
+        "docsImageRepository": DOCS_IMAGE.rsplit(":", 1)[0],
+        "docsImageTag": "local",
+        "docsImagePullPolicy": "Never",
+        "docsIngressHost": "docs.example.test",
+        **{f"operator.{key}": value for key, value in OPERATOR.items()},
         # The stub has no TLS, which the server accepts with a public address on loopback only.
         "publicUrl": f"http://{PUBLIC_HOST}",
         "appUrl": "http://localhost:3000",
@@ -216,7 +248,10 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
-    for image in (IMAGE, WEB_IMAGE, STUB_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
+    loaded = (
+        IMAGE, WEB_IMAGE, STUB_IMAGE, LANDING_IMAGE, DOCS_IMAGE, POSTGRES_IMAGE, CURL_IMAGE,
+    )  # fmt: skip
+    for image in loaded:
         images += image_steps(engine, name, archive_dir, image)
     secrets = [
         Step(
@@ -272,7 +307,7 @@ def sign_in_step(kubeconfig: str) -> Step:
 
 
 def address_steps(kubeconfig: str) -> list[Step]:
-    """Loads the probes and the settings of the web app through the Services."""
+    """Loads the probes, the settings of the web app and the two sites through the Services."""
     steps_: list[Step] = []
     for service, path, text in ADDRESSES:
         raw = f"/api/v1/namespaces/{NAMESPACE}/services/{service}:http/proxy{path}"

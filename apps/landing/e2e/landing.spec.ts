@@ -54,7 +54,7 @@ for (const { locale, heading } of pages) {
       await page.goto(`/${locale}`)
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
-        `https://alert-board.dev/${locale}`,
+        `https://alert-board.dev/${locale}/`,
       )
       await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
         'content',

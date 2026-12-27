@@ -1,0 +1,90 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.docsEnabled }}
+{{- $ctx := dict "root" . "component" "docs" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "alert-board.componentName" $ctx }}
+  labels:
+    {{- include "alert-board.labels" $ctx | nindent 4 }}
+  {{- with include "alert-board.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.docsReplicaCount }}
+  selector:
+    matchLabels:
+      {{- include "alert-board.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with include "alert-board.annotations" (dict "root" . "extra" .Values.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "alert-board.labels" (dict "root" . "component" "docs" "extra" .Values.podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "alert-board.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with include "alert-board.podSecurityContext" . }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: docs
+          image: {{ if .Values.docsImageDigest }}{{ printf "%s@%s" .Values.docsImageRepository .Values.docsImageDigest | quote }}{{ else }}{{ printf "%s:%s" .Values.docsImageRepository (default .Chart.AppVersion .Values.docsImageTag) | quote }}{{ end }}
+          imagePullPolicy: {{ .Values.docsImagePullPolicy }}
+          {{- with include "alert-board.securityContext" . }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: STATIC_SERVER_LISTEN_ADDR
+              value: ":8080"
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ include "alert-board.docsUrl" . | quote }}
+            {{- with include "alert-board.legalLinks" . | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.docsBehindTlsProxy | quote }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.docsResources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -54,13 +54,8 @@ spec:
               value: {{ include "alert-board.appUrl" . | quote }}
             - name: STATIC_SERVER_VAR_API_URL
               value: {{ include "alert-board.publicUrl" . | quote }}
-            {{- with .Values.imprintUrl }}
-            - name: STATIC_SERVER_VAR_IMPRINT_URL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.privacyUrl }}
-            - name: STATIC_SERVER_VAR_PRIVACY_URL
-              value: {{ . | quote }}
+            {{- with include "alert-board.legalLinks" . | trim }}
+            {{- . | nindent 12 }}
             {{- end }}
             - name: STATIC_SERVER_BEHIND_TLS_PROXY
               value: {{ .Values.webBehindTlsProxy | quote }}

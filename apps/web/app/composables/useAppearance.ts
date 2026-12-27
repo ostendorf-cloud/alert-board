@@ -28,12 +28,6 @@ export function useAppearance() {
       colorMode.preference = value
     },
   })
-  const nextMode = computed<ColorMode>(
-    () => colorModes[(colorModes.indexOf(mode.value) + 1) % colorModes.length]!,
-  )
-  function cycleMode() {
-    mode.value = nextMode.value
-  }
 
-  return { languages, language, languageName, mode, nextMode, cycleMode }
+  return { languages, language, languageName, mode }
 }

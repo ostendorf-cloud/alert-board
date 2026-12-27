@@ -183,7 +183,109 @@ webBehindTlsProxy: true
 webIngressHost: ""
 # -- Name of the TLS Secret of the web app host. Empty adds no TLS block.
 webIngressTlsSecret: ""
-# -- Address of the imprint, which the web app links. Empty means no link.
+# -- Address of the imprint, which the web app, the landing page and the documentation link. Empty means the page of the landing page, when `landingEnabled` and the five required `operator` values are set, else no link.
 imprintUrl: ""
-# -- Address of the privacy policy, which the web app links. Empty means no link.
+# -- Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`.
 privacyUrl: ""
+
+# The landing page, a static site that presents the product and holds the imprint and the privacy page.
+
+# -- Install the landing page.
+landingEnabled: false
+# -- Repository of the landing page image.
+landingImageRepository: "ghcr.io/ostendorf-cloud/alert-board-landing"
+# -- Tag of the landing page image. Empty means the `appVersion` of the chart.
+landingImageTag: ""
+# -- Digest of the landing page image. It replaces the tag.
+landingImageDigest: ""
+# -- Pull policy of the landing page image.
+landingImagePullPolicy: "IfNotPresent"
+# -- Number of landing page pods.
+landingReplicaCount: 1
+# -- Resources of the landing page container.
+landingResources: {}
+# -- Port of the Service of the landing page.
+landingServicePort: 8080
+# -- A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+landingBehindTlsProxy: true
+# -- Address of the landing page as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `landingIngressHost`. One of the two is required when the landing page is installed.
+landingPublicUrl: ""
+# -- Host of the landing page Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none.
+landingIngressHost: ""
+# -- Name of the TLS Secret of the landing page host. Empty adds no TLS block.
+landingIngressTlsSecret: ""
+# -- Address of the documentation, which the landing page links. Empty means the documentation of this chart when `docsEnabled` is on, else the default of the image.
+landingDocsUrl: ""
+# -- Address of the repository, which the landing page links. Empty means the default of the image.
+landingRepositoryUrl: ""
+
+# The documentation, a static site.
+
+# -- Install the documentation.
+docsEnabled: false
+# -- Repository of the documentation image.
+docsImageRepository: "ghcr.io/ostendorf-cloud/alert-board-docs"
+# -- Tag of the documentation image. Empty means the `appVersion` of the chart.
+docsImageTag: ""
+# -- Digest of the documentation image. It replaces the tag.
+docsImageDigest: ""
+# -- Pull policy of the documentation image.
+docsImagePullPolicy: "IfNotPresent"
+# -- Number of documentation pods.
+docsReplicaCount: 1
+# -- Resources of the documentation container.
+docsResources: {}
+# -- Port of the Service of the documentation.
+docsServicePort: 8080
+# -- A proxy in front of the documentation ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+docsBehindTlsProxy: true
+# -- Address of the documentation as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `docsIngressHost`. One of the two is required when the documentation is installed.
+docsPublicUrl: ""
+# -- Host of the documentation Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none.
+docsIngressHost: ""
+# -- Name of the TLS Secret of the documentation host. Empty adds no TLS block.
+docsIngressTlsSecret: ""
+
+# What the privacy page and the imprint of the landing page say. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+
+# -- The privacy page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacySelfHosting: false
+# -- The privacy page says that you host on a rented server in the European Union. It wins over `privacySelfHosting`.
+privacyHetznerHosting: false
+# -- The privacy page describes that requests pass through the proxy of Cloudflare.
+privacyCloudflare: false
+# -- The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH.
+privacyHetznerMail: false
+# Who the imprint and the privacy page name. The name, the street, the postal code, the city and the email address are
+# required: without them both pages show their title and one sentence.
+operator:
+  # -- Name of the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  name: ""
+  # -- Street and house number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  street: ""
+  # -- Postal code. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  postalCode: ""
+  # -- City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  city: ""
+  # -- Email address. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  email: ""
+  # -- Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  country: ""
+  # -- Phone number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  phone: ""
+  # -- Who represents the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  representative: ""
+  # -- Register entry. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  register: ""
+  # -- VAT ID. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  vatId: ""
+  # -- Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  contentResponsible: ""
+  # -- Contact for data protection. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`.
+  dataProtection: ""
+# The provider of the model. The privacy page of the landing page names it as the recipient of what the model gets.
+modelProvider:
+  # -- Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`.
+  name: ""
+  # -- Country of the provider or of where it processes. Shown only with a name. ASCII only.
+  country: ""

@@ -11,8 +11,8 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
 
-  // The tokens of the app, loaded after the layer. They override the defaults of the library.
-  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+  // The tokens of the product, loaded after the layer. They override the defaults of the library.
+  css: ['vue-sonner/style.css', '@alert-board/theme/tokens.css', '~/assets/css/app.css'],
 
   typescript: {
     strict: true,

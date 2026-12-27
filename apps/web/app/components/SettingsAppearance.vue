@@ -19,7 +19,7 @@ const { languages, language, mode } = useAppearance()
           <div v-for="item in languages" :key="item.code" class="flex items-center gap-2">
             <UiRadioGroupItem :id="`language-${item.code}`" :value="item.code" />
             <UiLabel :for="`language-${item.code}`" class="gap-2 font-normal">
-              <LocaleFlag :code="item.code" />
+              <CustomLocaleFlag :code="item.code" />
               {{ item.name }}
             </UiLabel>
           </div>

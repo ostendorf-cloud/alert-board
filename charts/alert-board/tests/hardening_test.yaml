@@ -2,6 +2,8 @@
 suite: container hardening switch
 templates:
   - templates/deployment.yaml
+  - templates/deployment-landing.yaml
+  - templates/deployment-docs.yaml
   - templates/tests/test-health.yaml
 values:
   - ../ci/minimal-values.yaml
@@ -54,3 +56,27 @@ tests:
     asserts:
       - equal: { path: spec.securityContext.runAsNonRoot, value: true }
       - equal: { path: 'spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+
+  - it: hardens the pods of the landing page and the documentation, and leaves them alone when off
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/deployment-docs.yaml
+    set: &sites
+      landingEnabled: true
+      landingIngressHost: example.com
+      docsEnabled: true
+      docsIngressHost: docs.example.com
+    asserts:
+      - equal: { path: spec.template.spec.securityContext.runAsNonRoot, value: true }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true }
+
+  - it: sets no security context on the two sites with the hardening off
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/deployment-docs.yaml
+    set:
+      <<: *sites
+      hardeningEnabled: false
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
