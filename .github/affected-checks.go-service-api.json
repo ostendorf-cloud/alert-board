@@ -86,7 +86,17 @@
     "internal/**",
     "go.mod",
     "go.sum",
+    "compose.yaml",
     ".dockerignore",
+    "build/**",
+    "apps/**",
+    "packages/**",
+    "docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "api/openapi.yaml",
     "scripts/image_run.py"
   ]
 }

@@ -8,7 +8,7 @@ a network of its own, migrates it with the image and then runs the server with i
 on the loopback address. It reads real answers: the probes, that the API refuses a request without
 a sign-in, the metrics and the request ID header.
 
-The image is built from the root of the repository with the Containerfile that ships.
+The check also starts the documented Compose stack and checks readiness, the web app and sign-in.
 
 Usage:
     python scripts/image_run.py "<compose command>"
@@ -19,14 +19,20 @@ The container engine is the first word of the Compose command.
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import ExitStack
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "alert-board"
@@ -267,6 +273,124 @@ def _config(inspected: Mapping[str, object]) -> Mapping[str, object]:
     return config if isinstance(config, dict) else {}
 
 
+PORTS = {
+    "HTTP_PORT": 8080,
+    "WEB_PORT": 3000,
+    "STUB_PORT": 8090,
+    "POSTGRES_PORT": 5432,
+    "METRICS_PORT": 9090,
+    "LANDING_PORT": 3200,
+    "DOCS_PORT": 3100,
+}
+
+
+def compose_environment() -> dict[str, str]:
+    # Keep local settings and other Compose projects out of this check.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("API_", "COMPOSE_"))
+        and k not in PORTS
+        and k not in {"STUB_ISSUER", "IMPRINT_URL", "PRIVACY_URL"}
+    }
+    env["COMPOSE_PROJECT_NAME"] = f"{PROGRAM}-check-{uuid.uuid4().hex}"
+    env["COMPOSE_DISABLE_ENV_FILE"] = "1"
+    if not env.get("CI"):
+        # Hold the sockets together so the OS cannot pick the same port twice.
+        with ExitStack() as stack:
+            for name in PORTS:
+                sock = stack.enter_context(socket.socket())
+                sock.bind(("127.0.0.1", 0))
+                env[name] = str(sock.getsockname()[1])
+    return env
+
+
+def compose_command(compose: str, action: str) -> list[str]:
+    args = shlex.split(compose)
+    # A CLI project name would override the disposable project even during cleanup.
+    if any(arg.startswith(("-p", "--project-name")) for arg in args):
+        raise RuntimeError("Remove the project name from the Compose command")
+    return [
+        *args,
+        "--profile",
+        "app",
+        action,
+        *(["--build", "--detach"] if action == "up" else ["--volumes"]),
+    ]
+
+
+def probe(url: str) -> tuple[int, str]:
+    """Read the login redirect without following it or logging its query."""
+    target = urlsplit(url)
+    connection = HTTPConnection(target.netloc, timeout=3)
+    try:
+        connection.request("GET", target.path)
+        with connection.getresponse() as response:
+            if response.status == 302:
+                return response.status, response.getheader("Location", "").partition("?")[0]
+            return response.status, response.read(4096).decode(errors="replace")
+    finally:
+        connection.close()
+
+
+def wait_for_stack(
+    env: Mapping[str, str],
+    request: Callable[[str], tuple[int, str]] = probe,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    def origin(key: str) -> str:
+        return f"http://localhost:{env.get(key, str(PORTS[key]))}"
+
+    api = origin("HTTP_PORT")
+    web = origin("WEB_PORT")
+    stub = origin("STUB_PORT")
+    checks = [
+        ("API readiness", api + "/readyz", 200, '{"status":"ready"}'),
+        ("web app", web + "/", 200, None),
+        ("local sign-in", api + "/v1/auth/login", 302, stub + "/authorize"),
+    ]
+    deadline = clock() + 90
+    for name, url, status, expected in checks:
+        while clock() < deadline:
+            try:
+                code, value = request(url)
+                if code == status and (value == expected if expected else "<html" in value):
+                    break
+            except OSError, HTTPException:
+                pass
+            sleep(1)
+        else:
+            raise RuntimeError(f"Compose timed out waiting for {name}")
+
+
+def check_compose(compose: str) -> None:
+    env = compose_environment()
+
+    def invoke(action: str) -> None:
+        print(f"Compose {action}", flush=True)
+        try:
+            subprocess.run(
+                compose_command(compose, action),
+                cwd=ROOT,
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=True,
+                timeout=900 if action == "up" else 90,
+            )
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(f"Compose {action} failed ({error.returncode})") from None
+        except OSError, subprocess.TimeoutExpired:
+            raise RuntimeError(f"Compose {action} could not finish") from None
+
+    try:
+        invoke("up")
+        wait_for_stack(env)
+    finally:
+        invoke("down")
+
+
 def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print("usage: image_run.py <compose command>", file=sys.stderr)
@@ -276,6 +400,11 @@ def main(argv: Sequence[str]) -> int:
     findings = check_image(engine, IMAGE)
     for finding in findings:
         print(f"image run: {finding}", file=sys.stderr)
+    try:
+        check_compose(argv[0])
+    except RuntimeError as error:
+        print(f"image run: {error}", file=sys.stderr)
+        return 1
     print("image run:", "failed" if findings else "ok")
     return 1 if findings else 0
 
