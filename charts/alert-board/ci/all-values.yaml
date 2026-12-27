@@ -56,6 +56,7 @@ privacySelfHosting: true
 privacyHetznerHosting: true
 privacyCloudflare: true
 privacyHetznerMail: true
+privacyHetznerDatabaseBackupDays: 30
 # The operator and the provider of the model are invented.
 operator:
   name: "Example Operator"

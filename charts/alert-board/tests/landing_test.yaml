@@ -41,6 +41,7 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://example.com" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS }, any: true }
 
   - it: takes the digest before the tag
     template: templates/deployment-landing.yaml
@@ -72,11 +73,12 @@ tests:
 
   - it: gives no variable for a switch that is off or an empty operator value
     template: templates/deployment-landing.yaml
-    set: { landingEnabled: true, landingPublicUrl: "https://example.com", privacyCloudflare: false }
+    set: { landingEnabled: true, landingPublicUrl: "https://example.com", privacyCloudflare: false, privacyHetznerDatabaseBackupDays: 0 }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS }, any: true }
 
   - it: gives the switches, the operator and the provider to the image
     template: templates/deployment-landing.yaml
@@ -87,6 +89,7 @@ tests:
       privacyHetznerHosting: true
       privacyCloudflare: true
       privacyHetznerMail: true
+      privacyHetznerDatabaseBackupDays: 30
       operator: { postalCode: "EX-1", vatId: "DE000000000", contentResponsible: "Example Editor" }
       modelProvider: { name: "Example Model Provider", country: "Exampleland" }
     asserts:
@@ -94,6 +97,7 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS, value: "30" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "EX-1" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_VAT_ID, value: "DE000000000" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE, value: "Example Editor" } }

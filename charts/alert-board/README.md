@@ -142,6 +142,7 @@ Kubernetes: `>=1.30.0-0`
 | podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
 | priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
 | privacyCloudflare | bool | `false` | The privacy page describes that requests pass through the proxy of Cloudflare. |
+| privacyHetznerDatabaseBackupDays | int | `0` | Longest time in days that a deleted record stays in the database backups at Hetzner Online GmbH in Germany: the retention of the backups plus the time between two backup runs. The privacy page then names these backups. `0` shows no text. |
 | privacyHetznerHosting | bool | `false` | The privacy page says that you host on a rented server in the European Union. It wins over `privacySelfHosting`. |
 | privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. |
 | privacySelfHosting | bool | `false` | The privacy page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |

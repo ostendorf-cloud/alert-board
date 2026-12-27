@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import {
   cloudflarePlaceholder,
+  hetznerDatabaseBackupDaysPlaceholder,
   hetznerHostingPlaceholder,
   hetznerMailPlaceholder,
   operatorPlaceholders,
@@ -12,7 +13,8 @@ import ModelProvider from '../legal/ModelProvider.vue'
 import { browserStorage, privacySections } from '../legal/text'
 
 // The shared blocks of the library with the sections of this product between them. The deployment
-// chooses the blocks on hosting, Cloudflare and mail, and it can name the provider of the model.
+// chooses the blocks on hosting, Cloudflare and mail. It can name the provider of the model and the
+// days that the database backups at Hetzner keep a deleted record.
 const { t, locale } = useI18n()
 const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
@@ -36,6 +38,7 @@ useLegalHead(
       :hetzner-hosting="hetznerHostingPlaceholder"
     />
     <LegalCloudflare :locale="locale" :cloudflare="cloudflarePlaceholder" />
+    <LegalCopies :locale="locale" :database-backup-days="hetznerDatabaseBackupDaysPlaceholder" />
     <LegalController :locale="locale" :operator="operatorPlaceholders" />
     <LegalRights :locale="locale" />
     <LegalEncryption :locale="locale" :cloudflare="cloudflarePlaceholder" />

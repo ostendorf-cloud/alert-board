@@ -16,7 +16,7 @@ const port = Number(process.env.E2E_LANDING_PORT ?? 4192)
 const empty = process.env.E2E_LANDING_EMPTY === '1'
 const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 
-// The operator, the switches and the model provider are invented.
+// The operator, the switches, the days of the backups and the model provider are invented.
 const values: Record<string, string> = empty
   ? {}
   : {
@@ -28,6 +28,7 @@ const values: Record<string, string> = empty
       privacy_hetzner_hosting: 'on',
       privacy_cloudflare: 'on',
       privacy_hetzner_mail: 'on',
+      privacy_hetzner_database_backup_days: '30',
       model_provider_name: 'Example Model Provider',
       model_provider_country: 'Exampleland',
       operator_name: 'Example Operator',

@@ -2,7 +2,9 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { browserStorage, privacySections } from '../app/legal/text.ts'
+import { substitute } from './placeholders.ts'
 
 // The server of this suite has an invented operator and model provider, and every privacy switch
 // is on. Every test fails on a console error or a warning, and a violation of the
@@ -25,9 +27,20 @@ const titles = {
   'de-DE': { imprint: 'Impressum', privacy: 'Datenschutzerklärung' },
 }
 const blocks = {
-  'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
-  'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
+  'en-US': [
+    'Hosting on a rented server',
+    'Delivery through Cloudflare',
+    'Copies at Hetzner',
+    'Server log files',
+  ],
+  'de-DE': [
+    'Hosting auf einem gemieteten Server',
+    'Auslieferung über Cloudflare',
+    'Kopien bei Hetzner',
+    'Server-Log-Dateien',
+  ],
 }
+const copies = { 'en-US': 'for up to 30 days', 'de-DE': 'noch bis zu 30 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 
 /** The address of a page. The file server adds a slash to the address of a folder. */
@@ -92,6 +105,8 @@ for (const locale of locales) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     }
     await expect(page.getByText(mail[locale])).toBeVisible()
+    await expect(page.locator('section#copies-at-hetzner')).toHaveCount(1)
+    await expect(page.locator('section#copies-at-hetzner')).toContainText(copies[locale])
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
@@ -103,6 +118,21 @@ for (const locale of locales) {
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
     }
+  })
+}
+
+for (const locale of locales) {
+  test(`the privacy page names no copies without the number of days in ${locale}`, async () => {
+    const file = new URL(`../.output/public/${locale}/privacy/index.html`, import.meta.url)
+    const html = substitute(await readFile(file, 'utf8'), '.html', 'https://alert-board.dev', {
+      operator_name: 'Example Operator',
+      operator_street: 'Example Street 1',
+      operator_postal_code: '12345',
+      operator_city: 'Example City',
+      operator_email: 'legal@example.com',
+    })
+    expect(html).toContain('id="retention"')
+    expect(html).not.toContain('id="copies-at-hetzner"')
   })
 }
 
