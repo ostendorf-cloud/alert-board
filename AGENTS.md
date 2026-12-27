@@ -23,7 +23,8 @@ A feature changes every component it touches.
 - Web app: `apps/web`, texts in both `i18n/locales` files.
 - Chart: `charts/alert-board/`. Every setting of the server is a value.
 - Docs: `docs/` in English and `docs/de/` in German.
-- Landing page: `apps/landing`.
+- Landing page, privacy text: `apps/landing`.
+- Colors: `packages/theme`.
 - Tests: Go tests beside the code, web tests in `apps/*/tests`, script tests in `tests/`.
 
 ## Constraints
