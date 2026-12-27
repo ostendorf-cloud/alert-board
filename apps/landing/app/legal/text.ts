@@ -25,7 +25,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Konto und Anmeldung',
       paragraphs: [
         'Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, sodass der Dienst erfährt, dass Sie sich bei alert-board anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen das Konto angelegt und zuletzt geändert wurde. Außerdem speichern wir eine Organisation und Ihre Mitgliedschaft darin.', // spelling-ok: German text
-        'Für jede Anmeldung speichern wir eine Sitzung, von deren Schlüssel bei uns nur ein Hash steht, also ein Prüfwert, der den Schlüssel nicht enthält. Die Sitzung gilt standardmäßig 7 Tage. Der Server löscht sie, wenn Sie sich abmelden oder wenn sie nach ihrem Ende oder nach dem Streichen Ihrer Adresse von der Liste benutzt wird, sonst bei der nächsten Anmeldung einer beliebigen Person.',
+        'Für jede Anmeldung speichern wir eine Sitzung, von deren Schlüssel bei uns nur ein Hash steht, also ein Prüfwert, der den Schlüssel nicht enthält. Die Sitzung gilt standardmäßig 7 Tage. Der Server löscht sie, wenn Sie sich abmelden oder wenn sie nach ihrem Ende oder nach dem Streichen Ihrer Adresse von der Liste benutzt wird. Eine abgelaufene Sitzung, die niemand mehr benutzt, löscht er bei der nächsten Anmeldung einer beliebigen Person.',
         'Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache. Sie gilt 10 Minuten. Der Server löscht den Eintrag, wenn er benutzt wird oder wenn nach seinem Ablauf jemand eine neue Anmeldung beginnt.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen (Art. 6 Abs. 1 lit. b DSGVO) und um es vor fremdem Zugriff zu schützen (Art. 6 Abs. 1 lit. f DSGVO).',
       ],
@@ -81,7 +81,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Zugriff mit API-Token',
       paragraphs: [
-        'Wer einen API-Token Ihrer Organisation hat, kann ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Geben Sie einen Token deshalb nur an Personen und Programme weiter, die diese Daten sehen dürfen.', // spelling-ok: German text
+        'Wer einen API-Token Ihrer Organisation hat, kann ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Mit einem Token mit dem Scope „judge“ kann er auch Einschätzungen schreiben. Geben Sie einen Token deshalb nur an Personen und Programme weiter, die diese Daten sehen dürfen.', // spelling-ok: German text
       ],
     },
     {
@@ -115,7 +115,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Account and sign-in',
       paragraphs: [
         'You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, so the service learns that you sign in to alert-board. For your account we store the address of the service, the identifier under which it knows you, your email address, your name and the times at which the account was created and last changed. We also store an organization and your membership in it.',
-        'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session is valid for 7 days by default. The server deletes it when you sign out, or when it is used after its end or after your address was removed from the list, and otherwise at the next sign-in of any person.',
+        'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session is valid for 7 days by default. The server deletes it when you sign out, or when it is used after its end or after your address was removed from the list. An expired session that no one uses any more is deleted at the next sign-in of any person.',
         'For a sign-in that has started we store check values and the language. It is valid for 10 minutes. The server deletes the entry when it is used, or when someone starts a new sign-in after it has expired.',
         'We process this data to provide the account to you (Art. 6(1)(b) GDPR) and to protect it against access by others (Art. 6(1)(f) GDPR).',
       ],
@@ -171,7 +171,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Access with API tokens',
       paragraphs: [
-        'Whoever has an API token of your organization can read its alerts, Heartbeats and summary, also through the MCP interface. So give a token only to people and programs that may see this data.',
+        'Whoever has an API token of your organization can read its alerts, Heartbeats and summary, also through the MCP interface. With a token of the scope "judge" they can also write judgments. So give a token only to people and programs that may see this data.',
       ],
     },
     {

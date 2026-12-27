@@ -39,6 +39,24 @@ describe('the own text of the privacy page', () => {
     }
   })
 
+  it('promises the deletion of expired sessions only at the next sign-in', () => {
+    const account = (sections: typeof german) =>
+      sections.find((section) => section.id === 'account')!.paragraphs.join(' ')
+    expect(account(german)).toContain(
+      'Eine abgelaufene Sitzung, die niemand mehr benutzt, löscht er bei der nächsten Anmeldung',
+    )
+    expect(account(english)).toContain(
+      'An expired session that no one uses any more is deleted at the next sign-in',
+    )
+  })
+
+  it('says that a token of the scope judge writes judgments', () => {
+    const tokens = (sections: typeof german) =>
+      sections.find((section) => section.id === 'tokens')!.paragraphs.join(' ')
+    expect(tokens(german)).toContain('„judge“ kann er auch Einschätzungen schreiben')
+    expect(tokens(english)).toContain('"judge" they can also write judgments')
+  })
+
   it('has the same paragraphs and names on the browser storage', () => {
     expect(browserStorage['en-US']).toHaveLength(browserStorage['de-DE'].length)
     expect(names(browserStorage['en-US'])).toEqual(names(browserStorage['de-DE']))
