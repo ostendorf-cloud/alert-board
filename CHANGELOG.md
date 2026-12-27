@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+### Features
+
+- name the database backups at Hetzner on the privacy page ([#23](https://github.com/ostendorf-cloud/alert-board/pull/23))
+- share the ui site parts and colors and add own legal pages ([#22](https://github.com/ostendorf-cloud/alert-board/pull/22))
+
+### Bug Fixes
+
+- **docs:** draw the wordmark name as paths ([#21](https://github.com/ostendorf-cloud/alert-board/pull/21))
+- write the German texts again so they read as German ([#20](https://github.com/ostendorf-cloud/alert-board/pull/20))
+- **landing:** hydrate the page when an optional address is empty ([#19](https://github.com/ostendorf-cloud/alert-board/pull/19))
+- stop the release and the signature check on unclear lookups ([#17](https://github.com/ostendorf-cloud/alert-board/pull/17))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 ### Features
