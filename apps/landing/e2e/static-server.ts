@@ -2,7 +2,7 @@
 
 // Serves the build of the image for the browser tests, like static-server: it writes addresses into
 // the files in place of the placeholders of build/landing/build.env, and it sends a
-// Content-Security-Policy that allows inline scripts only by their hash. As static-server does, it
+// Content-Security-Policy that allows inline scripts and styles only by their hash. As static-server does, it
 // removes the elements of an empty address. E2E_LANDING_EMPTY=1 empties every optional address.
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -79,13 +79,15 @@ function removeElements(html: string): string {
 }
 
 function policy(html: string): string {
+  const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
   const hashes = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
     .filter((match) => !match[1]!.includes('application/'))
-    .map((match) => `'sha256-${createHash('sha256').update(match[2]!).digest('base64')}'`)
+    .map((match) => hash(match[2]!))
+  const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => hash(match[1]!))
   return [
     "default-src 'self'",
     `script-src 'self' ${hashes.join(' ')}`,
-    "style-src 'self'",
+    `style-src 'self' ${styles.join(' ')}`,
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data:",
     "frame-ancestors 'none'",
