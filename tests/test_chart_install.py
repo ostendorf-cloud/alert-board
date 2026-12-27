@@ -108,6 +108,23 @@ class InstallArgumentsTest(unittest.TestCase):
         for part in ("networkPolicyEnabled=true", "ingressEnabled=true", "ingressHost="):
             self.assertIn(part, joined)
 
+    def test_installs_the_two_sites_from_the_local_images_with_a_complete_operator(self) -> None:
+        arguments = chart_install.install_arguments()
+        for part in (
+            "landingEnabled=true",
+            "landingImageRepository=localhost/alert-board-landing",
+            "docsEnabled=true",
+            "docsImageRepository=localhost/alert-board-docs",
+            "operator.name=Example Operator",
+            "operator.street=Example Street 1",
+            "operator.city=Example City",
+            "operator.email=legal@example.com",
+        ):
+            self.assertIn(part, arguments)
+
+    def test_no_value_of_the_operator_is_read_as_a_number(self) -> None:
+        self.assertFalse(chart_install.OPERATOR["postalCode"].isdigit())
+
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         arguments = chart_install.install_arguments()
         value = arguments[arguments.index("--set-json") + 1]
@@ -132,7 +149,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 5)
+        self.assertEqual(len(imports), 7)
         self.assertLess(max(imports), install)
 
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:
@@ -230,6 +247,11 @@ class AddressesTest(unittest.TestCase):
         self.assertEqual(len(loads), len(chart_install.ADDRESSES))
         for service, path, _ in chart_install.ADDRESSES:
             self.assertTrue(any(f"services/{service}:http/proxy{path}" in c for c in loads), path)
+
+    def test_reads_the_imprint_of_the_landing_page_and_the_health_of_the_docs(self) -> None:
+        addresses = chart_install.ADDRESSES
+        self.assertIn(("alert-board-landing", "/en-US/imprint/", "Example Operator"), addresses)
+        self.assertIn(("alert-board-docs", "/healthz", "ok"), addresses)
 
     def test_a_page_without_the_text_fails_the_check(self) -> None:
         class Silent(Recorder):

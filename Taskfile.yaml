@@ -165,11 +165,11 @@ tasks:
       - git diff --no-index --exit-code -- charts/alert-board/README.md "{{.TMP}}/README.md"
 
   check:chart-install:
-    desc: Installs the chart into a throwaway k3s cluster that enforces NetworkPolicy, with the image built from this tree, proves the policy, upgrades it twice and runs helm test after each step. Needs a container engine that may run a privileged container.
+    desc: Installs the chart into a throwaway k3s cluster that enforces NetworkPolicy, with the images built from this tree, proves the policy, upgrades it twice and runs helm test after each step. Needs a container engine that may run a privileged container.
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
-      - "{{.COMPOSE}} --profile app build api web oidc-stub"
+      - "{{.COMPOSE}} --profile app build api web oidc-stub landing docs"
       - python scripts/chart_install.py "{{.COMPOSE}}"
 
   check:chart-kubeconform:
