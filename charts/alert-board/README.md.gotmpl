@@ -6,7 +6,11 @@
 
 {{ template "chart.homepageLine" . }}
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client. The documentation and the landing page have images of their own and are not part of the chart.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client.
+
+`landingEnabled` and `docsEnabled` add the landing page and the documentation, each with an image of its own. Both are off by default. Each needs its address: `landingPublicUrl` or `landingIngressHost`, `docsPublicUrl` or `docsIngressHost`.
+
+The landing page has an imprint and a privacy page, which name the values of `operator`. The privacy text describes the installation of the project. If you run your own installation, set `imprintUrl` and `privacyUrl` to your own pages and leave `operator` empty.
 
 Create the three Secrets first. The values name them, and the chart never holds their content:
 

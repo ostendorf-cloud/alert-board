@@ -64,3 +64,14 @@ tests:
       - hasDocuments: { count: 2 }
       - equal: { path: 'spec.rules[0].host', value: app.example.com }
         documentIndex: 1
+
+  - it: links the legal pages of the landing page once the operator is complete
+    template: templates/web.yaml
+    documentIndex: 0
+    set:
+      landingEnabled: true
+      landingIngressHost: example.com
+      operator: { name: "Example Operator", street: "Example Street 1", postalCode: "EX-1", city: "Example City", email: "legal@example.com" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }

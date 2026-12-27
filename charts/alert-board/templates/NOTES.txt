@@ -6,8 +6,14 @@ Wait for the deployment:
 Check the Service from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
 The API is configured for {{ include "alert-board.publicUrl" . }}, the web app for {{ include "alert-board.appUrl" . }}.
+{{- if .Values.landingEnabled }}
+The landing page is configured for {{ include "alert-board.landingUrl" . }}.
+{{- end }}
+{{- if .Values.docsEnabled }}
+The documentation is configured for {{ include "alert-board.docsUrl" . }}.
+{{- end }}
 The redirect URI of the sign-in at your OpenID Connect provider is {{ include "alert-board.publicUrl" . }}/v1/auth/callback
 {{- if not (or .Values.ingressEnabled .Values.httpRouteEnabled) }}
 
-The chart created no Ingress and no HTTPRoute. Route a host to the Service {{ include "alert-board.fullname" . }} yourself.
+The chart created no Ingress and no HTTPRoute. Route a host to each Service of the release yourself.
 {{- end }}

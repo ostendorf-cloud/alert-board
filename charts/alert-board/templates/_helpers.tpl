@@ -146,3 +146,84 @@ https://{{ required "set appUrl or webIngressHost" .Values.webIngressHost }}
       name: {{ required "set databaseUrlSecretName" .Values.databaseUrlSecretName | quote }}
       key: {{ .Values.databaseUrlSecretKey | quote }}
 {{- end }}
+
+{{- define "alert-board.landingUrl" -}}
+{{- if .Values.landingPublicUrl -}}
+{{- .Values.landingPublicUrl -}}
+{{- else -}}
+https://{{ required "set landingPublicUrl or landingIngressHost" .Values.landingIngressHost }}
+{{- end -}}
+{{- end }}
+
+{{- define "alert-board.docsUrl" -}}
+{{- if .Values.docsPublicUrl -}}
+{{- .Values.docsPublicUrl -}}
+{{- else -}}
+https://{{ required "set docsPublicUrl or docsIngressHost" .Values.docsIngressHost }}
+{{- end -}}
+{{- end }}
+
+{{/* "true" when the values are set without which the legal pages show no text, else empty. */}}
+{{- define "alert-board.operatorComplete" -}}
+{{- with .Values.operator -}}
+{{- if and .name .street .postalCode .city .email }}true{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The links to the imprint and the privacy policy, for the three static sites: the own addresses,
+else the pages of the landing page once the operator is complete, else nothing.
+*/}}
+{{- define "alert-board.legalLinks" -}}
+{{- $pages := "" -}}
+{{- if and .Values.landingEnabled (include "alert-board.operatorComplete" .) -}}
+{{- $pages = include "alert-board.landingUrl" . | trimSuffix "/" -}}
+{{- end -}}
+{{- $imprint := .Values.imprintUrl -}}
+{{- if and (not $imprint) $pages -}}{{- $imprint = printf "%s/imprint" $pages -}}{{- end -}}
+{{- $privacy := .Values.privacyUrl -}}
+{{- if and (not $privacy) $pages -}}{{- $privacy = printf "%s/privacy" $pages -}}{{- end -}}
+{{- with $imprint }}
+- name: STATIC_SERVER_VAR_IMPRINT_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with $privacy }}
+- name: STATIC_SERVER_VAR_PRIVACY_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+What the legal pages of the landing page show. The image takes any text of a privacy switch as on,
+also `false`, so a switch that is off gives no variable.
+*/}}
+{{- define "alert-board.legalVariables" -}}
+{{- if .Values.privacySelfHosting }}
+- name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+  value: "true"
+{{- end }}
+{{- if .Values.privacyHetznerHosting }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING
+  value: "true"
+{{- end }}
+{{- if .Values.privacyCloudflare }}
+- name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+  value: "true"
+{{- end }}
+{{- if .Values.privacyHetznerMail }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
+  value: "true"
+{{- end }}
+{{- range $key, $value := .Values.operator }}
+{{- with $value }}
+- name: STATIC_SERVER_VAR_OPERATOR_{{ $key | snakecase | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- range $key, $value := .Values.modelProvider }}
+{{- with $value }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_{{ $key | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

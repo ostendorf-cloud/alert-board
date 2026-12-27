@@ -34,6 +34,45 @@ webIngressHost: "app.example.com"
 webIngressTlsSecret: "app-tls"
 imprintUrl: "https://example.com/imprint"
 privacyUrl: "https://example.com/privacy"
+landingEnabled: true
+landingReplicaCount: 2
+landingResources:
+  limits:
+    memory: 64Mi
+landingPublicUrl: "https://example.com"
+landingIngressHost: "example.com"
+landingIngressTlsSecret: "landing-tls"
+landingDocsUrl: "https://docs.example.com"
+landingRepositoryUrl: "https://git.example.com/alert-board"
+docsEnabled: true
+docsReplicaCount: 2
+docsResources:
+  limits:
+    memory: 64Mi
+docsPublicUrl: "https://docs.example.com"
+docsIngressHost: "docs.example.com"
+docsIngressTlsSecret: "docs-tls"
+privacySelfHosting: true
+privacyHetznerHosting: true
+privacyCloudflare: true
+privacyHetznerMail: true
+# The operator and the provider of the model are invented.
+operator:
+  name: "Example Operator"
+  street: "Example Street 1"
+  postalCode: "EX-1"
+  city: "Example City"
+  email: "legal@example.com"
+  country: "Exampleland"
+  phone: "+49 30 000000"
+  representative: "Example Representative"
+  register: "Example Register 1"
+  vatId: "DE000000000"
+  contentResponsible: "Example Editor"
+  dataProtection: "privacy@example.com"
+modelProvider:
+  name: "Example Model Provider"
+  country: "Exampleland"
 imagePullSecrets:
   - name: registry-pull
 additionalLabels:

@@ -103,3 +103,19 @@ tests:
     template: templates/NOTES.txt
     asserts:
       - matchRegexRaw: { pattern: "helm test wk" }
+
+  - it: sets the resources of the two sites each on its own
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/deployment-docs.yaml
+    set:
+      landingEnabled: true
+      landingIngressHost: example.com
+      docsEnabled: true
+      docsIngressHost: docs.example.com
+      landingResources: { limits: { memory: 64Mi } }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].resources.limits.memory', value: 64Mi }
+        template: templates/deployment-landing.yaml
+      - notExists: { path: 'spec.template.spec.containers[0].resources' }
+        template: templates/deployment-docs.yaml

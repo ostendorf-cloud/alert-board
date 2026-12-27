@@ -1,10 +1,14 @@
 # alert-board
 
-The alert-board API server.
+The alert-board API server and web app, with the landing page and the documentation as options.
 
 **Homepage:** <https://github.com/ostendorf-cloud/alert-board>
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client. The documentation and the landing page have images of their own and are not part of the chart.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, a ServiceAccount and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database and an OpenID Connect client.
+
+`landingEnabled` and `docsEnabled` add the landing page and the documentation, each with an image of its own. Both are off by default. Each needs its address: `landingPublicUrl` or `landingIngressHost`, `docsPublicUrl` or `docsIngressHost`.
+
+The landing page has an imprint and a privacy page, which name the values of `operator`. The privacy text describes the installation of the project. If you run your own installation, set `imprintUrl` and `privacyUrl` to your own pages and leave `operator` empty.
 
 Create the three Secrets first. The values name them, and the chart never holds their content:
 
@@ -53,6 +57,18 @@ Kubernetes: `>=1.30.0-0`
 | appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
 | databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required. |
+| docsBehindTlsProxy | bool | `true` | A proxy in front of the documentation ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| docsEnabled | bool | `false` | Install the documentation. |
+| docsImageDigest | string | `""` | Digest of the documentation image. It replaces the tag. |
+| docsImagePullPolicy | string | `"IfNotPresent"` | Pull policy of the documentation image. |
+| docsImageRepository | string | `"ghcr.io/ostendorf-cloud/alert-board-docs"` | Repository of the documentation image. |
+| docsImageTag | string | `""` | Tag of the documentation image. Empty means the `appVersion` of the chart. |
+| docsIngressHost | string | `""` | Host of the documentation Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none. |
+| docsIngressTlsSecret | string | `""` | Name of the TLS Secret of the documentation host. Empty adds no TLS block. |
+| docsPublicUrl | string | `""` | Address of the documentation as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `docsIngressHost`. One of the two is required when the documentation is installed. |
+| docsReplicaCount | int | `1` | Number of documentation pods. |
+| docsResources | object | `{}` | Resources of the documentation container. |
+| docsServicePort | int | `8080` | Port of the Service of the documentation. |
 | encryptionKeySecretKey | string | `"key"` | Key in that Secret. |
 | encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. |
 | extraEnv | list | `[]` | More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. `OTEL_*` variables configure the telemetry, for example `[{name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.example.com:4318"}]` sends the metrics over OTLP. |
@@ -73,15 +89,31 @@ Kubernetes: `>=1.30.0-0`
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | imageRepository | string | `"ghcr.io/ostendorf-cloud/alert-board-api"` | Repository of the API image. |
 | imageTag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
-| imprintUrl | string | `""` | Address of the imprint, which the web app links. Empty means no link. |
+| imprintUrl | string | `""` | Address of the imprint, which the web app, the landing page and the documentation link. Empty means the page of the landing page, when `landingEnabled` and the five required `operator` values are set, else no link. |
 | ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
 | ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
 | ingressEnabled | bool | `false` | Create an Ingress. It needs `ingressHost`. |
 | ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
 | ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`. |
 | ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
+| landingBehindTlsProxy | bool | `true` | A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| landingDocsUrl | string | `""` | Address of the documentation, which the landing page links. Empty means the documentation of this chart when `docsEnabled` is on, else the default of the image. |
+| landingEnabled | bool | `false` | Install the landing page. |
+| landingImageDigest | string | `""` | Digest of the landing page image. It replaces the tag. |
+| landingImagePullPolicy | string | `"IfNotPresent"` | Pull policy of the landing page image. |
+| landingImageRepository | string | `"ghcr.io/ostendorf-cloud/alert-board-landing"` | Repository of the landing page image. |
+| landingImageTag | string | `""` | Tag of the landing page image. Empty means the `appVersion` of the chart. |
+| landingIngressHost | string | `""` | Host of the landing page Ingress and HTTPRoute, used when `ingressEnabled` or `httpRouteEnabled` is on. Empty creates none. |
+| landingIngressTlsSecret | string | `""` | Name of the TLS Secret of the landing page host. Empty adds no TLS block. |
+| landingPublicUrl | string | `""` | Address of the landing page as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `landingIngressHost`. One of the two is required when the landing page is installed. |
+| landingReplicaCount | int | `1` | Number of landing page pods. |
+| landingRepositoryUrl | string | `""` | Address of the repository, which the landing page links. Empty means the default of the image. |
+| landingResources | object | `{}` | Resources of the landing page container. |
+| landingServicePort | int | `8080` | Port of the Service of the landing page. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
 | migrationDeadlineSeconds | int | `240` |  |
+| modelProvider.country | string | `""` | Country of the provider or of where it processes. Shown only with a name. ASCII only. |
+| modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |
 | monitorUrlSecretKey | string | `"url"` | Key in that Secret. |
 | monitorUrlSecretName | string | `""` | Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
@@ -93,11 +125,27 @@ Kubernetes: `>=1.30.0-0`
 | oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required. |
 | oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required. |
+| operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.country | string | `""` | Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.dataProtection | string | `""` | Contact for data protection. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.email | string | `""` | Email address. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.name | string | `""` | Name of the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
+| operator.phone | string | `""` | Phone number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.postalCode | string | `""` | Postal code. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.register | string | `""` | Register entry. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.representative | string | `""` | Who represents the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.street | string | `""` | Street and house number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
+| operator.vatId | string | `""` | VAT ID. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | podAnnotations | object | `{}` | Annotations of the pod. |
 | podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
 | priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
-| privacyUrl | string | `""` | Address of the privacy policy, which the web app links. Empty means no link. |
+| privacyCloudflare | bool | `false` | The privacy page describes that requests pass through the proxy of Cloudflare. |
+| privacyHetznerHosting | bool | `false` | The privacy page says that you host on a rented server in the European Union. It wins over `privacySelfHosting`. |
+| privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. |
+| privacySelfHosting | bool | `false` | The privacy page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
+| privacyUrl | string | `""` | Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`. |
 | publicUrl | string | `""` | Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`. |
 | replicaCount | int | `1` | Number of API pods. The state is in the database, so more than one is fine. |
 | resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |

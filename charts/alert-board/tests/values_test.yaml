@@ -136,3 +136,30 @@ tests:
     set: { additionalLabels: { replicas: 1 } }
     asserts:
       - failedTemplate: {}
+
+  - it: puts the additional labels and annotations on the resources of the two sites
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/service-landing.yaml
+      - templates/ingress-landing.yaml
+      - templates/httproute-landing.yaml
+      - templates/networkpolicy-landing.yaml
+      - templates/deployment-docs.yaml
+      - templates/service-docs.yaml
+      - templates/ingress-docs.yaml
+      - templates/httproute-docs.yaml
+      - templates/networkpolicy-docs.yaml
+    set:
+      additionalLabels: { example.com/cost: platform }
+      additionalAnnotations: { example.com/owner: platform }
+      ingressEnabled: true
+      httpRouteEnabled: true
+      networkPolicyEnabled: true
+      ingressHost: api.example.com
+      landingEnabled: true
+      landingIngressHost: example.com
+      docsEnabled: true
+      docsIngressHost: docs.example.com
+    asserts:
+      - equal: { path: 'metadata.labels["example.com/cost"]', value: platform }
+      - equal: { path: 'metadata.annotations["example.com/owner"]', value: platform }
