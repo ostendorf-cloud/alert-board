@@ -34,9 +34,11 @@
   },
   "run": {
     "label": "Installationsart",
-    "compose": "Compose",
+    "docker": "Docker Compose",
+    "podman": "Podman Compose",
     "helm": "Helm",
-    "composeNote": "Läuft auf deinem Rechner und bringt einen Anmelde-Stub mit. Du brauchst mise und Podman oder Docker.",
+    "dockerNote": "Du brauchst Git und Docker mit Compose. Die Anmeldung läuft lokal ohne Passwort.",
+    "podmanNote": "Du brauchst Git und Podman mit einem Compose-Anbieter. Die Anmeldung läuft lokal ohne Passwort.",
     "helmNote": "Wie du values.yaml schreibst und die Secrets anlegst, steht in der Dokumentation."
   },
   "features": {

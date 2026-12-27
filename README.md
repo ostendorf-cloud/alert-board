@@ -35,11 +35,23 @@ Alertmanager stays the better tool for routing, inhibition and silences by label
 
 ## 🚀 Quick start
 
-Compose builds the images from a checkout. You need [mise](https://mise.jdx.dev) and Podman or Docker.
+You need Git and either Docker with Compose or Podman with a Compose provider. Clone the repository and run one of the two Compose commands.
 
 ```sh
-mise install
-mise exec -- task up     # with Docker: add COMPOSE="docker compose"
+git clone https://github.com/ostendorf-cloud/alert-board
+cd alert-board
+```
+
+Docker Compose
+
+```sh
+docker compose --profile app up --build --detach
+```
+
+Podman Compose
+
+```sh
+podman compose --profile app up --build --detach
 ```
 
 Open `http://localhost:3000` and sign in. The local stub asks for no password.
@@ -52,7 +64,7 @@ The [documentation](docs/index.md) covers [Compose](docs/01.getting-started/1.ru
 
 ## 🛠️ Development
 
-Run `task setup` once, then `task check` before every push. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+Install [mise](https://mise.jdx.dev) and Task. Run `task setup` once, then `task check` before every push. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## 📄 License
 

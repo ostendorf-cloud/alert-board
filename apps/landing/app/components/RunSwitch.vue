@@ -1,18 +1,27 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-// The two ways to run alert-board that exist, with the commands of the documentation.
 const { t } = useI18n()
 const links = useSiteLinks()
 
 // The lines that need the address of the repository are an element of their own, so the file server
 // can remove them together when the address is empty.
+const clone = computed(() =>
+  links.value.repository.map((href) => ({ href, text: `git clone ${href}\ncd alert-board\n` })),
+)
 const ways = computed(() => [
   {
-    value: 'compose',
-    label: 'run.compose',
-    note: 'run.composeNote',
-    clone: links.value.repository.map((href) => ({ href, text: `git clone ${href}\ncd alert-board\n` })),
-    commands: ['mise install', 'mise exec -- task up'].join('\n'),
+    value: 'docker',
+    label: 'run.docker',
+    note: 'run.dockerNote',
+    clone: clone.value,
+    commands: 'docker compose --profile app up --build --detach',
+  },
+  {
+    value: 'podman',
+    label: 'run.podman',
+    note: 'run.podmanNote',
+    clone: clone.value,
+    commands: 'podman compose --profile app up --build --detach',
   },
   {
     value: 'helm',
@@ -28,9 +37,14 @@ const ways = computed(() => [
 </script>
 
 <template>
-  <UiTabs default-value="compose">
+  <UiTabs default-value="docker">
     <UiTabsList :aria-label="t('run.label')" class="mx-auto">
-      <UiTabsTrigger v-for="way in ways" :key="way.value" :value="way.value" class="px-4">
+      <UiTabsTrigger
+        v-for="way in ways"
+        :key="way.value"
+        :value="way.value"
+        class="px-1 text-xs sm:px-4 sm:text-sm"
+      >
         {{ t(way.label) }}
       </UiTabsTrigger>
     </UiTabsList>

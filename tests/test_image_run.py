@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the image run check, with the container engine replaced."""
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -54,7 +56,7 @@ class RunCommandTest(unittest.TestCase):
 
     def test_the_database_is_the_one_of_compose(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.assertIn(image_run.DATABASE_IMAGE.removeprefix("docker.io/library/"), compose)
+        self.assertIn(image_run.DATABASE_IMAGE, compose)
         self.assertEqual(image_run.database_command("podman")[-1], image_run.DATABASE_IMAGE)
 
 
@@ -117,6 +119,124 @@ class AnswerFindingsTest(unittest.TestCase):
         for name, value in cases.items():
             with self.subTest(name):
                 self.assertEqual(len(self.findings(**{name: value})), 1)
+
+
+class ComposeTest(unittest.TestCase):
+    def test_published_commands(self) -> None:
+        for engine in ("docker", "podman"):
+            cmd = image_run.compose_command(f"{engine} compose", "up")
+            self.assertEqual(
+                cmd, [engine, "compose", "--profile", "app", "up", "--build", "--detach"]
+            )
+            for path in (
+                "README.md",
+                "docs/01.getting-started/1.run-alert-board.md",
+                "docs/de/01.getting-started/1.run-alert-board.md",
+            ):
+                lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+                self.assertIn(" ".join(cmd), [line.strip() for line in lines])
+
+    def test_environment(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {"CI": "true", "HTTP_PORT": "1", "COMPOSE_PROJECT_NAME": "dev"},
+            clear=True,
+        ):
+            ci = image_run.compose_environment()
+            self.assertTrue(image_run.PORTS.keys().isdisjoint(ci))
+            self.assertNotEqual(ci["COMPOSE_PROJECT_NAME"], "dev")
+        with patch.dict("os.environ", {}, clear=True):
+            local = image_run.compose_environment()
+            self.assertNotEqual(local["COMPOSE_PROJECT_NAME"], ci["COMPOSE_PROJECT_NAME"])
+            self.assertEqual(len({local[k] for k in image_run.PORTS}), 7)
+
+    def test_wait(self) -> None:
+        request = Mock(
+            side_effect=[
+                ConnectionRefusedError(),
+                (503, ""),
+                (200, '{"status":"ready"}'),
+                (200, "<html>"),
+                (302, "http://localhost:8090/authorize"),
+            ]
+        )
+        image_run.wait_for_stack({}, request, lambda: 0, Mock())
+        self.assertEqual(
+            request.call_args_list,
+            [call("http://localhost:8080/readyz")] * 3
+            + [call("http://localhost:3000/"), call("http://localhost:8080/v1/auth/login")],
+        )
+
+    def test_wrong_redirect_times_out_without_details(self) -> None:
+        request = Mock(side_effect=[(200, '{"status":"ready"}'), (200, "<html>"), (302, "private")])
+        with self.assertRaisesRegex(RuntimeError, "^Compose timed out waiting for local sign-in$"):
+            image_run.wait_for_stack(
+                {"HTTP_PORT": "10001", "WEB_PORT": "10002", "STUB_PORT": "10003"},
+                request,
+                Mock(side_effect=[0, 1, 2, 3, 100]),
+                Mock(),
+            )
+        self.assertEqual(
+            request.call_args_list,
+            [
+                call("http://localhost:10001/readyz"),
+                call("http://localhost:10002/"),
+                call("http://localhost:10001/v1/auth/login"),
+            ],
+        )
+
+    def test_project_override_never_runs(self) -> None:
+        with patch("image_run.subprocess.run") as run:
+            for option in ("-p dev", "--project-name=dev"):
+                with self.assertRaisesRegex(RuntimeError, "project name"):
+                    image_run.check_compose(f"docker compose {option}")
+            run.assert_not_called()
+
+    def test_probe_does_not_follow_redirect(self) -> None:
+        with patch("image_run.HTTPConnection") as connect:
+            response = connect.return_value.getresponse.return_value.__enter__.return_value
+            response.status = 302
+            response.getheader.return_value = "http://localhost:8090/authorize?state=example"
+            self.assertEqual(
+                image_run.probe("http://localhost:8080/v1/auth/login"),
+                (302, "http://localhost:8090/authorize"),
+            )
+            connect.return_value.request.assert_called_once_with("GET", "/v1/auth/login")
+            connect.return_value.close.assert_called_once()
+
+    def test_project_cleanup(self) -> None:
+        for failure in ("none", "up", "wait", "down"):
+            with (
+                self.subTest(failure=failure),
+                patch("image_run.subprocess.run") as run,
+                patch("image_run.wait_for_stack") as wait,
+            ):
+                error = subprocess.CalledProcessError(1, "private")
+                run.side_effect = [
+                    error if failure == "up" else None,
+                    error if failure == "down" else None,
+                ]
+                if failure == "wait":
+                    wait.side_effect = RuntimeError("wait failed")
+                command = 'podman --connection "local test" compose'
+                if failure == "none":
+                    image_run.check_compose(command)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, f"{failure} failed") as raised:
+                        image_run.check_compose(command)
+                    self.assertNotIn("private", str(raised.exception))
+                up, down = run.call_args_list
+                prefix = ["podman", "--connection", "local test", "compose", "--profile", "app"]
+                self.assertEqual(up.args[0], prefix + ["up", "--build", "--detach"])
+                self.assertEqual(down.args[0], prefix + ["down", "--volumes"])
+                self.assertEqual(up.kwargs["cwd"], ROOT)
+                env = up.kwargs["env"]
+                self.assertTrue(env["COMPOSE_PROJECT_NAME"].startswith("alert-board-check-"))
+                self.assertEqual(down.kwargs["env"], env)
+                if failure == "up":
+                    wait.assert_not_called()
+                else:
+                    wait.assert_called_once_with(env)
 
 
 class MainTest(unittest.TestCase):

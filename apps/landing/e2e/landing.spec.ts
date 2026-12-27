@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectRunTabs } from './run-tabs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 
@@ -76,9 +77,7 @@ for (const { locale, heading } of pages) {
     test('fits a phone', async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 })
       await page.goto(`/${locale}`)
-      await page.getByRole('tab', { name: 'Helm' }).click()
-      await expect(page.getByRole('tabpanel')).toContainText('helm install alert-board')
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+      await expectRunTabs(page, 'https://git.example.com/alert-board')
       await expectAccessible(page)
     })
   })
@@ -98,14 +97,5 @@ test('takes its links from the settings', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Dokumentation lesen' }).first()).toHaveAttribute(
     'href',
     'https://docs.example.com/de-DE/getting-started/run-alert-board',
-  )
-  await expect(page.getByRole('tabpanel').locator('code')).toHaveText(
-    [
-      'git clone https://git.example.com/alert-board',
-      'cd alert-board',
-      'mise install',
-      'mise exec -- task up',
-    ].join('\n'),
-    { useInnerText: true },
   )
 })
