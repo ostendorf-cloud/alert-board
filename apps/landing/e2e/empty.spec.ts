@@ -3,8 +3,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-// The server of this suite has no optional address and no operator, so it has removed every element that needs one.
-// The page must hydrate without an error, and the elements next to a removed one must stay whole.
+// The server of this suite has no optional address and no operator, so it has removed every element
+// that needs one. The page must hydrate without an error, and the elements next to a removed one must
+// stay whole.
 const locales = [
   { code: 'en-US', buttons: [/^Language/, /^Color mode/], dark: 'Dark' },
   { code: 'de-DE', buttons: [/^Sprache/, /^Farbmodus/], dark: 'Dunkel' },
