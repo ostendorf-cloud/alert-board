@@ -8,10 +8,7 @@ const { t } = useI18n()
 <template>
   <div class="min-h-dvh">
     <SkipLink />
-    <div class="fixed top-3 right-3 z-50 flex items-center gap-1 sm:top-4 sm:right-4">
-      <LocaleMenu />
-      <ColorModeButton />
-    </div>
+    <HeaderControls />
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-md p-4 pt-20 outline-none md:pt-28">
       <p class="mb-8 flex items-center gap-2 font-semibold">
         <BrandMark />

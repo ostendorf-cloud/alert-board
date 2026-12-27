@@ -24,8 +24,7 @@
   "preferences": {
     "language": "Language",
     "languageNow": "Language: {name}",
-    "theme": "Color mode",
-    "colorModeNow": "Color mode: {mode}. Switch to {next}"
+    "theme": "Color mode"
   },
   "theme": {
     "light": "Light",
