@@ -3,7 +3,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = 4192
-// The same build on a server without a single optional address: every element the file server can
+// The same build on a server without a single optional address and without an operator: every element the file server can
 // remove is gone.
 const emptyPort = 4193
 

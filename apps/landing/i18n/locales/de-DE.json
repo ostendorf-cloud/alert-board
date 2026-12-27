@@ -17,7 +17,6 @@
   },
   "preferences": {
     "theme": "Farbmodus",
-    "themeCurrent": "Farbmodus: {name}",
     "languageCurrent": "Sprache: {name}"
   },
   "theme": {
@@ -106,11 +105,22 @@
     "licenseLink": "Lizenz",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
-    "newTab": "(öffnet in neuem Tab)"
+    "copyright": "© {year} alert-board"
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
     "text": "Unter dieser Adresse hat die Website keine Seite. Über die Startseite findest du zurück.",
     "home": "Zur Startseite"
+  },
+  "imprint": {
+    "title": "Impressum",
+    "description": "Wer diese Website betreibt und wie du den Betreiber erreichst."
+  },
+  "privacy": {
+    "title": "Datenschutzerklärung",
+    "description": "Welche Daten die Startseite, die App und die Dokumentation von alert-board speichern und wohin sie gehen."
+  },
+  "legal": {
+    "missing": "Der Betreiber dieser Website hat seine Angaben noch nicht eingetragen."
   }
 }

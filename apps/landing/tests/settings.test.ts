@@ -64,7 +64,13 @@ describe('docsLink', () => {
 describe('pageUrl', () => {
   it('puts the locale into the address of the page', () => {
     expect(pageUrl(readSettings({ [variables.siteUrl]: 'https://example.com' }), 'de-DE')).toBe(
-      'https://example.com/de-DE',
+      'https://example.com/de-DE/',
+    )
+  })
+
+  it('ends the address of a page below the language with a slash', () => {
+    expect(pageUrl(readSettings({ [variables.siteUrl]: 'https://example.com' }), 'en-US', '/privacy')).toBe(
+      'https://example.com/en-US/privacy/',
     )
   })
 })
