@@ -108,6 +108,8 @@ func TestMonitorKeepsTheAddressSecret(t *testing.T) {
 			http.Redirect(w, r, target.URL, http.StatusFound)
 		case "slow":
 			<-r.Context().Done()
+		case "hangup":
+			panic(http.ErrAbortHandler)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = io.WriteString(w, "no monitor hunter2")
@@ -118,7 +120,7 @@ func TestMonitorKeepsTheAddressSecret(t *testing.T) {
 		"refused":     {server.URL + "/hunter2", "answered 404"},
 		"redirect":    {server.URL + "/hunter2?do=redirect", "answered 302"},
 		"slow":        {server.URL + "/hunter2?do=slow", "in time"},
-		"unreachable": {"http://127.0.0.1:1/hunter2", "could not be reached"},
+		"unreachable": {server.URL + "/hunter2?do=hangup", "could not be reached"},
 		"not valid":   {"http://hunter2\x7f/", "could not be built"},
 	} {
 		var out bytes.Buffer
