@@ -15,6 +15,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@alert-board/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@iconify-json/vscode-icons':
         specifier: 1.2.107
         version: 1.2.107
@@ -52,6 +55,9 @@ importers:
 
   apps/landing:
     dependencies:
+      '@alert-board/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@lucide/vue':
         specifier: 1.93.0
         version: 1.93.0(vue@3.5.46(typescript@5.9.3))
@@ -101,6 +107,9 @@ importers:
       '@alert-board/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@alert-board/theme':
+        specifier: workspace:*
+        version: link:../../packages/theme
       '@lucide/vue':
         specifier: 1.93.0
         version: 1.93.0(vue@3.5.46(typescript@5.9.3))
@@ -175,6 +184,8 @@ importers:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
+
+  packages/theme: {}
 
 packages:
 

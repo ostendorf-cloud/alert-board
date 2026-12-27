@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@alert-board/api-client": "workspace:*",
+    "@alert-board/theme": "workspace:*",
     "@lucide/vue": "1.93.0",
     "@nuxtjs/i18n": "10.8.0",
     "@ostendorf-cloud/ui": "0.5.2",
