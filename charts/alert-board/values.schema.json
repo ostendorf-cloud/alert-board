@@ -120,6 +120,7 @@
     "privacyHetznerHosting": { "type": "boolean" },
     "privacyCloudflare": { "type": "boolean" },
     "privacyHetznerMail": { "type": "boolean" },
+    "privacyHetznerDatabaseBackupDays": { "type": "integer", "minimum": 0 },
     "operator": {
       "type": "object",
       "additionalProperties": false,

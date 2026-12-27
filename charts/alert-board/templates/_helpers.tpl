@@ -195,7 +195,7 @@ else the pages of the landing page once the operator is complete, else nothing.
 
 {{/*
 What the legal pages of the landing page show. The image takes any text of a privacy switch as on,
-also `false`, so a switch that is off gives no variable.
+also `false`, so a switch that is off gives no variable. `0` days of backups give none either.
 */}}
 {{- define "alert-board.legalVariables" -}}
 {{- if .Values.privacySelfHosting }}
@@ -213,6 +213,10 @@ also `false`, so a switch that is off gives no variable.
 {{- if .Values.privacyHetznerMail }}
 - name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
   value: "true"
+{{- end }}
+{{- with .Values.privacyHetznerDatabaseBackupDays }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS
+  value: {{ int . | quote }}
 {{- end }}
 {{- range $key, $value := .Values.operator }}
 {{- with $value }}
