@@ -34,9 +34,11 @@
   },
   "run": {
     "label": "Ways to run alert-board",
-    "compose": "Compose",
+    "docker": "Docker Compose",
+    "podman": "Podman Compose",
     "helm": "Helm",
-    "composeNote": "Runs on your machine with a sign-in stub. You need mise and Podman or Docker.",
+    "dockerNote": "You need Git and Docker with Compose. Sign in locally without a password.",
+    "podmanNote": "You need Git and Podman with a Compose provider. Sign in locally without a password.",
     "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
   },
   "features": {

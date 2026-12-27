@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectRunTabs } from './run-tabs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
@@ -19,6 +20,7 @@ for (const locale of locales) {
     })
     page.on('pageerror', (error) => errors.push(error.message))
 
+    await page.setViewportSize({ width: 360, height: 800 })
     await page.goto(`/${locale.code}`)
     // A menu opens only after the page has hydrated: try again until it does.
     const buttons = page.getByRole('banner').getByRole('button')
@@ -32,12 +34,8 @@ for (const locale of locales) {
     await expect(buttons).toHaveCount(2)
     await expect(buttons.nth(0)).toHaveAccessibleName(locale.buttons[0]!)
     await expect(buttons.nth(1)).toHaveAccessibleName(locale.buttons[1]!)
-    await expect(page.getByRole('tabpanel').locator('code')).toHaveText(
-      'mise install\nmise exec -- task up',
-      {
-        useInnerText: true,
-      },
-    )
+    await expectRunTabs(page, '')
+    expect(errors).toEqual([])
     await expect(page.locator('[data-ss-any]')).toHaveCount(0)
   })
 }
