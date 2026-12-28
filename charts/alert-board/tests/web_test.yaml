@@ -38,7 +38,10 @@ tests:
       - equal: { path: 'spec.template.spec.containers[0].args', value: [migrate] }
       - contains:
           path: spec.template.spec.containers[0].env
-          content: { name: API_DATABASE_URL, valueFrom: { secretKeyRef: { name: alert-board-database, key: url } } }
+          content: { name: API_DATABASE_URL, valueFrom: { secretKeyRef: { name: alert-board-owner, key: url } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_DATABASE_RUNTIME_ROLE, value: board_runtime }
 
   - it: takes the secrets from existing Secrets
     template: templates/deployment.yaml

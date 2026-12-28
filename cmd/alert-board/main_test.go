@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -21,6 +22,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
 )
 
@@ -153,18 +157,38 @@ func TestServeReportsOccupiedAddress(t *testing.T) {
 func serveAndStop(t *testing.T, extra map[string]string) (string, error) {
 	t.Helper()
 	// Config requires different strings. Both ports ask the kernel for a free port.
+	database := dbtest.NewForRoles(t)
 	env := map[string]string{
 		"API_LISTEN_ADDR": "127.0.0.1:0", "API_METRICS_ADDR": "127.0.0.1:00", "API_SHUTDOWN_TIMEOUT": "5s",
-		"API_DATABASE_URL": dbtest.New(t), "API_PUBLIC_URL": "http://127.0.0.1:8080", "API_APP_URL": "http://127.0.0.1:3000",
+		"API_DATABASE_URL": database, "API_PUBLIC_URL": "http://127.0.0.1:8080", "API_APP_URL": "http://127.0.0.1:3000",
 		"API_OIDC_ISSUER": "http://127.0.0.1:1", "API_OIDC_CLIENT_ID": "client", "API_OIDC_CLIENT_SECRET": "secret",
 		"API_ALLOWED_EMAILS": "ada@example.com", "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
 	maps.Copy(env, extra)
 	getenv := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
+
+	role := "runtime_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	owner, err := db.Connect(t.Context(), database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	if _, err := owner.Exec(t.Context(), "CREATE ROLE "+role+" LOGIN PASSWORD 'runtime_test'"); err != nil {
+		t.Fatal(err)
+	}
+	env["API_DATABASE_RUNTIME_ROLE"] = role
+	// The server does not migrate by itself.
 	if code := run([]string{"migrate"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("run(migrate) = %d", code)
 	}
 
+	u, err := url.Parse(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "runtime_test")
+	env["API_DATABASE_URL"] = u.String()
+	delete(env, "API_DATABASE_RUNTIME_ROLE")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

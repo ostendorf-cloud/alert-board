@@ -27,6 +27,7 @@ The container engine is the first word of the Compose command.
 
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import shlex
@@ -74,9 +75,11 @@ CURL_SOURCE = (
 CURL_IMAGE = "localhost/alert-board-ci-curl:local"
 # Made up values of the throwaway installation.
 SECRETS = {
-    "alert-board-database": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
+    "alert-board-database": "url=postgres://board_runtime:board_runtime@postgres:5432/alertboard?sslmode=disable",
+    "alert-board-owner": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
     "alert-board-oidc": "clientSecret=alert-board-local-secret",
     "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "alert-board-model-key": "sealingKey=" + base64.b64encode(bytes(range(32))).decode("ascii"),
 }
 
 # The public address of the API in this installation. The server answers requests for its host only.
@@ -183,6 +186,8 @@ def install_arguments() -> list[str]:
         "oidcClientId": "alert-board-local",
         "allowedEmails[0]": "user@example.com",
         "databaseUrlSecretName": "alert-board-database",
+        "migrationDatabaseUrlSecretName": "alert-board-owner",
+        "databaseRuntimeRole": "board_runtime",
         "oidcClientSecretName": "alert-board-oidc",
         "encryptionKeySecretName": "alert-board-key",
     }
@@ -286,6 +291,11 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             [*namespaced, "wait", "--for=condition=Ready", "pod/postgres", "pod/oidc-stub",
              "--timeout=180s"],
         ),
+        Step(
+            "create the runtime login",
+            [*namespaced, "exec", "postgres", "--", "psql", "-U", "alertboard", "-c",
+             "CREATE ROLE board_runtime LOGIN PASSWORD 'board_runtime'"],
+        ),
     ]  # fmt: skip
 
 
@@ -367,7 +377,16 @@ def helm_steps(kubeconfig: str) -> list[Step]:
         Step("see the chart test pod pass", test_pod, "Succeeded"),
         *address_steps(kubeconfig),
         sign_in_step(kubeconfig),
-        Step("upgrade with a changed log level", [*upgrade, "--set", "logLevel=debug"]),
+        Step(
+            "upgrade with a changed log level",
+            [
+                *upgrade,
+                "--set",
+                "logLevel=debug",
+                "--values",
+                str(CHART / "ci" / "organization-models.yaml"),
+            ],
+        ),
         Step("run the chart tests after the upgrade", chart_test),
         Step("see the chart test pod pass after the upgrade", test_pod, "Succeeded"),
         Step(

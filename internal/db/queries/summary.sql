@@ -115,7 +115,7 @@ FROM counted;
 SELECT c.id, c.organization_id FROM channels c
 WHERE c.deleted_at IS NULL AND c.created_at < sqlc.arg(period_end)::timestamptz
     AND NOT EXISTS (SELECT 1 FROM summary_messages m WHERE m.channel_id = c.id AND m.period_end = sqlc.arg(period_end)::timestamptz)
-    AND (sqlc.arg(sorting)::boolean OR EXISTS (
+    AND (c.organization_id = ANY(sqlc.arg(active)::uuid[]) OR EXISTS (
         SELECT 1 FROM notifications n
         JOIN alert_episodes e ON e.organization_id = n.organization_id AND e.id = n.episode_id
         JOIN alerts a ON a.organization_id = e.organization_id AND a.id = e.alert_id

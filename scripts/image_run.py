@@ -56,7 +56,7 @@ DATABASE_IMAGE = (
 )
 # The settings the server needs to start. The values are made up: the check signs nobody in.
 SETTINGS = {
-    "API_DATABASE_URL": f"postgres://alertboard:alertboard@{DATABASE}:5432/alertboard?sslmode=disable",
+    "API_DATABASE_URL": f"postgres://board_runtime:board_runtime@{DATABASE}:5432/alertboard?sslmode=disable",
     "API_PUBLIC_URL": "http://localhost:8080",
     "API_APP_URL": "http://localhost:3000",
     "API_ALLOWED_HOSTS": "127.0.0.1",
@@ -89,7 +89,13 @@ def hardened_run_command(
     if engine.endswith("podman"):
         # Podman mounts a tmpfs under a read-only root by default. Docker does not.
         command.insert(command.index("--read-only") + 1, "--read-only-tmpfs=false")
-    for key, value in SETTINGS.items():
+    settings = SETTINGS
+    if list(arguments) == ["migrate"]:
+        settings = {
+            "API_DATABASE_URL": f"postgres://alertboard:alertboard@{DATABASE}:5432/alertboard?sslmode=disable",
+            "API_DATABASE_RUNTIME_ROLE": "board_runtime",
+        }
+    for key, value in settings.items():
         command += ["--env", f"{key}={value}"]
     command += [
         "--publish",
@@ -252,7 +258,26 @@ def check_image(engine: str, image: str) -> list[str]:
     try:
         run([engine, "network", "create", NETWORK])
         run(database_command(engine))
-        # The migration waits for the database itself.
+        deadline = time.monotonic() + HEALTH_WAIT_SECONDS
+        while run(
+            [engine, "exec", DATABASE, "pg_isready", "-h", "127.0.0.1", "-U", "alertboard"],
+            check=False,
+        ).returncode:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("database did not start")
+            time.sleep(0.5)
+        run(
+            [
+                engine,
+                "exec",
+                DATABASE,
+                "psql",
+                "-U",
+                "alertboard",
+                "-c",
+                "CREATE ROLE board_runtime LOGIN PASSWORD 'board_runtime'",
+            ]
+        )
         run(hardened_run_command(engine, migration, image, ["migrate"]))
         if run([engine, "wait", migration]).stdout.strip() != "0":
             logs = run([engine, "logs", migration], check=False)

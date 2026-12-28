@@ -20,6 +20,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/ticket"
@@ -50,6 +51,7 @@ type Options struct {
 	Version string
 
 	Pool       *pgxpool.Pool
+	Models     *judge.Models
 	Auth       *auth.Service
 	Heartbeats *heartbeat.Service
 	Notify     *notify.Service
@@ -66,8 +68,6 @@ type Options struct {
 	// AllowedHosts are the values of the Host header that are answered, besides the probes.
 	AllowedHosts       []string
 	TrustedProxyHeader string
-	// Sorting says that a model judges the alerts of sources.
-	Sorting bool
 }
 
 type server struct {

@@ -86,12 +86,13 @@ func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeat
 	// It runs also while sorting is off, for what a model held before. An old pod of a rolling update
 	// can still hold a message, so it looks again every time.
 	start("summary", summaryInterval, func() error {
-		var failed error
-		// First, so that a released message goes out before a summary would list its alert.
-		if sorting == nil {
-			failed = report("releasing the held messages failed", judge.ReleaseHeld(ctx, pool, time.Now()))
+		active, err := sorting.Active(ctx)
+		if err != nil {
+			return report("checking model consent failed", err)
 		}
-		return errors.Join(failed, report("queuing the daily summary failed", summary.Queue(ctx, pool, time.Now(), summaryTime, sorting != nil)))
+		now := time.Now()
+		failed := report("releasing the held messages failed", judge.ReleaseHeld(ctx, pool, now, active))
+		return errors.Join(failed, report("queuing the daily summary failed", summary.Queue(ctx, pool, now, summaryTime, active)))
 	})
 	if monitor != nil {
 		wg.Go(func() { monitor.run(ctx, logger, &jobs, heartbeats.LastCheck) })

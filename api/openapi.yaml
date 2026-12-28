@@ -143,6 +143,112 @@ paths:
               schema: { $ref: "#/components/schemas/OrganizationList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/model-settings:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    get:
+      operationId: getModelSettings
+      tags: [account]
+      summary: Show the organization model
+      description: Members see the selected recipient and consent. Keys are never returned.
+      responses:
+        "200":
+          description: The result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelSettings" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: saveOwnModel
+      tags: [account]
+      summary: Save an organization model
+      description: |
+        Only the owner can save. Saving ends consent and sends no model request.
+        For example, to keep a key at the same endpoint, send
+        `{"protocol":"openai","endpoint":"https://model.example.org/v1","name":"example","country":"DE","retain":true}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnModelInput" }
+      responses:
+        "204": { description: The setting changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeOwnModel
+      tags: [account]
+      summary: Remove the model and key
+      description: Only the owner can remove the model. Sorting stays off until a new activation.
+      responses:
+        "204": { description: The setting changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/model-settings/activation:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    put:
+      operationId: activateModel
+      tags: [account]
+      summary: Change consent for alert sorting
+      description: Only the owner can enable the displayed selection or disable sorting. A changed selection returns conflict.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelActivation" }
+      responses:
+        "204": { description: The setting changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/model-settings/test:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    post:
+      operationId: testModel
+      tags: [account]
+      summary: Check schema support
+      description: Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes. Each server process allows 10 tests per minute per organization across drafts and saved models.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelTest" }
+      responses:
+        "200":
+          description: The result.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelDiagnostic" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/alerts:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -1074,6 +1180,65 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    OwnModelInput:
+      type: object
+      additionalProperties: false
+      required: [protocol, endpoint, name, country, retain]
+      description: Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
+      properties:
+        protocol: { type: string, enum: [openai, claude], example: openai }
+        endpoint: { type: string, minLength: 1, maxLength: 2048, example: "https://model.example.org/v1" }
+        name: { type: string, minLength: 1, maxLength: 256 }
+        country: { type: string, pattern: "^[A-Z]{2}$", example: DE }
+        retain: { type: boolean, example: true }
+        key: { type: string, minLength: 1, maxLength: 8192, writeOnly: true }
+    ModelActivation:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+        selection: { type: string, minLength: 64, maxLength: 64 }
+      example: { enabled: false }
+    ModelTest:
+      type: object
+      additionalProperties: false
+      description: Provide either the displayed selection or an unsaved draft.
+      properties:
+        selection: { type: string, minLength: 64, maxLength: 64 }
+        draft: { $ref: "#/components/schemas/OwnModelInput" }
+      example: { selection: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+    ModelDiagnostic:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [supported, key_refused, model_unknown, unreachable, feature_unsupported, truncated, provider_limit, budget_denied, unclear]
+          x-enum-varnames: [SchemaSupported, KeyRefused, ModelUnknown, ModelUnreachable, FeatureUnsupported, ModelTruncated, ProviderLimit, BudgetDenied, ModelUnclear]
+      example: { result: supported }
+    ModelSettings:
+      type: object
+      required: [edit, allow_own, shared_eligible, own_saved, enabled, source, has_key, budget_limited]
+      properties:
+        edit: { type: boolean }
+        allow_own: { type: boolean }
+        shared_eligible: { type: boolean }
+        shared_name: { type: string }
+        shared_recipient: { type: string }
+        shared_country: { type: string }
+        own_saved: { type: boolean }
+        enabled: { type: boolean }
+        source: { type: string, enum: [none, operator, own] }
+        protocol: { type: string }
+        name: { type: string }
+        recipient: { type: string }
+        country: { type: string }
+        endpoint: { type: string, description: Only the owner sees their own endpoint. }
+        has_key: { type: boolean, description: Whether an organization key is stored. }
+        budget_limited: { type: boolean }
+        selection: { type: string }
+      example: { edit: true, allow_own: true, shared_eligible: false, own_saved: false, enabled: false, source: none, has_key: false, budget_limited: false }
     Problem:
       type: object
       description: An error as in RFC 9457.

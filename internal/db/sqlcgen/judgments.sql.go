@@ -11,37 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
-
-const addAIUsage = `-- name: AddAIUsage :exec
-INSERT INTO ai_usage (organization_id, day, input_tokens, output_tokens, calls)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (organization_id, day) DO UPDATE SET
-    input_tokens = ai_usage.input_tokens + excluded.input_tokens,
-    output_tokens = ai_usage.output_tokens + excluded.output_tokens,
-    calls = ai_usage.calls + excluded.calls, updated_at = now()
-`
-
-type AddAIUsageParams struct {
-	OrganizationID uuid.UUID
-	Day            pgtype.Date
-	InputTokens    int64
-	OutputTokens   int64
-	Calls          int64
-}
-
-// input_tokens is negative when a call used less than was reserved for it.
-func (q *Queries) AddAIUsage(ctx context.Context, arg AddAIUsageParams) error {
-	_, err := q.db.Exec(ctx, addAIUsage,
-		arg.OrganizationID,
-		arg.Day,
-		arg.InputTokens,
-		arg.OutputTokens,
-		arg.Calls,
-	)
-	return err
-}
 
 const claimJudgmentRequests = `-- name: ClaimJudgmentRequests :many
 UPDATE judgment_requests SET next_try_at = $1, updated_at = now()
@@ -51,7 +21,7 @@ WHERE id IN (
     ORDER BY r.next_try_at LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING organization_id, alert_id, episode_id, revision
+RETURNING organization_id, alert_id, episode_id, revision, activation_id, hold_until
 `
 
 type ClaimJudgmentRequestsParams struct {
@@ -65,6 +35,8 @@ type ClaimJudgmentRequestsRow struct {
 	AlertID        uuid.UUID
 	EpisodeID      uuid.UUID
 	Revision       int64
+	ActivationID   *uuid.UUID
+	HoldUntil      time.Time
 }
 
 func (q *Queries) ClaimJudgmentRequests(ctx context.Context, arg ClaimJudgmentRequestsParams) ([]ClaimJudgmentRequestsRow, error) {
@@ -81,6 +53,8 @@ func (q *Queries) ClaimJudgmentRequests(ctx context.Context, arg ClaimJudgmentRe
 			&i.AlertID,
 			&i.EpisodeID,
 			&i.Revision,
+			&i.ActivationID,
+			&i.HoldUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -398,13 +372,19 @@ SELECT a.id, a.organization_id, a.source_id, a.heartbeat_id, a.source_key, a.tit
 JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
 LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
 WHERE a.state = 'open' AND coalesce(s.notify, true)
+    AND NOT (a.organization_id = ANY($1::uuid[]))
     AND EXISTS (
         SELECT 1 FROM notifications n
         WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
     )
-ORDER BY a.id LIMIT $1
+ORDER BY a.id LIMIT $2
 FOR NO KEY UPDATE OF a SKIP LOCKED
 `
+
+type LockHeldAlertsParams struct {
+	Active  []uuid.UUID
+	MaxRows int32
+}
 
 type LockHeldAlertsRow struct {
 	Alert     Alert
@@ -412,8 +392,8 @@ type LockHeldAlertsRow struct {
 }
 
 // The open alerts whose message only a judgment holds back, of sources with messages on.
-func (q *Queries) LockHeldAlerts(ctx context.Context, maxRows int32) ([]LockHeldAlertsRow, error) {
-	rows, err := q.db.Query(ctx, lockHeldAlerts, maxRows)
+func (q *Queries) LockHeldAlerts(ctx context.Context, arg LockHeldAlertsParams) ([]LockHeldAlertsRow, error) {
+	rows, err := q.db.Query(ctx, lockHeldAlerts, arg.Active, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -454,7 +434,7 @@ func (q *Queries) LockHeldAlerts(ctx context.Context, maxRows int32) ([]LockHeld
 }
 
 const lockJudgmentRequest = `-- name: LockJudgmentRequest :one
-SELECT id, episode_id, revision, hold_until FROM judgment_requests
+SELECT id, episode_id, revision, hold_until, activation_id FROM judgment_requests
 WHERE organization_id = $1 AND alert_id = $2
 FOR UPDATE
 `
@@ -465,10 +445,11 @@ type LockJudgmentRequestParams struct {
 }
 
 type LockJudgmentRequestRow struct {
-	ID        uuid.UUID
-	EpisodeID uuid.UUID
-	Revision  int64
-	HoldUntil time.Time
+	ID           uuid.UUID
+	EpisodeID    uuid.UUID
+	Revision     int64
+	HoldUntil    time.Time
+	ActivationID *uuid.UUID
 }
 
 func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentRequestParams) (LockJudgmentRequestRow, error) {
@@ -479,6 +460,7 @@ func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentReque
 		&i.EpisodeID,
 		&i.Revision,
 		&i.HoldUntil,
+		&i.ActivationID,
 	)
 	return i, err
 }
@@ -509,37 +491,6 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 		arg.WaitingUntil,
 	)
 	return err
-}
-
-const reserveAIUsage = `-- name: ReserveAIUsage :execrows
-INSERT INTO ai_usage (organization_id, day, input_tokens)
-SELECT $1, $2, $3::bigint
-WHERE $3::bigint <= $4::bigint
-ON CONFLICT (organization_id, day) DO UPDATE SET
-    input_tokens = ai_usage.input_tokens + excluded.input_tokens, updated_at = now()
-WHERE ai_usage.input_tokens + ai_usage.output_tokens + excluded.input_tokens <= $4::bigint
-`
-
-type ReserveAIUsageParams struct {
-	OrganizationID uuid.UUID
-	Day            pgtype.Date
-	Tokens         int64
-	Budget         int64
-}
-
-// Books the most a call can use before it is sent, when the budget of the day has room for it. One
-// statement, so two calls cannot take the same rest. It changes no row when there is no room.
-func (q *Queries) ReserveAIUsage(ctx context.Context, arg ReserveAIUsageParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reserveAIUsage,
-		arg.OrganizationID,
-		arg.Day,
-		arg.Tokens,
-		arg.Budget,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const upsertJudgment = `-- name: UpsertJudgment :one
@@ -594,12 +545,13 @@ func (q *Queries) UpsertJudgment(ctx context.Context, arg UpsertJudgmentParams) 
 
 const upsertJudgmentRequest = `-- name: UpsertJudgmentRequest :one
 
-INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at, activation_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    (SELECT s.activation_id FROM organization_model_settings s WHERE s.organization_id = $2))
 ON CONFLICT (alert_id) DO UPDATE SET
     hold_until = CASE WHEN judgment_requests.episode_id = excluded.episode_id AND judgment_requests.hold_until > excluded.next_try_at
         THEN judgment_requests.hold_until ELSE excluded.hold_until END,
-    episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
+    activation_id = excluded.activation_id, episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
 RETURNING hold_until
 `
 

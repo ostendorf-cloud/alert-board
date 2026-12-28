@@ -172,12 +172,12 @@ func LastDue(now time.Time, at time.Duration) time.Time {
 // Queue queues the daily summary of every channel that has none for the last due moment. The period
 // is the 24 hours before it. A server that was down queues it late, once. While sorting is off, only
 // a channel with a held alert that no summary listed yet, and that one would list now, gets one.
-func Queue(ctx context.Context, pool *pgxpool.Pool, now time.Time, at time.Duration, sorting bool) error {
+func Queue(ctx context.Context, pool *pgxpool.Pool, now time.Time, at time.Duration, active []uuid.UUID) error {
 	now = now.UTC().Truncate(time.Microsecond)
 	end := LastDue(now, at)
 	q := sqlcgen.New(pool)
 	for {
-		channels, err := q.ListChannelsWithoutSummary(ctx, sqlcgen.ListChannelsWithoutSummaryParams{PeriodEnd: end, Sorting: sorting, MaxRows: channelBatch})
+		channels, err := q.ListChannelsWithoutSummary(ctx, sqlcgen.ListChannelsWithoutSummaryParams{PeriodEnd: end, Active: active, MaxRows: channelBatch})
 		if err != nil {
 			return fmt.Errorf("find the channels without a summary: %w", err)
 		}

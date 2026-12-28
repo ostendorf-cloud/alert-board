@@ -14,7 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ostendorf-cloud/alert-board/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
@@ -39,11 +40,6 @@ const (
 	maxOthers     = 50
 )
 
-// Model is the model that judges.
-type Model interface {
-	Complete(ctx context.Context, organizationID uuid.UUID, req ai.Request) (ai.Response, error)
-}
-
 // Counter counts what the judging does.
 type Counter interface {
 	Judgment(ctx context.Context, result string)
@@ -52,11 +48,12 @@ type Counter interface {
 
 // Options are the inputs of a Service.
 type Options struct {
-	Pool    *pgxpool.Pool
-	Model   Model
-	Counter Counter
-	Logger  *slog.Logger
-	Now     func() time.Time
+	Pool        *pgxpool.Pool
+	Models      *Models
+	CallTimeout time.Duration
+	Counter     Counter
+	Logger      *slog.Logger
+	Now         func() time.Time
 }
 
 // Service judges the queued alerts with the built-in model.
@@ -66,6 +63,9 @@ type Service struct{ o Options }
 func New(o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.CallTimeout <= 0 {
+		o.CallTimeout = 50 * time.Second
 	}
 	return &Service{o: o}
 }
@@ -134,44 +134,72 @@ func (s *Service) read(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) 
 
 // judge calls the model for one request, outside of a transaction, and applies the result.
 func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) error {
-	user, ids, err := s.read(ctx, c)
+	if c.ActivationID == nil || !s.now().Before(c.HoldUntil) {
+		return s.apply(ctx, c, "", nil)
+	}
+	call, cancel := context.WithTimeout(ctx, min(s.o.CallTimeout, c.HoldUntil.Sub(s.now())-time.Second))
+	defer cancel()
+	selected, err := s.o.Models.SortingSelection(call, c.OrganizationID)
 	if err != nil {
-		return err
+		Warn(ctx, s.o.Logger, c.OrganizationID, "select model for judgment", err)
+		return s.apply(ctx, c, "", nil)
 	}
-	resp, callErr := s.o.Model.Complete(ctx, c.OrganizationID, ai.Request{System: systemPrompt, User: user, MaxTokens: maxTokens, Schema: answerSchema})
-	// The process stops: the lease ends and another one judges. The message falls due by itself.
-	if callErr != nil && ctx.Err() != nil {
-		return nil
+	if selected.Activation != *c.ActivationID {
+		return s.apply(ctx, c, "", nil)
 	}
+	user, ids, err := s.read(call, c)
+	if err != nil {
+		Warn(ctx, s.o.Logger, c.OrganizationID, "read alert for judgment", err)
+		return s.apply(ctx, c, "", nil)
+	}
+	// One paid attempt. Unknown usage stays reserved, even after a timeout.
+	resp, callErr := selected.Service.Complete(call, c.OrganizationID.String(), ai.Request{
+		Messages:  []ai.Message{{Role: "system", Content: systemPrompt}, {Role: "user", Content: user}},
+		MaxTokens: maxTokens, Schema: &ai.Schema{Name: "judgment", Fields: map[string]string{"relevant": "boolean", "needs_person": "boolean", "auto_resolvable": "boolean", "flapping": "boolean", "reason": "string", "related": "string"}},
+	})
 	var verdict *Verdict
 	result := ResultOK
 	switch {
-	case errors.Is(callErr, ai.ErrBudgetExceeded):
+	case errors.Is(callErr, ai.ErrOperatorLimit), errors.Is(callErr, ai.ErrInstallationLimit), errors.Is(callErr, ai.ErrOwnLimit):
 		result = ResultBudgetExceeded
 	case errors.Is(callErr, ai.ErrAnswer):
 		result = ResultInvalid
 	case callErr != nil:
 		result = ResultFailed
 	default:
-		if v, err := parse(resp.Text, ids); err != nil {
+		if v, err := parse(resp.Answer, ids); err != nil {
 			result = ResultInvalid
 		} else {
 			verdict = &v
 		}
 	}
+	if callErr != nil && result != ResultBudgetExceeded {
+		Warn(ctx, s.o.Logger, c.OrganizationID, "request judgment", callErr)
+	}
 	s.o.Counter.Judgment(ctx, result)
-	s.o.Counter.Tokens(ctx, resp.Usage.Input, resp.Usage.Output)
-	// No text of the alert or of the answer goes into the log.
-	attrs := []any{
-		"organization_id", c.OrganizationID, "alert_id", c.AlertID, "model", resp.Model,
-		"input_tokens", resp.Usage.Input, "output_tokens", resp.Usage.Output, "result", result,
+	input, output := tokens(resp.Usage.Input), tokens(resp.Usage.Output)
+	s.o.Counter.Tokens(ctx, input, output)
+	s.o.Logger.InfoContext(ctx, "judgment completed", "organization_id", c.OrganizationID, "alert_id", c.AlertID, "input_tokens", input, "output_tokens", output, "result", result)
+	if verdict == nil {
+		return s.apply(ctx, c, "", nil)
 	}
-	if callErr != nil {
-		s.o.Logger.WarnContext(ctx, "an alert was not judged", append(attrs, "error", callErr)...)
-	} else {
-		s.o.Logger.InfoContext(ctx, "an alert was judged", attrs...)
+	return s.o.Models.WithLock(ctx, c.OrganizationID, func(l LockedModel) error {
+		current, err := forSorting(l.selection(ctx, c.OrganizationID))
+		if err != nil {
+			Warn(ctx, s.o.Logger, c.OrganizationID, "recheck judgment activation", err)
+		}
+		if err != nil || current.Activation != *c.ActivationID || !s.now().Before(c.HoldUntil) {
+			verdict = nil
+		}
+		return s.apply(ctx, c, selected.Choice.Model.Name, verdict)
+	})
+}
+
+func tokens(n *int) int64 {
+	if n == nil {
+		return 0
 	}
-	return s.apply(context.WithoutCancel(ctx), c, resp.Model, verdict)
+	return int64(*n)
 }
 
 // apply stores the result under the lock of the alert. It counts only while the request still has
@@ -189,7 +217,7 @@ func (s *Service) apply(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow,
 		if err != nil {
 			return fmt.Errorf("find the request: %w", err)
 		}
-		if request.Revision != c.Revision || request.EpisodeID != c.EpisodeID {
+		if !sameActivation(request.ActivationID, c.ActivationID) || request.Revision != c.Revision || request.EpisodeID != c.EpisodeID {
 			return nil
 		}
 		now := s.now()

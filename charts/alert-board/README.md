@@ -46,15 +46,22 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | affinity | object | `{}` | Affinity of the pod. |
+| aiAllowOwn | bool | `true` | Permit organization models when a sealing key exists (`API_AI_ALLOW_OWN`). |
+| aiAllowedEmails | string | `nil` | Owner addresses for shared use (`API_AI_ALLOWED_EMAILS`). Omit to allow everyone. An empty list denies everyone. |
 | aiApiKeySecretKey | string | `"apiKey"` | Key in that Secret. |
 | aiApiKeySecretName | string | `""` | Name of the existing Secret that holds the API key of the provider (`API_AI_API_KEY`). Required with `claude`. Empty sends no key. |
 | aiBaseUrl | string | `""` | Address of the API of the provider (`API_AI_BASE_URL`), for example `http://ollama.example.com:11434/v1`. Empty means `https://api.anthropic.com` with `claude`. Required with `openai_compatible`. |
 | aiDailyTokenBudget | int | `1000000` | Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit. |
+| aiEgressRules | list | `[]` | Additional NetworkPolicy egress rules for PostgreSQL, private operator endpoints and integrations when organization models are available. |
 | aiModel | string | `""` | Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`. |
-| aiProvider | string | `""` | Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert. |
+| aiOwnDailyTokenBudget | int | `1000000` | Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit. |
+| aiProvider | string | `""` | Optional shared provider (`API_AI_PROVIDER`), either `claude` or `openai_compatible`. Empty disables shared use. Each organization starts with sorting off. |
+| aiSealingKeySecretKey | string | `"sealingKey"` | Key in that Secret. |
+| aiSealingKeySecretName | string | `""` | Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`). |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
 | appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
+| databaseRuntimeRole | string | `""` | Existing PostgreSQL login used by the API. The migration Job grants it access. |
 | databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required. |
 | docsBehindTlsProxy | bool | `true` | A proxy in front of the documentation ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
@@ -111,16 +118,19 @@ Kubernetes: `>=1.30.0-0`
 | landingResources | object | `{}` | Resources of the landing page container. |
 | landingServicePort | int | `8080` | Port of the Service of the landing page. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
+| migrationDatabaseUrlSecretKey | string | `"url"` | Key of the owner's URL in the migration Secret. |
+| migrationDatabaseUrlSecretName | string | `""` | Existing Secret with the database owner's URL. Only the migration Job reads it. |
 | migrationDeadlineSeconds | int | `240` |  |
 | modelProvider.country | string | `""` | Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name. |
 | modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |
+| modelProvider.processingCountry | string | `""` | Where the shared model processes alerts (`API_AI_PROVIDER_COUNTRY`). Set `DE` for Germany or `local` for local processing. Empty leaves the shared model unavailable. |
 | modelProvider.transferCountry | string | `""` | One possible destination outside the EU as an uppercase ISO 3166-1 alpha-2 code. Leave all three transfer fields empty to omit the sentence. |
 | modelProvider.transferSafeguard | string | `""` | Set euScc for EU Standard Contractual Clauses. Requires name, transferCountry and transferTermsUrl. |
 | modelProvider.transferTermsUrl | string | `""` | HTTPS link to the provider terms that specify the safeguard. |
 | monitorUrlSecretKey | string | `"url"` | Key in that Secret. |
 | monitorUrlSecretName | string | `""` | Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It limits ingress only. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It also limits API egress when organization models are available. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | nodeSelector | object | `{}` | Node selector of the pod. |
@@ -162,7 +172,7 @@ Kubernetes: `>=1.30.0-0`
 | serviceType | string | `"ClusterIP"` | Type of the Service. |
 | sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
-| summaryTime | string | `"08:00"` | Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Used with a provider. |
+| summaryTime | string | `"08:00"` | Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Applies to shared and organization models. |
 | tolerations | list | `[]` | Tolerations of the pod. |
 | topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | trustedProxyHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |

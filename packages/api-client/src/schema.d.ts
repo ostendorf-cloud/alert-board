@@ -101,6 +101,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/model-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Show the organization model
+         * @description Members see the selected recipient and consent. Keys are never returned.
+         */
+        get: operations["getModelSettings"];
+        /**
+         * Save an organization model
+         * @description Only the owner can save. Saving ends consent and sends no model request.
+         *     For example, to keep a key at the same endpoint, send
+         *     `{"protocol":"openai","endpoint":"https://model.example.org/v1","name":"example","country":"DE","retain":true}`.
+         */
+        put: operations["saveOwnModel"];
+        post?: never;
+        /**
+         * Remove the model and key
+         * @description Only the owner can remove the model. Sorting stays off until a new activation.
+         */
+        delete: operations["removeOwnModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/model-settings/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change consent for alert sorting
+         * @description Only the owner can enable the displayed selection or disable sorting. A changed selection returns conflict.
+         */
+        put: operations["activateModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/model-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check schema support
+         * @description Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes. Each server process allows 10 tests per minute per organization across drafts and saved models.
+         */
+        post: operations["testModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/alerts": {
         parameters: {
             query?: never;
@@ -937,6 +1025,84 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key. */
+        OwnModelInput: {
+            /**
+             * @example openai
+             * @enum {string}
+             */
+            protocol: "openai" | "claude";
+            /** @example https://model.example.org/v1 */
+            endpoint: string;
+            name: string;
+            /** @example DE */
+            country: string;
+            /** @example true */
+            retain: boolean;
+            key?: string;
+        };
+        /**
+         * @example {
+         *       "enabled": false
+         *     }
+         */
+        ModelActivation: {
+            enabled: boolean;
+            selection?: string;
+        };
+        /**
+         * @description Provide either the displayed selection or an unsaved draft.
+         * @example {
+         *       "selection": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *     }
+         */
+        ModelTest: {
+            selection?: string;
+            draft?: components["schemas"]["OwnModelInput"];
+        };
+        /**
+         * @example {
+         *       "result": "supported"
+         *     }
+         */
+        ModelDiagnostic: {
+            /** @enum {string} */
+            result: "supported" | "key_refused" | "model_unknown" | "unreachable" | "feature_unsupported" | "truncated" | "provider_limit" | "budget_denied" | "unclear";
+        };
+        /**
+         * @example {
+         *       "edit": true,
+         *       "allow_own": true,
+         *       "shared_eligible": false,
+         *       "own_saved": false,
+         *       "enabled": false,
+         *       "source": "none",
+         *       "has_key": false,
+         *       "budget_limited": false
+         *     }
+         */
+        ModelSettings: {
+            edit: boolean;
+            allow_own: boolean;
+            shared_eligible: boolean;
+            shared_name?: string;
+            shared_recipient?: string;
+            shared_country?: string;
+            own_saved: boolean;
+            enabled: boolean;
+            /** @enum {string} */
+            source: "none" | "operator" | "own";
+            protocol?: string;
+            name?: string;
+            recipient?: string;
+            country?: string;
+            /** @description Only the owner sees their own endpoint. */
+            endpoint?: string;
+            /** @description Whether an organization key is stored. */
+            has_key: boolean;
+            budget_limited: boolean;
+            selection?: string;
+        };
         /** @description An error as in RFC 9457. */
         Problem: {
             /** @example Pod is crash looping. */
@@ -1877,6 +2043,178 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+        };
+    };
+    getModelSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    saveOwnModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnModelInput"];
+            };
+        };
+        responses: {
+            /** @description The setting changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    removeOwnModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    activateModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelActivation"];
+            };
+        };
+        responses: {
+            /** @description The setting changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    testModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelTest"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDiagnostic"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     listAlerts: {

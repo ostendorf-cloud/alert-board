@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/github"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
@@ -33,7 +32,8 @@ const (
 
 // Database holds what the migration and the server need to reach PostgreSQL.
 type Database struct {
-	URL secret.String
+	RuntimeRole string // Read only by migrate.
+	URL         secret.String
 	// Wait is how long the start waits for the database.
 	Wait time.Duration
 }
@@ -57,8 +57,11 @@ type Service struct {
 	SessionTTL       time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
-	// AI are the settings of the model that sorts alerts. An empty provider means that sorting is off.
-	AI ai.Settings
+	// AI configures the optional shared model.
+	AI          operatorSettings
+	ModelPolicy ModelPolicy
+	// OwnDailyTokenBudget includes paid tests of unsaved models.
+	OwnDailyTokenBudget int64
 	// GitHub is the GitHub App that creates issues. The zero value means that there is none.
 	GitHub github.Settings
 	// SummaryTime is the time of the day in UTC at which the daily summary is sent.
@@ -115,17 +118,27 @@ func (r *reader) optionalSecret(name string) secret.String {
 	return secret.String(value)
 }
 
-// model reads the settings of the model. Without a provider the others are not read.
-func (r *reader) model() ai.Settings {
-	s := ai.Settings{Provider: r.value("AI_PROVIDER"), Model: r.value("AI_MODEL"), BaseURL: r.value("AI_BASE_URL"), DailyTokenBudget: DefaultDailyTokenBudget}
+const (
+	providerClaude           = "claude"
+	providerOpenAICompatible = "openai_compatible"
+)
+
+type operatorSettings struct {
+	Provider, Model, BaseURL string
+	Key                      secret.String
+	DailyTokenBudget         int64
+}
+
+func (r *reader) model() operatorSettings {
+	s := operatorSettings{Provider: r.value("AI_PROVIDER"), Model: r.value("AI_MODEL"), BaseURL: r.value("AI_BASE_URL")}
 	switch s.Provider {
 	case "":
-		return ai.Settings{}
-	case ai.ProviderClaude:
-		s.Model = cmp.Or(s.Model, ai.DefaultClaudeModel)
-		s.BaseURL = cmp.Or(s.BaseURL, ai.DefaultClaudeBaseURL)
+		return operatorSettings{}
+	case providerClaude:
+		s.Model = cmp.Or(s.Model, "claude-haiku-5-5")
+		s.BaseURL = cmp.Or(s.BaseURL, "https://api.anthropic.com")
 		s.Key = r.secret("AI_API_KEY")
-	case ai.ProviderOpenAICompatible:
+	case providerOpenAICompatible:
 		if s.Model == "" {
 			r.fail("AI_MODEL", "is required for %s", s.Provider)
 		}
@@ -134,21 +147,27 @@ func (r *reader) model() ai.Settings {
 		}
 		s.Key = r.optionalSecret("AI_API_KEY")
 	default:
-		r.fail("AI_PROVIDER", "want %s, %s or nothing, got %q", ai.ProviderClaude, ai.ProviderOpenAICompatible, s.Provider)
-		return ai.Settings{}
+		r.fail("AI_PROVIDER", "want %s, %s or nothing, got %q", providerClaude, providerOpenAICompatible, s.Provider)
+		return operatorSettings{}
 	}
 	// The address can hold a password, so no error repeats it.
 	if u, err := url.Parse(s.BaseURL); s.BaseURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "") {
 		r.fail("AI_BASE_URL", "want an address such as https://llm.example.com/v1")
 	}
-	if v := r.value("AI_DAILY_TOKEN_BUDGET"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			r.fail("AI_DAILY_TOKEN_BUDGET", "want a number of tokens, 0 for no limit, got %q", v)
-		}
-		s.DailyTokenBudget = n
-	}
+	s.DailyTokenBudget = r.tokenBudget("AI_DAILY_TOKEN_BUDGET")
 	return s
+}
+
+func (r *reader) tokenBudget(name string) int64 {
+	v := r.value(name)
+	if v == "" {
+		return DefaultDailyTokenBudget
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		r.fail(name, "want a number of tokens, 0 for no limit, got %q", v)
+	}
+	return n
 }
 
 // gitHubApp reads the settings of the GitHub App: all four or none. No error quotes the key.
@@ -234,6 +253,7 @@ func (r *reader) database() Database {
 func LoadDatabase(getenv Getenv) (Database, error) {
 	r := &reader{getenv: getenv}
 	d := r.database()
+	d.RuntimeRole = r.required("DATABASE_RUNTIME_ROLE")
 	return d, errors.Join(r.errs...)
 }
 
@@ -263,16 +283,18 @@ func (r *reader) web(name string) *url.URL {
 func LoadService(getenv Getenv) (Service, error) {
 	r := &reader{getenv: getenv}
 	s := Service{
-		Database:           r.database(),
-		OIDCClientID:       r.required("OIDC_CLIENT_ID"),
-		OIDCClientSecret:   r.secret("OIDC_CLIENT_SECRET"),
-		OIDCIssuer:         r.required("OIDC_ISSUER"),
-		SessionTTL:         r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
-		TrustedProxyHeader: r.value("TRUSTED_PROXY_HEADER"),
-		AI:                 r.model(),
-		GitHub:             r.gitHubApp(),
-		SummaryTime:        r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
-		MonitorURL:         r.monitor(),
+		Database:            r.database(),
+		OIDCClientID:        r.required("OIDC_CLIENT_ID"),
+		OIDCClientSecret:    r.secret("OIDC_CLIENT_SECRET"),
+		OIDCIssuer:          r.required("OIDC_ISSUER"),
+		SessionTTL:          r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
+		TrustedProxyHeader:  r.value("TRUSTED_PROXY_HEADER"),
+		AI:                  r.model(),
+		ModelPolicy:         r.modelPolicy(),
+		OwnDailyTokenBudget: r.tokenBudget("AI_OWN_DAILY_TOKEN_BUDGET"),
+		GitHub:              r.gitHubApp(),
+		SummaryTime:         r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
+		MonitorURL:          r.monitor(),
 	}
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()

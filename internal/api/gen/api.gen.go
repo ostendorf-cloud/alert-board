@@ -176,6 +176,66 @@ func (e Language) Valid() bool {
 	}
 }
 
+// Defines values for ModelDiagnosticResult.
+const (
+	BudgetDenied       ModelDiagnosticResult = "budget_denied"
+	FeatureUnsupported ModelDiagnosticResult = "feature_unsupported"
+	KeyRefused         ModelDiagnosticResult = "key_refused"
+	ModelTruncated     ModelDiagnosticResult = "truncated"
+	ModelUnclear       ModelDiagnosticResult = "unclear"
+	ModelUnknown       ModelDiagnosticResult = "model_unknown"
+	ModelUnreachable   ModelDiagnosticResult = "unreachable"
+	ProviderLimit      ModelDiagnosticResult = "provider_limit"
+	SchemaSupported    ModelDiagnosticResult = "supported"
+)
+
+// Valid indicates whether the value is a known member of the ModelDiagnosticResult enum.
+func (e ModelDiagnosticResult) Valid() bool {
+	switch e {
+	case BudgetDenied:
+		return true
+	case FeatureUnsupported:
+		return true
+	case KeyRefused:
+		return true
+	case ModelTruncated:
+		return true
+	case ModelUnclear:
+		return true
+	case ModelUnknown:
+		return true
+	case ModelUnreachable:
+		return true
+	case ProviderLimit:
+		return true
+	case SchemaSupported:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelSettingsSource.
+const (
+	None     ModelSettingsSource = "none"
+	Operator ModelSettingsSource = "operator"
+	Own      ModelSettingsSource = "own"
+)
+
+// Valid indicates whether the value is a known member of the ModelSettingsSource enum.
+func (e ModelSettingsSource) Valid() bool {
+	switch e {
+	case None:
+		return true
+	case Operator:
+		return true
+	case Own:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationRole.
 const (
 	Admin  OrganizationRole = "admin"
@@ -191,6 +251,24 @@ func (e OrganizationRole) Valid() bool {
 	case Member:
 		return true
 	case Owner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OwnModelInputProtocol.
+const (
+	Claude OwnModelInputProtocol = "claude"
+	Openai OwnModelInputProtocol = "openai"
+)
+
+// Valid indicates whether the value is a known member of the OwnModelInputProtocol enum.
+func (e OwnModelInputProtocol) Valid() bool {
+	switch e {
+	case Claude:
+		return true
+	case Openai:
 		return true
 	default:
 		return false
@@ -886,6 +964,57 @@ type Me struct {
 	Organizations []Organization `json:"organizations"`
 }
 
+// ModelActivation Example: {"enabled":false}
+type ModelActivation struct {
+	Enabled   bool    `json:"enabled"`
+	Selection *string `json:"selection,omitempty"`
+}
+
+// ModelDiagnostic Example: {"result":"supported"}
+type ModelDiagnostic struct {
+	Result ModelDiagnosticResult `json:"result"`
+}
+
+// ModelDiagnosticResult defines model for ModelDiagnostic.Result.
+type ModelDiagnosticResult string
+
+// ModelSettings Example: {"allow_own":true,"budget_limited":false,"edit":true,"enabled":false,"has_key":false,"own_saved":false,"shared_eligible":false,"source":"none"}
+type ModelSettings struct {
+	AllowOwn      bool    `json:"allow_own"`
+	BudgetLimited bool    `json:"budget_limited"`
+	Country       *string `json:"country,omitempty"`
+	Edit          bool    `json:"edit"`
+	Enabled       bool    `json:"enabled"`
+
+	// Endpoint Only the owner sees their own endpoint.
+	Endpoint *string `json:"endpoint,omitempty"`
+
+	// HasKey Whether an organization key is stored.
+	HasKey          bool                `json:"has_key"`
+	Name            *string             `json:"name,omitempty"`
+	OwnSaved        bool                `json:"own_saved"`
+	Protocol        *string             `json:"protocol,omitempty"`
+	Recipient       *string             `json:"recipient,omitempty"`
+	Selection       *string             `json:"selection,omitempty"`
+	SharedCountry   *string             `json:"shared_country,omitempty"`
+	SharedEligible  bool                `json:"shared_eligible"`
+	SharedName      *string             `json:"shared_name,omitempty"`
+	SharedRecipient *string             `json:"shared_recipient,omitempty"`
+	Source          ModelSettingsSource `json:"source"`
+}
+
+// ModelSettingsSource defines model for ModelSettings.Source.
+type ModelSettingsSource string
+
+// ModelTest Provide either the displayed selection or an unsaved draft.
+//
+// Example: {"selection":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+type ModelTest struct {
+	// Draft Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
+	Draft     *OwnModelInput `json:"draft,omitempty"`
+	Selection *string        `json:"selection,omitempty"`
+}
+
 // Organization defines model for Organization.
 type Organization struct {
 	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -908,6 +1037,26 @@ type OrganizationList struct {
 	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
+
+// OwnModelInput Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
+type OwnModelInput struct {
+	// Country Example: DE
+	Country string `json:"country"`
+
+	// Endpoint Example: https://model.example.org/v1
+	Endpoint string  `json:"endpoint"`
+	Key      *string `json:"key,omitempty"`
+	Name     string  `json:"name"`
+
+	// Protocol Example: openai
+	Protocol OwnModelInputProtocol `json:"protocol"`
+
+	// Retain Example: true
+	Retain bool `json:"retain"`
+}
+
+// OwnModelInputProtocol Example: openai
+type OwnModelInputProtocol string
 
 // Problem An error as in RFC 9457.
 type Problem struct {
@@ -1416,6 +1565,15 @@ type CreateHeartbeatJSONRequestBody = HeartbeatCreate
 // UpdateHeartbeatJSONRequestBody defines body for UpdateHeartbeat for application/json ContentType.
 type UpdateHeartbeatJSONRequestBody = HeartbeatUpdate
 
+// SaveOwnModelJSONRequestBody defines body for SaveOwnModel for application/json ContentType.
+type SaveOwnModelJSONRequestBody = OwnModelInput
+
+// ActivateModelJSONRequestBody defines body for ActivateModel for application/json ContentType.
+type ActivateModelJSONRequestBody = ModelActivation
+
+// TestModelJSONRequestBody defines body for TestModel for application/json ContentType.
+type TestModelJSONRequestBody = ModelTest
+
 // CreateSourceJSONRequestBody defines body for CreateSource for application/json ContentType.
 type CreateSourceJSONRequestBody = SourceCreate
 
@@ -1493,6 +1651,21 @@ type ServerInterface interface {
 	// ReplaceHeartbeatToken Replace the ping address
 	// (POST /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}/token)
 	ReplaceHeartbeatToken(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId)
+	// RemoveOwnModel Remove the model and key
+	// (DELETE /v1/organizations/{organization_id}/model-settings)
+	RemoveOwnModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// GetModelSettings Show the organization model
+	// (GET /v1/organizations/{organization_id}/model-settings)
+	GetModelSettings(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// SaveOwnModel Save an organization model
+	// (PUT /v1/organizations/{organization_id}/model-settings)
+	SaveOwnModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// ActivateModel Change consent for alert sorting
+	// (PUT /v1/organizations/{organization_id}/model-settings/activation)
+	ActivateModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// TestModel Check schema support
+	// (POST /v1/organizations/{organization_id}/model-settings/test)
+	TestModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
 	// ListSources List sources
 	// (GET /v1/organizations/{organization_id}/sources)
 	ListSources(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, params ListSourcesParams)
@@ -2346,6 +2519,136 @@ func (siw *ServerInterfaceWrapper) ReplaceHeartbeatToken(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveOwnModel operation middleware
+func (siw *ServerInterfaceWrapper) RemoveOwnModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveOwnModel(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModelSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetModelSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveOwnModel operation middleware
+func (siw *ServerInterfaceWrapper) SaveOwnModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveOwnModel(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ActivateModel operation middleware
+func (siw *ServerInterfaceWrapper) ActivateModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ActivateModel(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestModel operation middleware
+func (siw *ServerInterfaceWrapper) TestModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestModel(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSources operation middleware
 func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
 
@@ -2967,6 +3270,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations", wrapper.ListOrganizations)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.RemoveOwnModel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.GetModelSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.SaveOwnModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings/activation", wrapper.ActivateModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings/test", wrapper.TestModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts", wrapper.ListAlerts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}", wrapper.GetAlert)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/resolve", wrapper.ResolveAlert)
@@ -4660,6 +4968,615 @@ func (response ReplaceHeartbeatToken404ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type RemoveOwnModelRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+}
+
+type RemoveOwnModelResponseObject interface {
+	VisitRemoveOwnModelResponse(w http.ResponseWriter) error
+}
+
+type RemoveOwnModel204Response struct {
+}
+
+func (response RemoveOwnModel204Response) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveOwnModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveOwnModel400ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel401ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel403ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel404ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel409ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel413ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel413ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOwnModel503ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveOwnModel503ApplicationProblemPlusJSONResponse) VisitRemoveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettingsRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+}
+
+type GetModelSettingsResponseObject interface {
+	VisitGetModelSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetModelSettings200JSONResponse ModelSettings
+
+func (response GetModelSettings200JSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetModelSettings400ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings401ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings403ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings404ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings409ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings413ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelSettings503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelSettings503ApplicationProblemPlusJSONResponse) VisitGetModelSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModelRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *SaveOwnModelJSONRequestBody
+}
+
+type SaveOwnModelResponseObject interface {
+	VisitSaveOwnModelResponse(w http.ResponseWriter) error
+}
+
+type SaveOwnModel204Response struct {
+}
+
+func (response SaveOwnModel204Response) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SaveOwnModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SaveOwnModel400ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel401ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel403ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel404ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel409ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel413ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel413ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveOwnModel503ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveOwnModel503ApplicationProblemPlusJSONResponse) VisitSaveOwnModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModelRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *ActivateModelJSONRequestBody
+}
+
+type ActivateModelResponseObject interface {
+	VisitActivateModelResponse(w http.ResponseWriter) error
+}
+
+type ActivateModel204Response struct {
+}
+
+func (response ActivateModel204Response) VisitActivateModelResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ActivateModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ActivateModel400ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel401ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel403ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel404ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel409ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel413ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel413ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ActivateModel503ApplicationProblemPlusJSONResponse Problem
+
+func (response ActivateModel503ApplicationProblemPlusJSONResponse) VisitActivateModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModelRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *TestModelJSONRequestBody
+}
+
+type TestModelResponseObject interface {
+	VisitTestModelResponse(w http.ResponseWriter) error
+}
+
+type TestModel200JSONResponse ModelDiagnostic
+
+func (response TestModel200JSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TestModel400ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel401ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel403ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel404ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel409ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel413ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel413ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel429ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModel503ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel503ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSourcesRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	Params         ListSourcesParams
@@ -5607,6 +6524,21 @@ type StrictServerInterface interface {
 	// ReplaceHeartbeatToken Replace the ping address
 	// (POST /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}/token)
 	ReplaceHeartbeatToken(ctx context.Context, request ReplaceHeartbeatTokenRequestObject) (ReplaceHeartbeatTokenResponseObject, error)
+	// RemoveOwnModel Remove the model and key
+	// (DELETE /v1/organizations/{organization_id}/model-settings)
+	RemoveOwnModel(ctx context.Context, request RemoveOwnModelRequestObject) (RemoveOwnModelResponseObject, error)
+	// GetModelSettings Show the organization model
+	// (GET /v1/organizations/{organization_id}/model-settings)
+	GetModelSettings(ctx context.Context, request GetModelSettingsRequestObject) (GetModelSettingsResponseObject, error)
+	// SaveOwnModel Save an organization model
+	// (PUT /v1/organizations/{organization_id}/model-settings)
+	SaveOwnModel(ctx context.Context, request SaveOwnModelRequestObject) (SaveOwnModelResponseObject, error)
+	// ActivateModel Change consent for alert sorting
+	// (PUT /v1/organizations/{organization_id}/model-settings/activation)
+	ActivateModel(ctx context.Context, request ActivateModelRequestObject) (ActivateModelResponseObject, error)
+	// TestModel Check schema support
+	// (POST /v1/organizations/{organization_id}/model-settings/test)
+	TestModel(ctx context.Context, request TestModelRequestObject) (TestModelResponseObject, error)
 	// ListSources List sources
 	// (GET /v1/organizations/{organization_id}/sources)
 	ListSources(ctx context.Context, request ListSourcesRequestObject) (ListSourcesResponseObject, error)
@@ -6290,6 +7222,157 @@ func (sh *strictHandler) ReplaceHeartbeatToken(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplaceHeartbeatTokenResponseObject); ok {
 		if err := validResponse.VisitReplaceHeartbeatTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveOwnModel operation middleware
+func (sh *strictHandler) RemoveOwnModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request RemoveOwnModelRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveOwnModel(ctx, request.(RemoveOwnModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveOwnModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveOwnModelResponseObject); ok {
+		if err := validResponse.VisitRemoveOwnModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetModelSettings operation middleware
+func (sh *strictHandler) GetModelSettings(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request GetModelSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetModelSettings(ctx, request.(GetModelSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetModelSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetModelSettingsResponseObject); ok {
+		if err := validResponse.VisitGetModelSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveOwnModel operation middleware
+func (sh *strictHandler) SaveOwnModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request SaveOwnModelRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body SaveOwnModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveOwnModel(ctx, request.(SaveOwnModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveOwnModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveOwnModelResponseObject); ok {
+		if err := validResponse.VisitSaveOwnModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ActivateModel operation middleware
+func (sh *strictHandler) ActivateModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request ActivateModelRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body ActivateModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ActivateModel(ctx, request.(ActivateModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ActivateModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ActivateModelResponseObject); ok {
+		if err := validResponse.VisitActivateModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestModel operation middleware
+func (sh *strictHandler) TestModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request TestModelRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body TestModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestModel(ctx, request.(TestModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestModelResponseObject); ok {
+		if err := validResponse.VisitTestModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

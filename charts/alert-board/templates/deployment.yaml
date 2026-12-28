@@ -112,7 +112,26 @@ spec:
                   name: {{ $.Values.githubAppSecretName | quote }}
                   key: {{ $.Values.githubAppPrivateKeyKey | quote }}
             {{- end }}
+            - name: API_AI_ALLOW_OWN
+              value: {{ .Values.aiAllowOwn | quote }}
+            {{- if kindIs "slice" .Values.aiAllowedEmails }}
+            - name: API_AI_ALLOWED_EMAILS
+              value: {{ join "," .Values.aiAllowedEmails | quote }}
+            {{- end }}
+            {{- with .Values.aiSealingKeySecretName }}
+            - name: API_AI_SEALING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $.Values.aiSealingKeySecretKey | quote }}
+            {{- end }}
+            - name: API_AI_OWN_DAILY_TOKEN_BUDGET
+              value: {{ int64 .Values.aiOwnDailyTokenBudget | quote }}
             {{- with .Values.aiProvider }}
+            - name: API_AI_PROVIDER_NAME
+              value: {{ $.Values.modelProvider.name | quote }}
+            - name: API_AI_PROVIDER_COUNTRY
+              value: {{ $.Values.modelProvider.processingCountry | quote }}
             - name: API_AI_PROVIDER
               value: {{ . | quote }}
             {{- if eq . "openai_compatible" }}
@@ -140,9 +159,9 @@ spec:
             {{- end }}
             - name: API_AI_DAILY_TOKEN_BUDGET
               value: {{ int64 $.Values.aiDailyTokenBudget | quote }}
-            - name: API_SUMMARY_TIME
-              value: {{ $.Values.summaryTime | quote }}
             {{- end }}
+            - name: API_SUMMARY_TIME
+              value: {{ .Values.summaryTime | quote }}
             {{- with .Values.monitorUrlSecretName }}
             - name: API_MONITOR_URL
               valueFrom:

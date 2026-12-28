@@ -7,6 +7,8 @@ oidcClientId: "alert-board"
 allowedEmails:
   - user@example.com
 databaseUrlSecretName: "alert-board-database"
+migrationDatabaseUrlSecretName: "alert-board-owner"
+databaseRuntimeRole: "board_runtime"
 oidcClientSecretName: "alert-board-oidc"
 encryptionKeySecretName: "alert-board-key"
 allowedHosts: [alert-board-api.example.com]
@@ -17,6 +19,19 @@ aiBaseUrl: "https://api.anthropic.com"
 aiApiKeySecretName: "alert-board-ai"
 aiApiKeySecretKey: "apiKey"
 aiDailyTokenBudget: 2000000
+aiAllowOwn: true
+aiSealingKeySecretName: "alert-board-sealing"
+aiSealingKeySecretKey: "installationKey"
+aiAllowedEmails: ["owner@example.com"]
+aiOwnDailyTokenBudget: 500000
+aiEgressRules:
+  - to:
+      - podSelector:
+          matchLabels:
+            app: postgres
+    ports:
+      - protocol: TCP
+        port: 5432
 githubAppSlug: "alert-board-example"
 githubAppClientId: "Iv1.0000000000000000"
 githubAppSecretName: "alert-board-github"
@@ -74,6 +89,7 @@ operator:
 modelProvider:
   name: "Example Model Provider"
   country: "IE"
+  processingCountry: "DE"
   transferCountry: "US"
   transferSafeguard: "euScc"
   transferTermsUrl: "https://example.com/terms"

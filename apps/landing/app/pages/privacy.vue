@@ -22,6 +22,8 @@ import { browserStorage, privacySections } from '../legal/text'
 // chooses the blocks on hosting, Cloudflare and mail. It can name the provider of the model and the
 // days that the database backups at Hetzner keep a deleted record.
 const { t, locale } = useI18n()
+// Filter after static-server replaces the marker. The build folds a literal condition to true.
+const providers = [modelProviderPlaceholder].filter(Boolean)
 // Match the paragraph that static-server removes when the destination is empty.
 const destinations = computed(() => {
   const country = transferCountry[locale.value]
@@ -63,6 +65,9 @@ useLegalHead(
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
         <template v-if="section.id === 'model'">
+          <p v-for="provider in providers" :key="provider" :data-ss-any="provider" data-model-scope>
+            {{ t('privacy.sharedModel') }}
+          </p>
           <LegalModelProvider
             :locale="locale"
             :name="modelProviderPlaceholder"

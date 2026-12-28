@@ -51,7 +51,7 @@
     },
     "messages": {
       "title": "Telegram-Nachrichten",
-      "text": "Du bekommst eine Nachricht, sobald ein Alert auftritt oder behoben ist. Ist ein Modellanbieter eingetragen, kommen nur die Alerts sofort, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht. Ein Mensch kann einen Alert stummschalten."
+      "text": "Du bekommst eine Nachricht, sobald ein Alert auftritt oder behoben ist. Schaltet der Eigentümer die Sortierung ein, kommen nur die Alerts sofort, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht. Ein Mensch kann einen Alert stummschalten."
     },
     "api": {
       "title": "Eine API für dein Modell",
@@ -82,7 +82,7 @@
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Du installierst {productName} mit Helm auf Kubernetes. Deine Daten bleiben in deiner PostgreSQL-Datenbank. Wenn du einen Modellanbieter einträgst, geht der Text der Alerts auch an ihn.",
+    "intro": "Du installierst {productName} mit Helm auf Kubernetes. Deine Daten bleiben in deiner PostgreSQL-Datenbank. Wenn der Eigentümer die Sortierung einschaltet, gehen Alertdaten auch an den von ihm bestätigten Anbieter.",
     "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht, und zwar über deinen OpenID-Connect-Anbieter. Von den Tokens wird nur der Hash gespeichert, und das Bot-Token für Telegram ist verschlüsselt.",
     "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
@@ -111,6 +111,7 @@
     "description": "Wer diese Website betreibt und wie du den Betreiber erreichst."
   },
   "privacy": {
+    "sharedModel": "Die folgenden Angaben gelten nur für das gemeinsame Modell.",
     "transfer": "Der Anbieter kann Daten für das Modell aus der EU übermitteln (mögliches Zielland: {destination}) und sieht in seinen Bedingungen, soweit erforderlich, {safeguard} vor.",
     "safeguard": "EU-Standardvertragsklauseln",
     "title": "Datenschutzerklärung",

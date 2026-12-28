@@ -48,3 +48,71 @@ test.describe('channels and tokens', () => {
     await expect(page).toHaveURL(/\/en-US\/sign-in$/)
   })
 })
+
+test.describe('organization model', () => {
+  test.beforeEach(async ({ context }) => {
+    await signIn(context)
+  })
+  test('test, save and consent are separate', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/settings')
+    await page.getByLabel('Processing country').fill('DE')
+    await page.getByLabel('Provider URL').fill('https://model.example.org/v1')
+    await page.getByLabel('Model name').fill('sample')
+    const key = page.getByLabel('API key', { exact: true })
+    await key.fill('example')
+    await page.getByRole('button', { name: 'Test draft' }).press('Enter')
+    await expect(page.getByText('The model returned the expected sample.')).toBeVisible()
+    await expect(page.getByText('No model saved.')).toBeVisible()
+    await page.getByRole('button', { name: 'Save model' }).click()
+    await expect(key).toHaveValue('')
+    await expect(page.getByText(/These fields may contain personal data/)).toBeVisible()
+    await expectAccessible(page)
+    await page.getByRole('button', { name: 'Enable sorting' }).click()
+    await expect(page.getByText('Sorting is on.')).toBeVisible()
+    await page.getByRole('button', { name: 'Remove model and key' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
+    await expect(page.getByText('Sorting is off.')).toBeVisible()
+  })
+  test('members see the active organization model without its private endpoint', async ({ page }) => {
+    await page.route('**/model-settings', (route) =>
+      route.fulfill({
+        json: {
+          edit: false,
+          source: 'own',
+          enabled: true,
+          allow_own: true,
+          has_key: true,
+          own_saved: true,
+          budget_limited: true,
+          shared_eligible: false,
+          name: 'sample',
+          protocol: 'openai',
+          recipient: 'model.example.org',
+          country: 'DE',
+          selection: 'a'.repeat(64),
+        },
+      }),
+    )
+    await page.goto('/en-US/settings')
+    const sorting = page.getByRole('region', { name: 'Alert sorting' })
+    await expect(sorting).toContainText('model.example.org · Processing country DE')
+    await expect(sorting).toContainText('Sorting is on.')
+    await expect(sorting).toContainText('Only the owner')
+    await expect(sorting.getByRole('button')).toHaveCount(0)
+    await expectAccessible(page)
+  })
+  test('German model settings', async ({ page }) => {
+    await page.goto('/de-DE/settings')
+    await expect(page.getByRole('heading', { name: 'Alerts sortieren' })).toBeVisible()
+    await expectAccessible(page)
+  })
+})
+
+test('model settings recover from a failed read', async ({ context, page }) => {
+  await signIn(context)
+  await page.route('**/model-settings', (route) => route.fulfill({ json: null }), { times: 1 })
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Alert sorting' })).toBeVisible()
+})

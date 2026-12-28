@@ -29,6 +29,12 @@ allowedEmails: []
 databaseUrlSecretName: ""
 # -- Key in that Secret.
 databaseUrlSecretKey: "url"
+# -- Existing Secret with the database owner's URL. Only the migration Job reads it.
+migrationDatabaseUrlSecretName: ""
+# -- Key of the owner's URL in the migration Secret.
+migrationDatabaseUrlSecretKey: "url"
+# -- Existing PostgreSQL login used by the API. The migration Job grants it access.
+databaseRuntimeRole: ""
 # -- Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required.
 oidcClientSecretName: ""
 # -- Key in that Secret.
@@ -41,7 +47,7 @@ encryptionKeySecretKey: "key"
 sessionTtl: ""
 # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection.
 trustedProxyHeader: ""
-# -- Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert.
+# -- Optional shared provider (`API_AI_PROVIDER`), either `claude` or `openai_compatible`. Empty disables shared use. Each organization starts with sorting off.
 aiProvider: ""
 # -- Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`.
 aiModel: ""
@@ -53,6 +59,18 @@ aiApiKeySecretName: ""
 aiApiKeySecretKey: "apiKey"
 # -- Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit.
 aiDailyTokenBudget: 1000000
+# -- Permit organization models when a sealing key exists (`API_AI_ALLOW_OWN`).
+aiAllowOwn: true
+# -- Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`).
+aiSealingKeySecretName: ""
+# -- Key in that Secret.
+aiSealingKeySecretKey: "sealingKey"
+# -- Owner addresses for shared use (`API_AI_ALLOWED_EMAILS`). Omit to allow everyone. An empty list denies everyone.
+aiAllowedEmails: null
+# -- Additional NetworkPolicy egress rules for PostgreSQL, private operator endpoints and integrations when organization models are available.
+aiEgressRules: []
+# -- Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit.
+aiOwnDailyTokenBudget: 1000000
 # -- Name of the GitHub App in its address (`API_GITHUB_APP_SLUG`), which creates issues from alerts. Empty switches GitHub off.
 githubAppSlug: ""
 # -- Client ID of the GitHub App (`API_GITHUB_APP_CLIENT_ID`). Required with a slug.
@@ -63,7 +81,7 @@ githubAppSecretName: ""
 githubAppClientSecretKey: "clientSecret"
 # -- Key of the private key in PEM form (`API_GITHUB_APP_PRIVATE_KEY`) in that Secret.
 githubAppPrivateKeyKey: "privateKey"
-# -- Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Used with a provider.
+# -- Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Applies to shared and organization models.
 summaryTime: "08:00"
 # -- Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing.
 monitorUrlSecretName: ""
@@ -152,7 +170,7 @@ httpRouteParentRefs: []
 # -- Annotations of the HTTPRoute.
 httpRouteAnnotations: {}
 
-# -- Create a NetworkPolicy. It limits ingress only.
+# -- Create a NetworkPolicy. It also limits API egress when organization models are available.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []
@@ -289,6 +307,8 @@ operator:
 modelProvider:
   # -- Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`.
   name: ""
+  # -- Where the shared model processes alerts (`API_AI_PROVIDER_COUNTRY`). Set `DE` for Germany or `local` for local processing. Empty leaves the shared model unavailable.
+  processingCountry: ""
   # -- Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name.
   country: ""
   # -- One possible destination outside the EU as an uppercase ISO 3166-1 alpha-2 code. Leave all three transfer fields empty to omit the sentence.

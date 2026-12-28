@@ -23,10 +23,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ostendorf-cloud/alert-board/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/alert-board/internal/alert"
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
+	"github.com/ostendorf-cloud/alert-board/internal/config"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/github"
@@ -187,14 +189,15 @@ func (s *modelStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, o := range in.Others {
 			related = append(related, o.Number)
 		}
+		numbers, _ := json.Marshal(related)
 		raw, _ := json.Marshal(map[string]any{
 			"relevant": true, "needs_person": !strings.Contains(in.Alert.Title, "harmless"), "auto_resolvable": true,
-			"flapping": false, "reason": "Reason of the model.", "related": related,
+			"flapping": false, "reason": "Reason of the model.", "related": string(numbers),
 		})
 		content = string(raw)
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"choices": []any{map[string]any{"message": map[string]any{"content": content}}},
+		"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]any{"role": "assistant", "content": content}}},
 		"usage":   map[string]any{"prompt_tokens": tokens, "completion_tokens": 0},
 	})
 }
@@ -228,6 +231,7 @@ type fixture struct {
 	bus        *events.Bus
 	// sorting, judge and model are set by sort.
 	sorting bool
+	models  *judge.Models
 	// github is the fake of the GitHub App. noApp builds a server without one.
 	github *githubStub
 	app    *github.Client
@@ -253,20 +257,18 @@ func newSortingFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := ai.New(ai.Options{
-		Pool: f.pool, Logger: f.logger, Now: f.clock.Now,
-		// Short, so that a test of a model that is too slow is quick.
-		Client: &http.Client{Timeout: 2 * time.Second},
-		Settings: func(context.Context, uuid.UUID) (ai.Settings, error) {
-			f.model.mu.Lock()
-			defer f.model.mu.Unlock()
-			return ai.Settings{
-				Provider: ai.ProviderOpenAICompatible, Model: "test-model", BaseURL: server.URL, Key: modelKey,
-				DailyTokenBudget: f.budget,
-			}, nil
-		},
-	})
-	f.judge = judge.New(judge.Options{Pool: f.pool, Model: service, Counter: counters, Logger: f.logger, Now: f.clock.Now})
+	locks, err := pgxpool.NewWithConfig(t.Context(), f.pool.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(locks.Close)
+	if err := ai.Migrate(t.Context(), f.pool); err != nil {
+		t.Fatal(err)
+	}
+	store := ai.Postgres{Pool: f.pool}
+	f.budget = 1000000
+	f.models = &judge.Models{Locks: locks, Pool: f.pool, Store: store, Config: ai.Config{AllowLocalOperator: true, Operator: &ai.Credentials{Model: ai.Model{Provider: ai.OpenAI, Name: "test-model", Endpoint: server.URL}, Key: ai.NewSecret(modelKey)}}, Policy: config.ModelPolicy{ProviderName: "Example", ProviderCountry: "local"}, Admission: ai.Admission{Store: store, OperatorLimit: &f.budget}}
+	f.judge = judge.New(judge.Options{Pool: f.pool, Models: f.models, Counter: counters, Logger: f.logger, Now: f.clock.Now, CallTimeout: 2 * time.Second})
 	f.sorting = true
 	f.handler = f.build(ada, grace)
 	return f
@@ -349,6 +351,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 		app = nil
 	}
 	return httpserver.New(httpserver.Options{
+		Models:  f.models,
 		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
 		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
@@ -363,7 +366,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 			PublicURL: apiURL, SessionTTL: time.Hour * 24 * 7, Now: f.clock.Now,
 		}),
 		Heartbeats: f.heartbeats, Notify: f.notify, Events: f.bus, Now: f.clock.Now,
-		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com"}, Sorting: f.sorting,
+		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
 	})
 }
 
@@ -480,6 +483,15 @@ func (f *fixture) signIn(t *testing.T, email string) *person {
 	}
 	me := decode[gen.Me](t, p.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK)
 	p.org = me.Organizations[0].Id
+	if f.sorting {
+		selected, err := f.models.Selection(t.Context(), p.org)
+		if err != nil || selected.ID == "" {
+			t.Fatalf("missing selection: %v", err)
+		}
+		if err := f.models.Activate(t.Context(), p.org, selected.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return p
 }
 

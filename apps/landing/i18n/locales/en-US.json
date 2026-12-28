@@ -51,7 +51,7 @@
     },
     "messages": {
       "title": "Telegram messages",
-      "text": "An alert that opens or resolves sends a message. With a model provider set, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send. A person can silence an alert."
+      "text": "An alert that opens or resolves sends a message. When the owner enables sorting, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send. A person can silence an alert."
     },
     "api": {
       "title": "An API for your model",
@@ -82,7 +82,7 @@
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "You install {productName} on Kubernetes with Helm. The data stays in your PostgreSQL database. If you set a model provider, the text of alerts also goes to that provider.",
+    "intro": "You install {productName} on Kubernetes with Helm. The data stays in your PostgreSQL database. When the owner enables sorting, alert data also goes to the provider the owner confirmed.",
     "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
     "license": "The source is available under the Elastic License 2.0"
   },
@@ -111,6 +111,7 @@
     "description": "Who operates this website, and how to reach the operator."
   },
   "privacy": {
+    "sharedModel": "The following details apply only to the shared model.",
     "transfer": "The provider may transfer model data outside the EU (possible destination: {destination}) and its terms specify {safeguard} where required.",
     "safeguard": "EU Standard Contractual Clauses",
     "title": "Privacy policy",

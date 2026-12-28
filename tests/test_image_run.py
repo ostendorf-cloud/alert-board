@@ -53,6 +53,11 @@ class RunCommandTest(unittest.TestCase):
         self.assertIn("127.0.0.1::8080", command)
         self.assertIn("127.0.0.1::9090", command)
         self.assertEqual(command[-2:], ["img", "migrate"])
+        self.assertIn("API_DATABASE_RUNTIME_ROLE=board_runtime", command)
+        serve = image_run.hardened_run_command("podman", "c", "img")
+        self.assertNotIn("API_DATABASE_RUNTIME_ROLE=board_runtime", serve)
+        self.assertIn(f"API_DATABASE_URL={image_run.SETTINGS['API_DATABASE_URL']}", serve)
+        self.assertNotIn(f"API_DATABASE_URL={image_run.SETTINGS['API_DATABASE_URL']}", command)
 
     def test_the_database_is_the_one_of_compose(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")

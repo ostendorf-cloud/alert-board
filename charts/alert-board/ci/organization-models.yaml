@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Elastic-2.0
+aiSealingKeySecretName: alert-board-model-key
+aiAllowedEmails: []
+networkPolicyEnabled: true
+aiEgressRules:
+  - to:
+      - podSelector:
+          matchLabels: { app: postgres }
+    ports: [{ protocol: TCP, port: 5432 }]
+  - to:
+      - podSelector:
+          matchLabels: { app: oidc-stub }
+    ports: [{ protocol: TCP, port: 8090 }]

@@ -137,8 +137,13 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			writeForbidden(w, "The Origin header is missing.")
 			return
 		}
+		settings := strings.Contains(pattern, "/model-settings")
+		if settings && organizationID == uuid.Nil {
+			writeNotFound(w)
+			return
+		}
 		if organizationID != uuid.Nil {
-			_, err := sqlcgen.New(s.Pool).GetMembershipRole(r.Context(), sqlcgen.GetMembershipRoleParams{OrganizationID: organizationID, UserID: user.ID})
+			role, err := sqlcgen.New(s.Pool).GetMembershipRole(r.Context(), sqlcgen.GetMembershipRoleParams{OrganizationID: organizationID, UserID: user.ID})
 			// Whether the organization of another person exists is not said.
 			if db.IsNoRows(err) {
 				writeNotFound(w)
@@ -147,6 +152,19 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			if err != nil {
 				writeInternal(w, r, "checking the membership failed", err)
 				return
+			}
+			if settings {
+				w.Header().Set("Cache-Control", "no-store")
+				if writing(r.Method) && role != "owner" {
+					writeForbidden(w, "Only the organization owner can change or test models.")
+					return
+				}
+				if s.Models == nil {
+					WriteProblem(w, http.StatusServiceUnavailable, gen.Unavailable, "Model settings unavailable", "")
+					return
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+				r = r.WithContext(context.WithValue(r.Context(), modelEditorKey{}, role == "owner"))
 			}
 		}
 		// After the membership, so that another organization is not told apart from a missing one.
@@ -198,8 +216,8 @@ func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 
 // limits are the rate limits of the process.
 type limits struct {
-	signIn, unknownPing, badToken, test   *auth.Limiter
-	addTarget, finishTarget, createTicket *auth.Limiter
+	signIn, unknownPing, badToken, test, testModel *auth.Limiter
+	addTarget, finishTarget, createTicket          *auth.Limiter
 }
 
 func newLimits(now func() time.Time) limits {
@@ -208,6 +226,7 @@ func newLimits(now func() time.Time) limits {
 		unknownPing: auth.NewLimiter(600, time.Minute, now),
 		badToken:    auth.NewLimiter(30, time.Minute, now),
 		test:        auth.NewLimiter(10, time.Minute, now),
+		testModel:   auth.NewLimiter(10, time.Minute, now),
 
 		addTarget:    auth.NewLimiter(10, time.Minute, now),
 		finishTarget: auth.NewLimiter(10, time.Minute, now),
@@ -268,7 +287,7 @@ func corsMiddleware(origin string) Middleware {
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Set("Access-Control-Allow-Credentials", "true")
 			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-				h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
 				h.Set("Access-Control-Allow-Headers", "Content-Type")
 				h.Set("Access-Control-Max-Age", "600")
 				w.WriteHeader(http.StatusNoContent)

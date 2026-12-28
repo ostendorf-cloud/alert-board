@@ -27,6 +27,7 @@ const locales = ['en-US', 'de-DE'] as const
 type Locale = (typeof locales)[number]
 const disclosure = {
   'en-US': {
+    scope: 'The following details apply only to the shared model.',
     provider: 'The provider of the model, and with that the recipient of this data: Example Model Provider.',
     country: 'Country: Ireland.',
     sentence:
@@ -34,6 +35,7 @@ const disclosure = {
     safeguard: 'EU Standard Contractual Clauses',
   },
   'de-DE': {
+    scope: 'Die folgenden Angaben gelten nur für das gemeinsame Modell.',
     provider: 'Anbieter des Modells und damit Empfänger dieser Daten: Example Model Provider.',
     country: 'Land: Irland.',
     sentence:
@@ -47,7 +49,9 @@ async function expectDisclosure(page: Page, locale: Locale, mode: string) {
   const model = page.locator('section#model')
   const paragraphs = privacySections[locale].find((section) => section.id === 'model')!.paragraphs
   const expected = [...paragraphs] as string[]
-  if (mode !== 'none') expected.push(mode === 'name' ? words.provider : words.provider + ' ' + words.country)
+  if (mode !== 'none') {
+    expected.push(words.scope, mode === 'name' ? words.provider : words.provider + ' ' + words.country)
+  }
   if (mode === 'full') expected.push(words.sentence)
   await expect(model.locator('p')).toHaveText(expected)
   const links = model.getByRole('link')
@@ -164,10 +168,13 @@ for (const locale of locales) {
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
-      await expect(element.locator('p:not([data-model-provider], [data-model-transfer])')).toHaveText([
-        ...section.paragraphs,
-      ])
+      await expect(
+        element.locator('p:not([data-model-scope], [data-model-provider], [data-model-transfer])'),
+      ).toHaveText([...section.paragraphs])
     }
+    await expect(page.locator('section#model')).toContainText(
+      locale === 'de-DE' ? 'eigenen Vertrag' : 'own contract',
+    )
     await expectDisclosure(page, locale, 'full')
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)

@@ -67,7 +67,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'model',
       title: 'Sprachmodell',
       paragraphs: [
-        'Nur wenn ein Anbieter eines Sprachmodells eingerichtet ist, gehen Daten an ein Modell, das einschätzt, ob jemand eingreifen muss. Es erhält Titel, Beschreibung, Schweregrad, Labels und Beginn des Alerts, Art und Name seiner Quelle und höchstens 10 frühere Male, die der Alert offen war. Von höchstens 50 anderen offenen Alerts erhält es Titel, Schweregrad, Quelle und Beginn. Den Link erhält es nicht. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
+        'Ohne eingeschaltete Sortierung senden wir keine Alertdaten an ein Modell. Die Organisation wählt den Empfänger. Beim gemeinsamen Modell ist es der vom Betreiber genannte Anbieter. Beim eigenen Modell ist es der Anbieter, den die Organisation unter ihrem eigenen Vertrag einträgt. Er kann die Daten auch außerhalb Deutschlands verarbeiten. Vor dem Einschalten sieht der Eigentümer den Empfänger und das Land der Verarbeitung. Ein Test sendet nur ein künstliches Beispiel.', // spelling-ok: German text
+        'Die Alertdaten können personenbezogene Daten enthalten. Das Modell schätzt ein, ob jemand eingreifen muss. Es erhält Titel, Beschreibung, Schweregrad, Labels und Beginn des Alerts, Art und Name seiner Quelle und höchstens 10 frühere Male, die der Alert offen war. Von höchstens 50 anderen offenen Alerts erhält es Titel, Schweregrad, Quelle und Beginn. Den Link erhält es nicht. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
     {
@@ -157,7 +158,8 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'model',
       title: 'Language model',
       paragraphs: [
-        'Data goes to a model only if a provider of a language model is set up. The model judges whether a person has to act. It receives title, description, severity, labels and start of the alert, kind and name of its source and up to 10 earlier times the alert was open. Of up to 50 other open alerts it receives title, severity, source and start. It does not receive the link. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
+        'When sorting is off, we send no alert data to a model. The organization chooses the recipient. For the shared model this is the provider named by the operator. For its own model the organization enters a provider under its own contract. This provider may process data outside Germany. The owner sees the recipient and processing country before enabling sorting. A test sends only a synthetic example.',
+        'Alert data may contain personal data. The model judges whether a person has to act. It receives title, description, severity, labels and start of the alert, kind and name of its source and up to 10 earlier times the alert was open. Of up to 50 other open alerts it receives title, severity, source and start. It does not receive the link. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
       ],
     },
     {

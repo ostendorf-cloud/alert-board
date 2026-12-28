@@ -119,3 +119,15 @@ tests:
         template: templates/deployment-landing.yaml
       - notExists: { path: 'spec.template.spec.containers[0].resources' }
         template: templates/deployment-docs.yaml
+
+  - it: restricts API egress when own models are available
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicyEnabled: true
+      aiSealingKeySecretName: installation
+      aiEgressRules:
+        - ports: [{ protocol: TCP, port: 5432 }]
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - equal: { path: 'spec.egress[1].ports[0].port', value: 443 }
+      - equal: { path: 'spec.egress[2].ports[0].port', value: 5432 }

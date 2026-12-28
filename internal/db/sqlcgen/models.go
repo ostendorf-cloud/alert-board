@@ -145,6 +145,7 @@ type JudgmentRequest struct {
 	NextTryAt      time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ActivationID   *uuid.UUID
 }
 
 type LoginAttempt struct {
@@ -188,6 +189,17 @@ type Organization struct {
 	Name      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type OrganizationModelSetting struct {
+	ID                 uuid.UUID
+	OrganizationID     uuid.UUID
+	Enabled            bool
+	OwnCountry         *string
+	ConfirmedRecipient *string
+	ActivationID       *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 type Source struct {
