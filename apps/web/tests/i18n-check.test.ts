@@ -209,9 +209,12 @@ describe('public copy', () => {
     'docker compose up --build',
     'podman build .',
     'Build from source',
+    'Run it from source',
+    'make build',
     'Aus dem Quellcode bauen',
     'Kompiliere den Quelltext',
     'Klone das Repository',
+    'Erstelle ein Image aus dem Repository',
   ])('rejects %s only on landing pages', (value) => {
     expect(checkCopy('file', { value }, true)).toHaveLength(1)
     expect(checkCopy('file', { value }, false)).toEqual([])
@@ -233,6 +236,19 @@ describe('public copy', () => {
         true,
       ),
     ).toEqual([])
+  })
+  it('allows creating secrets in a repository', () => {
+    expect(checkCopy('file', { value: 'Du erstellst Secrets im Repository' }, true)).toEqual([])
+  })
+  it.each([
+    'const text = `alert-board: run mise, ${name} tail`',
+    'const text = `Hello ${name}, alert-board: run mise`',
+  ])('checks both sides of interpolation in %s', (source) => {
+    const values = publicStrings('legal.ts', source)
+    expect(checkCopy('legal.ts', values, true)).toMatchObject([
+      { detail: 'Use Alert Board for the product name' },
+      { detail: 'Remove developer instructions from the landing page' },
+    ])
   })
   it('checks public strings without scanning comments and identifiers', () => {
     const values = publicStrings('example.ts', "// task\nconst mise = 'promise'; const label = 'Alert-Board'")

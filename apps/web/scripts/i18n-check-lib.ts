@@ -278,14 +278,25 @@ export function checkCopy(file: string, messages: Record<string, string>, landin
 }
 
 function hasDeveloperInstructions(text: string): boolean {
-  if (/\b(?:mise|task|git\s+clone|(?:docker|podman|compose|go|pnpm|npm run)\s+build)\b|--build\b/i.test(text))
+  if (
+    /\b(?:mise|task|git\s+clone|(?:docker|podman|compose|go|make|pnpm|npm run)\s+build)\b|--build\b/i.test(
+      text,
+    )
+  )
     return true
   if (/\b(?:source|quellcode|quelltext)[- ]builds?\b/i.test(text)) return true
+  if (/\brun(?:ning)?\b[^.!?]*\bfrom\s+source\b/i.test(text)) return true
   // In German the verb can come before or after its object.
   const source = /\b(?:source(?:s| code)?|quell(?:codes?|texts?|en)|repo(?:sitory)?|images?)\b/i
-  const action =
-    /\b(?:build\w*|built|compil\w*|clone|cloning|bau\w*|gebaut|erstell\w*|kompilier\w*|klon\w*|geklont)\b/i
-  return text.split(/[.!?]/).some((sentence) => source.test(sentence) && action.test(sentence))
+  const action = /\b(?:build\w*|built|compil\w*|clone|cloning|bau\w*|gebaut|kompilier\w*|klon\w*|geklont)\b/i
+  const artifact = /\b(?:quell(?:codes?|texts?)|images?|builds?)\b/i
+  return text
+    .split(/[.!?]/)
+    .some(
+      (sentence) =>
+        (source.test(sentence) && action.test(sentence)) ||
+        (artifact.test(sentence) && /\berstell\w*\b/i.test(sentence)),
+    )
 }
 
 // Read string values in the modules that supply public copy. Ignore comments,
@@ -296,7 +307,12 @@ export function publicStrings(file: string, source: string): Record<string, stri
   const values: Record<string, string> = {}
   function visit(node: ts.Node) {
     if (ts.isImportDeclaration(node)) return
-    if (ts.isStringLiteralLike(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+    if (
+      ts.isStringLiteralLike(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
       const { line, character } = tree.getLineAndCharacterOfPosition(node.getStart(tree))
       values[`${line + 1}:${character + 1}`] = node.text
     }

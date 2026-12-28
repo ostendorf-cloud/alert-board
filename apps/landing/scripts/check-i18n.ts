@@ -65,6 +65,9 @@ for (const file of [
   'app/legal/text.ts',
   'shared/seo.ts',
   'server/routes/index.html.ts',
+  'server/routes/imprint/index.html.ts',
+  'server/routes/privacy/index.html.ts',
+  'server/utils/languageStartPage.ts',
 ]) {
   const source = await readFile(join(root, file), 'utf8')
   findings.push(...checkCopy(file, publicStrings(file, source), true))
