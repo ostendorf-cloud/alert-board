@@ -58,7 +58,8 @@ type Service struct {
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
 	// AI are the settings of the model that sorts alerts. An empty provider means that sorting is off.
-	AI ai.Settings
+	AI          ai.Settings
+	ModelPolicy ModelPolicy
 	// OwnDailyTokenBudget includes paid tests of unsaved models.
 	OwnDailyTokenBudget int64
 	// GitHub is the GitHub App that creates issues. The zero value means that there is none.
@@ -278,6 +279,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		SessionTTL:          r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader:  r.value("TRUSTED_PROXY_HEADER"),
 		AI:                  r.model(),
+		ModelPolicy:         r.modelPolicy(),
 		OwnDailyTokenBudget: r.tokenBudget("AI_OWN_DAILY_TOKEN_BUDGET"),
 		GitHub:              r.gitHubApp(),
 		SummaryTime:         r.timeOfDay("SUMMARY_TIME", DefaultSummaryTime),
