@@ -24,6 +24,7 @@ COPY packages/api-client ./packages/api-client
 # path into the pages when the container starts (STATIC_SERVER_PUBLIC_URL). The address of the API
 # is not part of the build: static-server writes /config.json from its settings.
 # The file build/web/build.env holds the placeholder, and the task build:web reads the same file.
+ARG VERSION=dev
 COPY build/web/build.env /tmp/build.env
 # The result is in apps/web/.output/public.
 RUN set -a && . /tmp/build.env && set +a && pnpm --filter @alert-board/web exec nuxt generate
