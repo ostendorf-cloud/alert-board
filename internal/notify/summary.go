@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/ostendorf-cloud/alert-board/internal/product"
+
 	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
 
@@ -27,14 +29,14 @@ type summaryWords struct {
 
 var summaryLanguages = map[string]summaryWords{
 	"en-US": {
-		head: "Daily summary of alert-board", opened: "Opened", resolved: "Resolved by the source", manual: "Resolved by hand",
+		head: "Daily summary of " + product.DisplayName, opened: "Opened", resolved: "Resolved by the source", manual: "Resolved by hand",
 		stale: "No longer reported", removed: "Source removed", openNow: "Open now", notSent: "Without a message",
 		byHand: "resolved by hand", noLonger: "no longer reported", sourceRemoved: "source removed", stillOpen: "still open",
 		afterSource: "resolved by the source after %s", more: "and %d more", open: "Open the board",
 		lessThanMinute: "less than 1 min", minute: "%d min", hour: "%d h", day: "%d d",
 	},
 	"de-DE": {
-		head: "Tägliche Übersicht von alert-board", opened: "Neu", resolved: "Von der Quelle behoben", manual: "Von Hand behoben",
+		head: "Tägliche Übersicht von " + product.DisplayName, opened: "Neu", resolved: "Von der Quelle behoben", manual: "Von Hand behoben",
 		stale: "Nicht mehr gemeldet", removed: "Quelle entfernt", openNow: "Jetzt offen", notSent: "Ohne Nachricht",
 		byHand: "von Hand behoben", noLonger: "wird nicht mehr gemeldet", sourceRemoved: "Quelle entfernt", stillOpen: "noch offen",
 		afterSource: "von der Quelle nach %s behoben", more: "und %d weitere", open: "Board öffnen",
