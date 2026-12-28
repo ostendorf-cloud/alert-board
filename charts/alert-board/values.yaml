@@ -47,7 +47,7 @@ encryptionKeySecretKey: "key"
 sessionTtl: ""
 # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection.
 trustedProxyHeader: ""
-# -- Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert.
+# -- Optional shared provider (`API_AI_PROVIDER`), either `claude` or `openai_compatible`. Empty disables shared use. Each organization starts with sorting off.
 aiProvider: ""
 # -- Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`.
 aiModel: ""

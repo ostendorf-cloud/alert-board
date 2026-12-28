@@ -273,6 +273,8 @@ class UpgradeAndTestPodTest(unittest.TestCase):
         upgrades = [c for c in run.flat() if c.startswith("helm upgrade")]
         self.assertEqual(len(upgrades), 2)
         self.assertIn("logLevel=debug", upgrades[0])
+        self.assertIn("ci/organization-models.yaml", upgrades[0])
+        self.assertTrue((chart_install.CHART / "ci" / "organization-models.yaml").is_file())
         self.assertIn("ci/hardening-off.yaml", upgrades[1])
         for upgrade in upgrades:
             self.assertIn("--wait", upgrade)

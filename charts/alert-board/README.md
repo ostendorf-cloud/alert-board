@@ -55,7 +55,7 @@ Kubernetes: `>=1.30.0-0`
 | aiEgressRules | list | `[]` | Additional NetworkPolicy egress rules for PostgreSQL, private operator endpoints and integrations when organization models are available. |
 | aiModel | string | `""` | Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`. |
 | aiOwnDailyTokenBudget | int | `1000000` | Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit. |
-| aiProvider | string | `""` | Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert. |
+| aiProvider | string | `""` | Optional shared provider (`API_AI_PROVIDER`), either `claude` or `openai_compatible`. Empty disables shared use. Each organization starts with sorting off. |
 | aiSealingKeySecretKey | string | `"sealingKey"` | Key in that Secret. |
 | aiSealingKeySecretName | string | `""` | Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`). |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |

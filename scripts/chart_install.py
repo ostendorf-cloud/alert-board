@@ -27,6 +27,7 @@ The container engine is the first word of the Compose command.
 
 from __future__ import annotations
 
+import base64
 import os
 import platform
 import shlex
@@ -78,6 +79,7 @@ SECRETS = {
     "alert-board-owner": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
     "alert-board-oidc": "clientSecret=alert-board-local-secret",
     "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "alert-board-model-key": "sealingKey=" + base64.b64encode(bytes(range(32))).decode("ascii"),
 }
 
 # The public address of the API in this installation. The server answers requests for its host only.
@@ -375,7 +377,16 @@ def helm_steps(kubeconfig: str) -> list[Step]:
         Step("see the chart test pod pass", test_pod, "Succeeded"),
         *address_steps(kubeconfig),
         sign_in_step(kubeconfig),
-        Step("upgrade with a changed log level", [*upgrade, "--set", "logLevel=debug"]),
+        Step(
+            "upgrade with a changed log level",
+            [
+                *upgrade,
+                "--set",
+                "logLevel=debug",
+                "--values",
+                str(CHART / "ci" / "organization-models.yaml"),
+            ],
+        ),
         Step("run the chart tests after the upgrade", chart_test),
         Step("see the chart test pod pass after the upgrade", test_pod, "Succeeded"),
         Step(
