@@ -4,8 +4,10 @@ package httpserver_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -64,9 +66,50 @@ func TestModelSettings(t *testing.T) {
 	if !get().Enabled || recorder.calls != 1 {
 		t.Fatal("activation failed or sent a request")
 	}
+	f.models.Key = ai.NewSecret(strings.Repeat("y", 32))
+	if unavailable := get(); unavailable.Enabled || !unavailable.OwnSaved || unavailable.Selection != nil {
+		t.Fatal("unreadable key authorized a recipient")
+	}
 	want(t, a.send(t, http.MethodDelete, path, nil), 204)
 	want(t, a.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: true, Selection: v.Selection}), 409)
 	if after := get(); after.OwnSaved || after.Enabled || strings.Contains(f.log.String(), "sample-private-value") {
 		t.Fatal("removal or redaction failed")
+	}
+}
+
+func TestSharedKeylessCheck(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "" || r.Header.Get("X-Api-Key") != "" {
+			t.Error("unexpected protocol or credential")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]string{"role": "assistant", "content": `{"value":7}`}}}, "usage": map[string]int{"prompt_tokens": 12, "completion_tokens": 4}})
+	}))
+	t.Cleanup(provider.Close)
+	f.models.Config.Operator = &ai.Credentials{Model: ai.Model{Provider: ai.OpenAI, Endpoint: provider.URL + "/v1", Name: "local"}}
+	f.sorting = false
+	p := f.signIn(t, ada)
+	path := p.path("model-settings")
+	response := p.send(t, http.MethodGet, path, nil)
+	if strings.Contains(response.Body.String(), provider.URL) {
+		t.Fatal("operator URL disclosed")
+	}
+	v := decode[gen.ModelSettings](t, response, 200)
+	if v.Selection == nil || v.Enabled || v.HasKey || !v.SharedEligible {
+		t.Fatal("unexpected shared access")
+	}
+	request := gen.ModelTest{Selection: v.Selection}
+	if d := decode[gen.ModelDiagnostic](t, p.send(t, http.MethodPost, path+"/test", request), 200); d.Result != "supported" {
+		t.Fatalf("test: %s", d.Result)
+	}
+	if tokens, calls := f.usage(t); tokens != 16 || calls != 1 {
+		t.Fatalf("charged %d for %d calls", tokens, calls)
+	}
+	f.budget = 16
+	if d := decode[gen.ModelDiagnostic](t, p.send(t, http.MethodPost, path+"/test", request), 200); d.Result != "budget_denied" {
+		t.Fatalf("budget: %s", d.Result)
 	}
 }

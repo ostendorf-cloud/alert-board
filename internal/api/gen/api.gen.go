@@ -987,15 +987,20 @@ type ModelSettings struct {
 	Enabled       bool    `json:"enabled"`
 
 	// Endpoint Only the owner sees their own endpoint.
-	Endpoint       *string             `json:"endpoint,omitempty"`
-	HasKey         bool                `json:"has_key"`
-	Name           *string             `json:"name,omitempty"`
-	OwnSaved       bool                `json:"own_saved"`
-	Protocol       *string             `json:"protocol,omitempty"`
-	Recipient      *string             `json:"recipient,omitempty"`
-	Selection      *string             `json:"selection,omitempty"`
-	SharedEligible bool                `json:"shared_eligible"`
-	Source         ModelSettingsSource `json:"source"`
+	Endpoint *string `json:"endpoint,omitempty"`
+
+	// HasKey Whether an organization key is stored.
+	HasKey          bool                `json:"has_key"`
+	Name            *string             `json:"name,omitempty"`
+	OwnSaved        bool                `json:"own_saved"`
+	Protocol        *string             `json:"protocol,omitempty"`
+	Recipient       *string             `json:"recipient,omitempty"`
+	Selection       *string             `json:"selection,omitempty"`
+	SharedCountry   *string             `json:"shared_country,omitempty"`
+	SharedEligible  bool                `json:"shared_eligible"`
+	SharedName      *string             `json:"shared_name,omitempty"`
+	SharedRecipient *string             `json:"shared_recipient,omitempty"`
+	Source          ModelSettingsSource `json:"source"`
 }
 
 // ModelSettingsSource defines model for ModelSettings.Source.

@@ -118,7 +118,6 @@ func (r *reader) optionalSecret(name string) secret.String {
 	return secret.String(value)
 }
 
-// model reads the settings of the model. Without a provider the others are not read.
 const (
 	providerClaude           = "claude"
 	providerOpenAICompatible = "openai_compatible"

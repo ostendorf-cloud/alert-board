@@ -26,6 +26,12 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 	}
 	edit, _ := ctx.Value(modelEditorKey{}).(bool)
 	out := gen.GetModelSettings200JSONResponse{Edit: edit, AllowOwn: a.Models.Config.AllowOwn, SharedEligible: v.SharedEligible, OwnSaved: v.OwnSaved, Enabled: v.Activation != uuid.Nil, Source: "none"}
+	out.HasKey = v.OwnSaved
+	if v.SharedEligible {
+		out.SharedName = optional(a.Models.Config.Operator.Model.Name)
+		out.SharedRecipient = optional(a.Models.Policy.ProviderName)
+		out.SharedCountry = optional(a.Models.Policy.ProviderCountry)
+	}
 	if v.Choice.Source != "" {
 		out.Source = gen.ModelSettingsSource(v.Choice.Source)
 		out.Name = optional(v.Choice.Model.Name)
@@ -35,7 +41,7 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 		out.Selection = optional(v.ID)
 		out.BudgetLimited = a.Models.Admission.OperatorLimit != nil || a.Models.Admission.InstallationLimit != nil
 		if v.Choice.Source == ai.Own {
-			out.HasKey = true
+
 			out.BudgetLimited = a.Models.Admission.OwnLimit != nil
 			if edit {
 				out.Endpoint = optional(v.Choice.Model.Endpoint)
@@ -58,7 +64,10 @@ var countryCode = regexp.MustCompile("^[A-Z]{2}$")
 func credentials(d gen.OwnModelInput) (ai.Credentials, bool) {
 	var c ai.Credentials
 	u, err := url.Parse(d.Endpoint)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(d.Endpoint, "?#\\") || len(d.Endpoint) > 2048 || len(d.Name) > 256 || strings.TrimSpace(d.Name) == "" || !d.Protocol.Valid() || !countryCode.MatchString(d.Country) || d.Retain != (d.Key == nil) {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		strings.ContainsAny(d.Endpoint, "?#\\") || len(d.Endpoint) > 2048 ||
+		len(d.Name) > 256 || strings.TrimSpace(d.Name) == "" || !d.Protocol.Valid() ||
+		!countryCode.MatchString(d.Country) || d.Retain != (d.Key == nil) {
 		return c, false
 	}
 	c.Model = ai.Model{Provider: ai.Provider(d.Protocol), Endpoint: d.Endpoint, Name: d.Name}

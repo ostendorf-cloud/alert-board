@@ -1092,6 +1092,9 @@ export interface components {
             edit: boolean;
             allow_own: boolean;
             shared_eligible: boolean;
+            shared_name?: string;
+            shared_recipient?: string;
+            shared_country?: string;
             own_saved: boolean;
             enabled: boolean;
             /** @enum {string} */
@@ -1102,6 +1105,7 @@ export interface components {
             country?: string;
             /** @description Only the owner sees their own endpoint. */
             endpoint?: string;
+            /** @description Whether an organization key is stored. */
             has_key: boolean;
             budget_limited: boolean;
             selection?: string;

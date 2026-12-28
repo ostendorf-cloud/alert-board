@@ -1221,6 +1221,9 @@ components:
         edit: { type: boolean }
         allow_own: { type: boolean }
         shared_eligible: { type: boolean }
+        shared_name: { type: string }
+        shared_recipient: { type: string }
+        shared_country: { type: string }
         own_saved: { type: boolean }
         enabled: { type: boolean }
         source: { type: string, enum: [none, operator, own] }
@@ -1229,7 +1232,7 @@ components:
         recipient: { type: string }
         country: { type: string }
         endpoint: { type: string, description: Only the owner sees their own endpoint. }
-        has_key: { type: boolean }
+        has_key: { type: boolean, description: Whether an organization key is stored. }
         budget_limited: { type: boolean }
         selection: { type: string }
       example: { edit: true, allow_own: true, shared_eligible: false, own_saved: false, enabled: false, source: none, has_key: false, budget_limited: false }

@@ -64,6 +64,12 @@ func (l LockedModel) selection(ctx context.Context, org uuid.UUID) (Selection, e
 	}
 	result := Selection{Service: svc, SharedEligible: eligible, OwnSaved: row.OwnCountry != nil}
 	choice, err := svc.Resolve(ctx, l.subject)
+	if errors.Is(err, ai.ErrKey) {
+		// Keep removal and replacement available after loss of a sealing key.
+		// Do not expose a selection that can be activated or tested.
+		result.OwnSaved = true
+		return result, nil
+	}
 	if errors.Is(err, ai.ErrNoModel) {
 		return result, nil
 	}
