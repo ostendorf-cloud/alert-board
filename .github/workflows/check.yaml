@@ -384,6 +384,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:docs-build
+      - run: task check:docs-build
+        env:
+          VERSION: 1.2.3-rc.1
 
   docs-i18n:
     needs: affected
@@ -468,6 +471,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:landing-e2e
+      - run: task check:landing-e2e
+        env:
+          VERSION: 1.2.3-rc.1
 
   landing-i18n:
     needs: affected
@@ -540,6 +546,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:web-e2e
+      - run: task check:web-e2e
+        env:
+          VERSION: 1.2.3-rc.1
 
   web-format:
     needs: affected
