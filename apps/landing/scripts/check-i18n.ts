@@ -7,6 +7,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  checkCopy,
+  publicStrings,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -50,12 +52,23 @@ const codeFiles = (await walk(join(root, 'app'))).filter((file) => /\.(vue|ts)$/
 const sources = await Promise.all(codeFiles.map((file) => readFile(file, 'utf8')))
 
 const findings: Finding[] = [
+  ...locales.flatMap(({ name, messages }) => checkCopy(`i18n/locales/${name}.json`, messages, true)),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
   ),
   ...findUnused(sourceKeys, findUsage(sources, sourceKeys)),
 ]
+for (const file of [
+  'shared/product.ts',
+  'app/components/RunSwitch.vue',
+  'app/legal/text.ts',
+  'shared/seo.ts',
+  'server/routes/index.html.ts',
+]) {
+  const source = await readFile(join(root, file), 'utf8')
+  findings.push(...checkCopy(file, publicStrings(file, source), true))
+}
 const defined = new Set(sourceKeys)
 codeFiles.forEach((file, index) => {
   const text = sources[index] ?? ''
@@ -65,6 +78,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Public copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',

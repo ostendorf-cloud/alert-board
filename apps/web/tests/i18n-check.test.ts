@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  checkCopy,
+  publicStrings,
   checkFamilies,
   compareLocales,
   findCalledKeys,
@@ -185,5 +187,55 @@ describe('findFixedText', () => {
 
   it('allows marks without letters', () => {
     expect(findFixedText('A.vue', wrap('<p>#{{ n }} · {{ m }}</p>'))).toEqual([])
+  })
+})
+
+describe('public copy', () => {
+  it.each([
+    'Alert-Board!',
+    'ALERTBOARD',
+    'alert_board',
+    'https://alert-board.dev, then alert-board',
+    'alert-board_locale and Alert-Board',
+  ])('reports the file and key for %s', (value) => {
+    expect(checkCopy('de-DE.json', { 'hero.title': value }, false)).toMatchObject([
+      { where: 'de-DE.json:hero.title' },
+    ])
+  })
+  it.each([
+    'Task.',
+    '„MISE“',
+    'git clone example',
+    'docker compose up --build',
+    'podman build .',
+    'Build from source',
+    'Aus dem Quellcode bauen',
+    'Kompiliere den Quelltext',
+    'Klone das Repository',
+  ])('rejects %s only on landing pages', (value) => {
+    expect(checkCopy('file', { value }, true)).toHaveLength(1)
+    expect(checkCopy('file', { value }, false)).toEqual([])
+  })
+  it('allows the Helm release and namespace without hiding adjacent prose', () => {
+    const command =
+      'helm install alert-board oci://ghcr.io/ostendorf-cloud/charts/alert-board --namespace alert-board'
+    expect(checkCopy('install', { command }, true)).toEqual([])
+    expect(checkCopy('install', { command: command + ' and alert-board' }, true)).toHaveLength(1)
+  })
+  it('keeps literal commands, storage, URLs and unrelated words', () => {
+    expect(
+      checkCopy(
+        'file',
+        {
+          value:
+            'Alert Board promise tasks __Host-alert-board_session __Host-alert-board_login_… alert-board_locale https://alert-board.dev `alert-board serve`',
+        },
+        true,
+      ),
+    ).toEqual([])
+  })
+  it('checks public strings without scanning comments and identifiers', () => {
+    const values = publicStrings('example.ts', "// task\nconst mise = 'promise'; const label = 'Alert-Board'")
+    expect(checkCopy('example.ts', values, true)).toHaveLength(1)
   })
 })

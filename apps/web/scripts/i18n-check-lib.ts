@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import ts from 'typescript'
 import { parse } from 'vue/compiler-sfc'
 
 // The rules of `task check:web-i18n`. The runner in check-i18n.ts reads the files.
@@ -7,6 +8,7 @@ import { parse } from 'vue/compiler-sfc'
 export type Messages = { [key: string]: string | Messages }
 
 export type FindingKind =
+  | 'copy'
   | 'missing'
   | 'unknown'
   | 'empty'
@@ -255,4 +257,51 @@ export function findFixedText(file: string, source: string): Finding[] {
   }
   visit(root)
   return findings
+}
+
+// Strip individual identifiers, never the surrounding sentence.
+export function checkCopy(file: string, messages: Record<string, string>, landing: boolean): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, value] of Object.entries(messages)) {
+    const prose = value
+      .replace(/\b(?:https?|oci):\/\/[^\s<>"'„“`,;]+/g, ' ')
+      .replace(/(?<![\w-])(?:__Host-alert-board_(?:session|login_…)|alert-board_locale)(?![\w-])/g, ' ')
+      .replace(/`alert-board(?: (?:serve|version|migrate|healthcheck|--version))?`/g, ' ')
+      .replace(/(?<!\S)(helm install|--namespace) alert-board(?=\s|$)/g, '$1')
+    const where = file + ':' + key
+    if (/alert[-_‐‑–]?board/i.test(prose))
+      findings.push({ kind: 'copy', where, detail: 'Use Alert Board for the product name' })
+    if (landing && hasDeveloperInstructions(prose))
+      findings.push({ kind: 'copy', where, detail: 'Remove developer instructions from the landing page' })
+  }
+  return findings
+}
+
+function hasDeveloperInstructions(text: string): boolean {
+  if (/\b(?:mise|task|git\s+clone|(?:docker|podman|compose|go|pnpm|npm run)\s+build)\b|--build\b/i.test(text))
+    return true
+  if (/\b(?:source|quellcode|quelltext)[- ]builds?\b/i.test(text)) return true
+  // In German the verb can come before or after its object.
+  const source = /\b(?:source(?:s| code)?|quell(?:codes?|texts?|en)|repo(?:sitory)?|images?)\b/i
+  const action =
+    /\b(?:build\w*|built|compil\w*|clone|cloning|bau\w*|gebaut|erstell\w*|kompilier\w*|klon\w*|geklont)\b/i
+  return text.split(/[.!?]/).some((sentence) => source.test(sentence) && action.test(sentence))
+}
+
+// Read string values in the modules that supply public copy. Ignore comments,
+// imports, variable names and template expressions.
+export function publicStrings(file: string, source: string): Record<string, string> {
+  const script = file.endsWith('.vue') ? (parse(source).descriptor.scriptSetup?.content ?? '') : source
+  const tree = ts.createSourceFile(file, script, ts.ScriptTarget.Latest)
+  const values: Record<string, string> = {}
+  function visit(node: ts.Node) {
+    if (ts.isImportDeclaration(node)) return
+    if (ts.isStringLiteralLike(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      const { line, character } = tree.getLineAndCharacterOfPosition(node.getStart(tree))
+      values[`${line + 1}:${character + 1}`] = node.text
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return values
 }
