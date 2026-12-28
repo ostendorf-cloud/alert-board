@@ -51,7 +51,7 @@ WHERE id IN (
     ORDER BY r.next_try_at LIMIT $3
     FOR UPDATE SKIP LOCKED
 )
-RETURNING organization_id, alert_id, episode_id, revision
+RETURNING organization_id, alert_id, episode_id, revision, activation_id, hold_until
 `
 
 type ClaimJudgmentRequestsParams struct {
@@ -65,6 +65,8 @@ type ClaimJudgmentRequestsRow struct {
 	AlertID        uuid.UUID
 	EpisodeID      uuid.UUID
 	Revision       int64
+	ActivationID   *uuid.UUID
+	HoldUntil      time.Time
 }
 
 func (q *Queries) ClaimJudgmentRequests(ctx context.Context, arg ClaimJudgmentRequestsParams) ([]ClaimJudgmentRequestsRow, error) {
@@ -81,6 +83,8 @@ func (q *Queries) ClaimJudgmentRequests(ctx context.Context, arg ClaimJudgmentRe
 			&i.AlertID,
 			&i.EpisodeID,
 			&i.Revision,
+			&i.ActivationID,
+			&i.HoldUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -454,7 +458,7 @@ func (q *Queries) LockHeldAlerts(ctx context.Context, maxRows int32) ([]LockHeld
 }
 
 const lockJudgmentRequest = `-- name: LockJudgmentRequest :one
-SELECT id, episode_id, revision, hold_until FROM judgment_requests
+SELECT id, episode_id, revision, hold_until, activation_id FROM judgment_requests
 WHERE organization_id = $1 AND alert_id = $2
 FOR UPDATE
 `
@@ -465,10 +469,11 @@ type LockJudgmentRequestParams struct {
 }
 
 type LockJudgmentRequestRow struct {
-	ID        uuid.UUID
-	EpisodeID uuid.UUID
-	Revision  int64
-	HoldUntil time.Time
+	ID           uuid.UUID
+	EpisodeID    uuid.UUID
+	Revision     int64
+	HoldUntil    time.Time
+	ActivationID *uuid.UUID
 }
 
 func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentRequestParams) (LockJudgmentRequestRow, error) {
@@ -479,6 +484,7 @@ func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentReque
 		&i.EpisodeID,
 		&i.Revision,
 		&i.HoldUntil,
+		&i.ActivationID,
 	)
 	return i, err
 }
@@ -594,12 +600,13 @@ func (q *Queries) UpsertJudgment(ctx context.Context, arg UpsertJudgmentParams) 
 
 const upsertJudgmentRequest = `-- name: UpsertJudgmentRequest :one
 
-INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at, activation_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    (SELECT s.activation_id FROM organization_model_settings s WHERE s.organization_id = $2))
 ON CONFLICT (alert_id) DO UPDATE SET
     hold_until = CASE WHEN judgment_requests.episode_id = excluded.episode_id AND judgment_requests.hold_until > excluded.next_try_at
         THEN judgment_requests.hold_until ELSE excluded.hold_until END,
-    episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
+    activation_id = excluded.activation_id, episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
 RETURNING hold_until
 `
 

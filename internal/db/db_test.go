@@ -10,13 +10,17 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
 
 // schema lists what the migrations create: columns, indexes and constraints.
@@ -121,5 +125,112 @@ func TestMigrateAppliesALowerVersionLate(t *testing.T) {
 	}
 	if !exists {
 		t.Error("the lower version is not applied")
+	}
+}
+
+func TestModelSettingsUpgrade(t *testing.T) {
+	t.Parallel()
+	const version = 20261228155442
+	ctx := t.Context()
+	url := dbtest.New(t)
+	conn, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	org, source, alert, episode := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	exec("INSERT INTO organizations (id,name) VALUES ($1,'Test')", org)
+	exec("INSERT INTO sources (id,organization_id,kind,name,token_hash) VALUES ($1,$2,'alertmanager','Test',$3)", source, org, source[:])
+	exec("INSERT INTO alerts (id,organization_id,source_id,source_key,title,severity,state,goes_stale,last_seen_at) VALUES ($1,$2,$3,'test','Test','info','open',false,now())", alert, org, source)
+	exec("INSERT INTO alert_episodes (id,organization_id,alert_id,started_at,reported_start) VALUES ($1,$2,$3,now(),now())", episode, org, alert)
+	exec("INSERT INTO judgment_requests (id,organization_id,alert_id,episode_id,revision,hold_until,next_try_at) VALUES (uuidv7(),$1,$2,$3,1,now(),now())", org, alert, episode)
+	migrate := func(up bool) {
+		t.Helper()
+		if _, err := p.ApplyVersion(ctx, version, up); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate(true)
+	q := sqlcgen.New(pool)
+	queued := func() *uuid.UUID {
+		t.Helper()
+		r, err := q.LockJudgmentRequest(ctx, sqlcgen.LockJudgmentRequestParams{OrganizationID: org, AlertID: alert})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.ActivationID
+	}
+	if queued() != nil {
+		t.Fatal("old work has consent")
+	}
+	country, recipient := "DE", "own example"
+	if err := q.SetModelCountry(ctx, sqlcgen.SetModelCountryParams{OrganizationID: org, OwnCountry: &country}); err != nil {
+		t.Fatal(err)
+	}
+	activate := func() uuid.UUID {
+		t.Helper()
+		if err := q.SetModelActivation(ctx, sqlcgen.SetModelActivationParams{OrganizationID: org, Enabled: true, ConfirmedRecipient: &recipient}); err != nil {
+			t.Fatal(err)
+		}
+		s, err := q.ModelSettings(ctx, org)
+		if err != nil || s.ActivationID == nil {
+			t.Fatalf("activation: %v, %v", s, err)
+		}
+		return *s.ActivationID
+	}
+	first := activate()
+	if queued() != nil {
+		t.Fatal("activation authorized old work")
+	}
+	now := time.Now()
+	if _, err := q.UpsertJudgmentRequest(ctx, sqlcgen.UpsertJudgmentRequestParams{ID: uuid.Must(uuid.NewV7()), OrganizationID: org, AlertID: alert, EpisodeID: episode, Revision: 2, Now: now, HoldUntil: now.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetModelActivation(ctx, sqlcgen.SetModelActivationParams{OrganizationID: org}); err != nil {
+		t.Fatal(err)
+	}
+	if first == activate() {
+		t.Fatal("activation ID reused")
+	}
+	snapshot := func() string {
+		t.Helper()
+		var data string
+		if err := pool.QueryRow(ctx, "SELECT row_to_json(s)::text FROM organization_model_settings s WHERE organization_id=$1", org).Scan(&data); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	before := snapshot()
+	migrate(false)
+	migrate(true)
+	if diff := cmp.Diff(before, snapshot()); diff != "" {
+		t.Fatal(diff)
+	}
+	if diff := cmp.Diff(&first, queued()); diff != "" {
+		t.Fatal(diff)
+	}
+	migrate(false)
+	exec("UPDATE judgment_requests SET revision=3 WHERE organization_id=$1", org)
+	migrate(true)
+	if queued() != nil {
+		t.Fatal("restored consent for changed request")
 	}
 }

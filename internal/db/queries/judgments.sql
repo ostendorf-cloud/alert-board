@@ -3,12 +3,13 @@
 -- name: UpsertJudgmentRequest :one
 -- One request per alert. The wait of an open request of the same episode stays while it lasts, so
 -- changes in quick succession cannot extend it.
-INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at)
-VALUES (@id, @organization_id, @alert_id, @episode_id, @revision, @hold_until, @now)
+INSERT INTO judgment_requests (id, organization_id, alert_id, episode_id, revision, hold_until, next_try_at, activation_id)
+VALUES (@id, @organization_id, @alert_id, @episode_id, @revision, @hold_until, @now,
+    (SELECT s.activation_id FROM organization_model_settings s WHERE s.organization_id = @organization_id))
 ON CONFLICT (alert_id) DO UPDATE SET
     hold_until = CASE WHEN judgment_requests.episode_id = excluded.episode_id AND judgment_requests.hold_until > excluded.next_try_at
         THEN judgment_requests.hold_until ELSE excluded.hold_until END,
-    episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
+    activation_id = excluded.activation_id, episode_id = excluded.episode_id, revision = excluded.revision, next_try_at = excluded.next_try_at, updated_at = now()
 RETURNING hold_until;
 
 -- name: ClaimJudgmentRequests :many
@@ -19,10 +20,10 @@ WHERE id IN (
     ORDER BY r.next_try_at LIMIT @max_rows
     FOR UPDATE SKIP LOCKED
 )
-RETURNING organization_id, alert_id, episode_id, revision;
+RETURNING organization_id, alert_id, episode_id, revision, activation_id, hold_until;
 
 -- name: LockJudgmentRequest :one
-SELECT id, episode_id, revision, hold_until FROM judgment_requests
+SELECT id, episode_id, revision, hold_until, activation_id FROM judgment_requests
 WHERE organization_id = @organization_id AND alert_id = @alert_id
 FOR UPDATE;
 
