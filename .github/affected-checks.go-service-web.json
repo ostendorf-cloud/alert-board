@@ -10,6 +10,17 @@
     "pnpm-workspace.yaml",
     ".npmrc"
   ],
+  "docs-e2e": [
+    "apps/docs/**",
+    "packages/theme/**",
+    "docs/**",
+    "api/openapi.yaml",
+    "build/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
   "docs-i18n": [
     "apps/docs/**",
     "docs/**"

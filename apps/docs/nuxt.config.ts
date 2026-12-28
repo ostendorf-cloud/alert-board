@@ -32,7 +32,8 @@ export default defineNuxtConfig({
   telemetry: false,
 
   // The preview picture of a page is 1200 by 630 pixels, the size that link previews ask for.
-  ogImage: { defaults: { width: 1200, height: 630 } },
+  // A busy host needs longer for one than the default of the module.
+  ogImage: { defaults: { width: 1200, height: 630 }, security: { renderTimeout: 120_000 } },
 
   // The tokens of the product, loaded after the layer.
   css: ['@alert-board/theme/tokens.css'],
