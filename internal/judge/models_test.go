@@ -5,6 +5,7 @@ package judge_test
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/judge"
 )
 
@@ -129,5 +131,84 @@ func TestModelLockAcrossReplicas(t *testing.T) {
 	}
 	if err := b.WithLock(ctx, org, noop); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOwnModelEdits(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.New(t)
+	if err := db.Migrate(ctx, url, slog.Default()); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	locks, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(locks.Close)
+	if err := ai.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	q := sqlcgen.New(pool)
+	org := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	if err := q.InsertOrganization(ctx, sqlcgen.InsertOrganizationParams{ID: org, Name: "Example"}); err != nil {
+		t.Fatal(err)
+	}
+	m := judge.Models{Locks: locks, Pool: pool, Store: ai.Postgres{Pool: pool}, Config: ai.Config{AllowOwn: true}, Key: ai.NewSecret(strings.Repeat("x", 32))}
+	draft := ai.Credentials{Model: ai.Model{Provider: ai.OpenAI, Endpoint: "https://first.example/v1", Name: "first"}, Key: ai.NewSecret("example")}
+	if err := m.SaveOwn(ctx, org, draft, "DE"); err != nil {
+		t.Fatal(err)
+	}
+	consent := "original"
+	enable := func() {
+		t.Helper()
+		if err := q.SetModelActivation(ctx, sqlcgen.SetModelActivationParams{OrganizationID: org, Enabled: true, ConfirmedRecipient: &consent}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(enabled bool, country string) {
+		t.Helper()
+		row, err := q.ModelSettings(ctx, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if row.Enabled != enabled || (row.ActivationID != nil) != enabled || (row.ConfirmedRecipient != nil) != enabled || (row.OwnCountry == nil) != (country == "") || row.OwnCountry != nil && *row.OwnCountry != country {
+			t.Fatal("unexpected consent or country")
+		}
+	}
+	enable()
+	draft.Key = ai.Secret{}
+	changed := draft
+	changed.Model.Endpoint = "https://second.example/v1"
+	if err := m.SaveOwn(ctx, org, changed, "US"); !errors.Is(err, ai.ErrInvalid) {
+		t.Fatalf("reuse at another endpoint: %v", err)
+	}
+	check(true, "DE")
+	draft.Model.Name = "second"
+	if err := m.SaveOwn(ctx, org, draft, "FR"); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "FR")
+	svc, err := ai.New(m.Config, m.Store, m.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if choice, err := svc.Resolve(ctx, org.String()); err != nil || choice.Model != draft.Model {
+		t.Fatalf("retained key: %v", err)
+	}
+	enable()
+	m.Config.AllowOwn = false
+	m.Key = ai.Secret{}
+	if err := m.RemoveOwn(ctx, org); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "")
+	if record, err := m.Store.Read(ctx, org.String()); err != nil || record != nil {
+		t.Fatalf("record remains after removal: %v", err)
 	}
 }

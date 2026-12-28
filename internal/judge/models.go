@@ -18,6 +18,7 @@ import (
 // must use a separate pool because ai-go opens its own transactions.
 type Models struct {
 	Locks     *pgxpool.Pool
+	Pool      *pgxpool.Pool
 	Store     ai.Store
 	Config    ai.Config
 	Key       ai.Secret
