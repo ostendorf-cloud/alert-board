@@ -1,4 +1,5 @@
 {
+  "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
   "app": {
     "name": "alert-board"
   },
