@@ -81,3 +81,11 @@ describe('the own text of the privacy page', () => {
     )
   })
 })
+
+it('names the product in both privacy policies', () => {
+  for (const sections of Object.values(privacySections)) {
+    const text = sections.flatMap((section) => section.paragraphs).join(' ')
+    expect(text).toContain('Alert Board')
+    expect(text).not.toContain('{productName}')
+  }
+})

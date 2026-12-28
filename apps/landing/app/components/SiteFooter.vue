@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import type { AppVersion } from '#ui/app-version'
 
 // The footer of the UI library. The imprint and the privacy policy are the pages the settings of the
@@ -26,7 +28,7 @@ const version = computed<AppVersion>(() =>
 <template>
   <CustomSiteFooter
     :version="version"
-    :copyright="t('footer.copyright', { year })"
+    :copyright="t('footer.copyright', { year, productName })"
     :repository-url="links.repository[0] ?? ''"
     :docs-url="links.docs[0] ?? ''"
     :imprint-url="links.imprint[0] ?? ''"
@@ -41,7 +43,7 @@ const version = computed<AppVersion>(() =>
   >
     <span class="flex items-center gap-2 text-base font-semibold text-foreground">
       <BrandMark />
-      {{ t('app.name') }}
+      {{ productName }}
     </span>
     <p>{{ t('footer.text') }}</p>
   </CustomSiteFooter>

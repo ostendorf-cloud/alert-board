@@ -83,7 +83,7 @@ describe('structured data', () => {
     })
     expect(software).toMatchObject({
       '@type': 'SoftwareApplication',
-      name: 'alert-board',
+      name: 'Alert Board',
       description: 'Beschreibung',
       url: 'https://example.com/de-DE/',
       image: image.url,

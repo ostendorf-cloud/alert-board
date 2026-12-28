@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import { Server } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -13,7 +15,7 @@ const links = useSiteLinks()
       :eyebrow="t('hosting.eyebrow')"
       :icon="Server"
       :title="t('hosting.title')"
-      :intro="t('hosting.intro')"
+      :intro="t('hosting.intro', { productName })"
     />
     <p class="mx-auto mt-6 max-w-2xl text-center text-muted-foreground text-pretty">
       {{ t('hosting.security') }}

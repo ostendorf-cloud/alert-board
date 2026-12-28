@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectBrand } from './install'
 import { expectVersion } from './version'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
@@ -78,6 +79,7 @@ for (const locale of locales) {
   for (const name of ['imprint', 'privacy'] as const) {
     test(`the ${name} page names the operator in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/${name}/`)
+      await expectBrand(page)
       await hydrated(page)
       const main = page.getByRole('main')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])

@@ -1,10 +1,7 @@
 {
   "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
-  "app": {
-    "name": "alert-board"
-  },
   "meta": {
-    "title": "alert-board, one board for Alertmanager and Uptime Kuma alerts",
+    "title": "{productName}, one board for Alertmanager and Uptime Kuma alerts",
     "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that a model can read."
   },
   "a11y": {
@@ -12,7 +9,7 @@
   },
   "nav": {
     "label": "Main",
-    "home": "alert-board, start page",
+    "home": "{productName}, start page",
     "docs": "Documentation",
     "repository": "Source code on GitHub"
   },
@@ -26,33 +23,27 @@
     "system": "System"
   },
   "hero": {
-    "eyebrow": "Self-hosted alert board",
+    "eyebrow": "A board you host yourself",
     "title": "One board for the alerts of Alertmanager and Uptime Kuma",
-    "lead": "Both push to alert-board. A Heartbeat opens an alert when a service stops calling. Telegram gets a message, and an API token reads the same alerts.",
-    "start": "Read the documentation",
+    "lead": "Both push to {productName}. A Heartbeat opens an alert when a service stops calling. Telegram gets a message, and an API token reads the same alerts.",
+    "start": "Read the Helm guide",
     "source": "View the source",
-    "screenshot": "The board of alert-board with example data: open alerts grouped by source, critical ones first, each with since when and when it was last seen."
+    "screenshot": "{productName} with example data: open alerts grouped by source, critical ones first. Each alert shows when it started and when it was last seen."
   },
   "run": {
-    "label": "Ways to run alert-board",
-    "docker": "Docker Compose",
-    "podman": "Podman Compose",
-    "helm": "Helm",
-    "dockerNote": "You need Git and Docker with Compose. Sign in locally without a password.",
-    "podmanNote": "You need Git and Podman with a Compose provider. Sign in locally without a password.",
     "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
   },
   "features": {
     "eyebrow": "What it does",
     "title": "See what is wrong now",
-    "intro": "alert-board collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
+    "intro": "{productName} collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
       "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. With a GitHub App set up, a person turns an alert into a GitHub issue."
     },
     "sources": {
       "title": "Sources push",
-      "text": "Alertmanager and Uptime Kuma send webhooks with a token. alert-board needs no access into your network."
+      "text": "Alertmanager and Uptime Kuma send webhooks with a token. {productName} needs no access into your network."
     },
     "heartbeats": {
       "title": "Heartbeats",
@@ -91,13 +82,13 @@
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "The repository builds the container images and holds a Helm chart. The data stays in your PostgreSQL database. If you set a model provider, the text of alerts also goes to that provider.",
+    "intro": "You install {productName} on Kubernetes with Helm. The data stays in your PostgreSQL database. If you set a model provider, the text of alerts also goes to that provider.",
     "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
     "license": "The source is available under the Elastic License 2.0"
   },
   "cta": {
-    "title": "Run it on your machine",
-    "text": "The first guide starts alert-board with Compose and signs you in."
+    "title": "Install with Helm",
+    "text": "Follow the guide to create the secrets and install {productName} in your cluster."
   },
   "footer": {
     "text": "The source and the license are in the repository.",
@@ -108,7 +99,7 @@
     "licenseLink": "License",
     "imprint": "Imprint",
     "privacy": "Privacy policy",
-    "copyright": "© {year} alert-board"
+    "copyright": "© {year} {productName}"
   },
   "error": {
     "title": "This page does not exist",
@@ -121,7 +112,7 @@
   },
   "privacy": {
     "title": "Privacy policy",
-    "description": "What the landing page, the app and the documentation of alert-board store, and where data goes."
+    "description": "What the landing page, the app and the documentation of {productName} store, and where data goes."
   },
   "legal": {
     "missing": "The operator of this website has not entered their details yet."

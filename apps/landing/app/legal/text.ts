@@ -1,4 +1,5 @@
 // Content, all rights reserved. See NOTICE.
+import { productName } from '../../shared/product'
 
 // The own sections of the privacy page of alert-board, and what the browser stores for the app and
 // the documentation beyond the shared text of the library. They describe the code as it is: a change
@@ -17,14 +18,14 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Geltungsbereich',
       paragraphs: [
-        'Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von alert-board. In der App sehen angemeldete Personen die Alerts ihrer Systeme. Anmelden können sich nur die E-Mail-Adressen, die auf der Liste der zugelassenen Adressen stehen.',
+        `Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von ${productName}. In der App sehen angemeldete Personen die Alerts ihrer Systeme. Anmelden können sich nur die E-Mail-Adressen, die auf der Liste der zugelassenen Adressen stehen.`,
       ],
     },
     {
       id: 'account',
       title: 'Konto und Anmeldung',
       paragraphs: [
-        'Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, sodass der Dienst erfährt, dass Sie sich bei alert-board anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen das Konto angelegt und zuletzt geändert wurde. Außerdem speichern wir eine Organisation und Ihre Mitgliedschaft darin.', // spelling-ok: German text
+        `Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, sodass der Dienst erfährt, dass Sie sich bei ${productName} anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen das Konto angelegt und zuletzt geändert wurde. Außerdem speichern wir eine Organisation und Ihre Mitgliedschaft darin.`, // spelling-ok: German text
         'Für jede Anmeldung speichern wir eine Sitzung, von deren Schlüssel bei uns nur ein Hash steht, also ein Prüfwert, der den Schlüssel nicht enthält. Die Sitzung gilt standardmäßig 7 Tage. Der Server löscht sie, wenn Sie sich abmelden oder wenn sie nach ihrem Ende oder nach dem Streichen Ihrer Adresse von der Liste benutzt wird. Eine abgelaufene Sitzung, die niemand mehr benutzt, löscht er bei der nächsten Anmeldung einer beliebigen Person.',
         'Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache. Sie gilt 10 Minuten. Der Server löscht den Eintrag, wenn er benutzt wird oder wenn nach seinem Ablauf jemand eine neue Anmeldung beginnt.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen (Art. 6 Abs. 1 lit. b DSGVO) und um es vor fremdem Zugriff zu schützen (Art. 6 Abs. 1 lit. f DSGVO).',
@@ -107,14 +108,14 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Scope',
       paragraphs: [
-        'This privacy policy applies to the landing page, the app and the documentation of alert-board. In the app, signed-in people see the alerts of their systems. Only the email addresses on the list of allowed addresses can sign in.',
+        `This privacy policy applies to the landing page, the app and the documentation of ${productName}. In the app, signed-in people see the alerts of their systems. Only the email addresses on the list of allowed addresses can sign in.`,
       ],
     },
     {
       id: 'account',
       title: 'Account and sign-in',
       paragraphs: [
-        'You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, so the service learns that you sign in to alert-board. For your account we store the address of the service, the identifier under which it knows you, your email address, your name and the times at which the account was created and last changed. We also store an organization and your membership in it.',
+        `You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, so the service learns that you sign in to ${productName}. For your account we store the address of the service, the identifier under which it knows you, your email address, your name and the times at which the account was created and last changed. We also store an organization and your membership in it.`,
         'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session is valid for 7 days by default. The server deletes it when you sign out, or when it is used after its end or after your address was removed from the list. An expired session that no one uses any more is deleted at the next sign-in of any person.',
         'For a sign-in that has started we store check values and the language. It is valid for 10 minutes. The server deletes the entry when it is used, or when someone starts a new sign-in after it has expired.',
         'We process this data to provide the account to you (Art. 6(1)(b) GDPR) and to protect it against access by others (Art. 6(1)(f) GDPR).',
@@ -196,11 +197,11 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
-    'Die App und die Dokumentation von alert-board setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.',
+    `Die App und die Dokumentation von ${productName} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
     'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
-    'The app and the documentation of alert-board also set the cookies named in the section "Cookies".',
+    `The app and the documentation of ${productName} also set the cookies named in the section "Cookies".`,
     'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],
 }

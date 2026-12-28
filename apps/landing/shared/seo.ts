@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
+import { productName } from './product'
 
 import { defaultLocale, locales, pageUrl, type Settings } from './settings'
 
@@ -26,7 +27,7 @@ export function buildHead(input: HeadInput) {
   const meta = [
     { name: 'description', content: description },
     { property: 'og:type', content: 'website' },
-    { property: 'og:site_name', content: 'alert-board' },
+    { property: 'og:site_name', content: productName },
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     { property: 'og:url', content: canonical },
@@ -78,14 +79,14 @@ export function structuredData(input: HeadInput): string {
       '@type': 'WebSite',
       // One entity for each language: the address and the language differ, so the identifier does too.
       '@id': `${page}#website`,
-      name: 'alert-board',
+      name: productName,
       url: page,
       inLanguage: locale,
     },
     {
       '@type': 'SoftwareApplication',
       '@id': `${page}#software`,
-      name: 'alert-board',
+      name: productName,
       headline: title,
       description,
       url: page,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { expectVersion } from './version'
-import { expectRunTabs } from './run-tabs'
+import { expectInstall } from './install'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
@@ -35,7 +35,7 @@ for (const locale of locales) {
     await expect(buttons).toHaveCount(2)
     await expect(buttons.nth(0)).toHaveAccessibleName(locale.buttons[0]!)
     await expect(buttons.nth(1)).toHaveAccessibleName(locale.buttons[1]!)
-    await expectRunTabs(page, '')
+    await expectInstall(page)
     await expectVersion(page, locale.code)
     expect(errors).toEqual([])
     await expect(page.locator('[data-ss-any]:not(a[href*="/releases/tag/"])')).toHaveCount(0)
