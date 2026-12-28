@@ -228,6 +228,7 @@ type fixture struct {
 	bus        *events.Bus
 	// sorting, judge and model are set by sort.
 	sorting bool
+	models  *judge.Models
 	// github is the fake of the GitHub App. noApp builds a server without one.
 	github *githubStub
 	app    *github.Client
@@ -349,6 +350,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 		app = nil
 	}
 	return httpserver.New(httpserver.Options{
+		Models:  f.models,
 		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
 		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {

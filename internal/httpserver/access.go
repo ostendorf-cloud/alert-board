@@ -137,8 +137,13 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			writeForbidden(w, "The Origin header is missing.")
 			return
 		}
+		settings := strings.Contains(pattern, "/model-settings")
+		if settings && organizationID == uuid.Nil {
+			writeNotFound(w)
+			return
+		}
 		if organizationID != uuid.Nil {
-			_, err := sqlcgen.New(s.Pool).GetMembershipRole(r.Context(), sqlcgen.GetMembershipRoleParams{OrganizationID: organizationID, UserID: user.ID})
+			role, err := sqlcgen.New(s.Pool).GetMembershipRole(r.Context(), sqlcgen.GetMembershipRoleParams{OrganizationID: organizationID, UserID: user.ID})
 			// Whether the organization of another person exists is not said.
 			if db.IsNoRows(err) {
 				writeNotFound(w)
@@ -147,6 +152,19 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			if err != nil {
 				writeInternal(w, r, "checking the membership failed", err)
 				return
+			}
+			if settings {
+				w.Header().Set("Cache-Control", "no-store")
+				if writing(r.Method) && role != "owner" {
+					writeForbidden(w, "Only the organization owner can change or test models.")
+					return
+				}
+				if s.Models == nil {
+					WriteProblem(w, http.StatusServiceUnavailable, gen.Unavailable, "Model settings unavailable", "")
+					return
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+				r = r.WithContext(context.WithValue(r.Context(), modelEditorKey{}, role == "owner"))
 			}
 		}
 		// After the membership, so that another organization is not told apart from a missing one.
