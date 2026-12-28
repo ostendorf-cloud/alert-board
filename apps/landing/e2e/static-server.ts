@@ -30,7 +30,11 @@ const values: Record<string, string> = empty
       privacy_hetzner_mail: 'on',
       privacy_hetzner_database_backup_days: '30',
       model_provider_name: 'Example Model Provider',
-      model_provider_country: 'Exampleland',
+      model_provider_country_en_us: 'Ireland',
+      model_provider_country_de_de: 'Irland',
+      model_provider_transfer_country_en_us: 'United States',
+      model_provider_transfer_country_de_de: 'Vereinigte Staaten',
+      model_provider_transfer_terms_url: 'https://example.com/terms',
       operator_name: 'Example Operator',
       operator_street: 'Example Street 1',
       operator_postal_code: '12345',
@@ -44,6 +48,19 @@ const values: Record<string, string> = empty
       operator_content_responsible: 'Example Editor',
       operator_data_protection: 'privacy@example.com',
     }
+
+// Keep the operator complete so the model section stays visible in every variant.
+function providerVariant(mode: string | string[] | undefined) {
+  if (!mode) return values
+  return Object.fromEntries(
+    Object.entries(values).filter(([key]) => {
+      if (key.startsWith('model_provider_transfer_')) return false
+      if (key.startsWith('model_provider_country_')) return mode === 'country'
+      if (key === 'model_provider_name') return mode !== 'none'
+      return true
+    }),
+  )
+}
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -100,7 +117,12 @@ createServer(async (request, response) => {
   const suffix = extname(path)
   let content: Buffer | string = await readFile(path)
   if (['.html', '.js', '.css', '.json', '.txt', '.xml'].includes(suffix)) {
-    content = substitute(content.toString(), suffix, 'https://alert-board.dev', values)
+    content = substitute(
+      content.toString(),
+      suffix,
+      'https://alert-board.dev',
+      providerVariant(request.headers['x-test-provider']),
+    )
   }
   response.writeHead(status, {
     'Content-Type': types[suffix] ?? 'application/octet-stream',

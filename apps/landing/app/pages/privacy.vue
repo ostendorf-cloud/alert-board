@@ -10,14 +10,23 @@ import {
   operatorPlaceholders,
   selfHostingPlaceholder,
 } from '#ui/operator'
-import { modelProviderCountryPlaceholder, modelProviderPlaceholder } from '../legal/model-provider'
-import ModelProvider from '../legal/ModelProvider.vue'
+import {
+  modelProviderCountry,
+  modelProviderPlaceholder,
+  transferCountry,
+  transferTermsUrl,
+} from '../legal/model-provider'
 import { browserStorage, privacySections } from '../legal/text'
 
 // The shared blocks of the library with the sections of this product between them. The deployment
 // chooses the blocks on hosting, Cloudflare and mail. It can name the provider of the model and the
 // days that the database backups at Hetzner keep a deleted record.
 const { t, locale } = useI18n()
+// Match the paragraph that static-server removes when the destination is empty.
+const destinations = computed(() => {
+  const country = transferCountry[locale.value]
+  return country ? [country] : []
+})
 const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
   '/privacy',
@@ -53,12 +62,27 @@ useLegalHead(
       >
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
-        <ModelProvider
-          v-if="section.id === 'model'"
-          :locale="locale"
-          :name="modelProviderPlaceholder"
-          :country="modelProviderCountryPlaceholder"
-        />
+        <template v-if="section.id === 'model'">
+          <LegalModelProvider
+            :locale="locale"
+            :name="modelProviderPlaceholder"
+            country=""
+            :localized-country="modelProviderCountry[locale]"
+          />
+          <p
+            v-for="destination in destinations"
+            :key="destination"
+            :data-ss-any="destination"
+            data-model-transfer
+          >
+            <i18n-t keypath="privacy.transfer" scope="global">
+              <template #destination>{{ destination }}</template>
+              <template #safeguard>
+                <a :href="transferTermsUrl" class="underline">{{ t('privacy.safeguard') }}</a>
+              </template>
+            </i18n-t>
+          </p>
+        </template>
       </section>
     </div>
     <LegalLocalStorage :locale="locale">

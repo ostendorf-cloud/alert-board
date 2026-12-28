@@ -111,6 +111,8 @@
     "description": "Wer diese Website betreibt und wie du den Betreiber erreichst."
   },
   "privacy": {
+    "transfer": "Der Anbieter kann Daten für das Modell aus der EU übermitteln (mögliches Zielland: {destination}) und sieht in seinen Bedingungen, soweit erforderlich, {safeguard} vor.",
+    "safeguard": "EU-Standardvertragsklauseln",
     "title": "Datenschutzerklärung",
     "description": "Welche Daten die Startseite, die App und die Dokumentation von {productName} speichern und wohin sie gehen."
   },

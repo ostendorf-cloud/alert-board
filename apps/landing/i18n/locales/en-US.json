@@ -111,6 +111,8 @@
     "description": "Who operates this website, and how to reach the operator."
   },
   "privacy": {
+    "transfer": "The provider may transfer model data outside the EU (possible destination: {destination}) and its terms specify {safeguard} where required.",
+    "safeguard": "EU Standard Contractual Clauses",
     "title": "Privacy policy",
     "description": "What the landing page, the app and the documentation of {productName} store, and where data goes."
   },

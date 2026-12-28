@@ -73,7 +73,10 @@ operator:
   dataProtection: "privacy@example.com"
 modelProvider:
   name: "Example Model Provider"
-  country: "Exampleland"
+  country: "IE"
+  transferCountry: "US"
+  transferSafeguard: "euScc"
+  transferTermsUrl: "https://example.com/terms"
 imagePullSecrets:
   - name: registry-pull
 additionalLabels:

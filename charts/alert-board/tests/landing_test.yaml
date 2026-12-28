@@ -78,6 +78,11 @@ tests:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS }, any: true }
 
   - it: gives the switches, the operator and the provider to the image
@@ -91,7 +96,7 @@ tests:
       privacyHetznerMail: true
       privacyHetznerDatabaseBackupDays: 30
       operator: { postalCode: "EX-1", vatId: "DE000000000", contentResponsible: "Example Editor" }
-      modelProvider: { name: "Example Model Provider", country: "Exampleland" }
+      modelProvider: { name: "Example Model Provider", country: "IE" }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING, value: "true" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" } }
@@ -102,7 +107,12 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_VAT_ID, value: "DE000000000" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE, value: "Example Editor" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Exampleland" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Ireland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Irland" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL }, any: true }
 
   - it: links its own legal pages once the operator is complete, for itself and the web app
     templates:
@@ -167,3 +177,189 @@ tests:
     asserts:
       - equal: { path: 'spec.podSelector.matchLabels["app.kubernetes.io/component"]', value: landing }
       - equal: { path: 'spec.ingress[0].ports[0].port', value: http }
+
+  - it: names a provider without a country
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL }, any: true }
+
+  - it: localizes the provider and the transfer independently
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Ireland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Irland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US, value: "United States" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE, value: "Vereinigte Staaten" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL, value: "https://example.com/terms" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+
+  - it: allows a transfer without a provider country
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US, value: "United States" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE, value: "Vereinigte Staaten" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL, value: "https://example.com/terms" } }
+
+  - it: rejects country "Ireland"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { country: "Ireland" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.country" }
+
+  - it: rejects country "ie"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { country: "ie" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.country" }
+
+  - it: rejects country "I3"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { country: "I3" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.country" }
+
+  - it: rejects country "ZZ"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { country: "ZZ" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.country" }
+
+  - it: rejects transferCountry "DE"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "DE", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferCountry" }
+
+  - it: rejects transferCountry "ZZ"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "ZZ", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferCountry" }
+
+  - it: rejects transferSafeguard "other"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "other", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferSafeguard" }
+
+  - it: rejects transferTermsUrl "http://example.com"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "http://example.com" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }
+
+  - it: rejects transferTermsUrl "https://bad..host"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://bad..host" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }
+
+  - it: rejects transferTermsUrl "https://example.com:65536"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com:65536" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }
+
+  - it: rejects transferTermsUrl "https://example.com/__ss_origin__"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/__ss_origin__" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }
+
+  - it: rejects transferTermsUrl "https://example.com/%20"
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/%20" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }
+
+  - it: rejects name when missing
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.name" }
+
+  - it: rejects transferCountry when missing
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "", transferSafeguard: "euScc", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferCountry" }
+
+  - it: rejects transferSafeguard when missing
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "", transferTermsUrl: "https://example.com/terms" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferSafeguard" }
+
+  - it: rejects transferTermsUrl when missing
+    template: templates/deployment-landing.yaml
+    set:
+      landingEnabled: true
+      landingPublicUrl: "https://example.com"
+      modelProvider: { name: "Example", country: "IE", transferCountry: "US", transferSafeguard: "euScc", transferTermsUrl: "" }
+    asserts:
+      - failedTemplate: { errorPattern: "modelProvider.transferTermsUrl" }

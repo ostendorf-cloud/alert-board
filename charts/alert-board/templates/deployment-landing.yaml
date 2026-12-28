@@ -1,4 +1,5 @@
 {{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- $legalVariables := include "alert-board.legalVariables" . | trim -}}
 {{- if .Values.landingEnabled }}
 {{- $ctx := dict "root" . "component" "landing" }}
 apiVersion: apps/v1
@@ -66,7 +67,7 @@ spec:
             {{- with include "alert-board.legalLinks" . | trim }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- with include "alert-board.legalVariables" . | trim }}
+            {{- with $legalVariables }}
             {{- . | nindent 12 }}
             {{- end }}
             - name: STATIC_SERVER_BEHIND_TLS_PROXY
