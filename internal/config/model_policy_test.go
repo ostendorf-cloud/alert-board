@@ -63,3 +63,34 @@ func TestModelPolicy(t *testing.T) {
 		t.Fatal("expected safe key error")
 	}
 }
+
+func TestSharedProcessing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, recipient, country, email string
+		want                            bool
+	}{
+		{"missing location", "Example", "", "a@example.com", false},
+		{"missing recipient", " ", "DE", "a@example.com", false},
+		{"other country", "Example", "US", "a@example.com", false},
+		{"unknown owner", "Example", "DE", "", false},
+		{"different owner", "Example", "local", "b@example.com", false},
+		{"Germany", "Example", " DE ", "A@example.com", true},
+		{"local", "Example", "local", "a@example.com", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := complete()
+			env["API_AI_PROVIDER_NAME"] = tc.recipient
+			env["API_AI_PROVIDER_COUNTRY"] = tc.country
+			env["API_AI_ALLOWED_EMAILS"] = "a@example.com"
+			s, err := load(env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.ModelPolicy.AllowsShared(tc.email); got != tc.want {
+				t.Fatalf("AllowsShared = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}

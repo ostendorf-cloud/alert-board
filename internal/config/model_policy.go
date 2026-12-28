@@ -27,6 +27,12 @@ func (p ModelPolicy) AllowsOwner(email string) bool {
 	return email != "" && (p.emails == nil || p.emails[email])
 }
 
+// AllowsShared requires a named recipient and an explicit processing
+// declaration even for a private endpoint or the default Claude model.
+func (p ModelPolicy) AllowsShared(email string) bool {
+	return p.ProviderName != "" && (p.ProviderCountry == "DE" || p.ProviderCountry == "local") && p.AllowsOwner(email)
+}
+
 func (r *reader) modelPolicy() ModelPolicy {
 	p := ModelPolicy{ProviderName: strings.TrimSpace(r.value("AI_PROVIDER_NAME")), ProviderCountry: strings.TrimSpace(r.value("AI_PROVIDER_COUNTRY"))}
 	if list, ok := r.getenv(Prefix + "AI_ALLOWED_EMAILS"); ok {
