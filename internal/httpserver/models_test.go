@@ -51,6 +51,23 @@ func TestModelSettings(t *testing.T) {
 	}
 	want(t, f.send(t, call{method: http.MethodGet, path: path}), 401)
 	want(t, b.send(t, http.MethodGet, path, nil), 404)
+	for _, scope := range []string{"read", "judge"} {
+		token := a.token(t, scope)
+		response := f.send(t, call{method: http.MethodGet, path: path, bearer: token})
+		if p := decode[gen.Problem](t, response, 403); p.Code != gen.Forbidden {
+			t.Fatal("unexpected token refusal")
+		}
+	}
+	// Membership management has no endpoint yet.
+	if _, err := f.pool.Exec(ctx, "INSERT INTO memberships (organization_id,user_id,role) SELECT $1,user_id,'member' FROM memberships WHERE organization_id=$2", a.org, b.org); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []struct{ method, suffix string }{{http.MethodPut, ""}, {http.MethodDelete, ""}, {http.MethodPut, "/activation"}, {http.MethodPost, "/test"}} {
+		response := b.send(t, op.method, path+op.suffix, nil)
+		if p := decode[gen.Problem](t, response, 403); p.Code != gen.Forbidden {
+			t.Fatal("unexpected membership refusal")
+		}
+	}
 	want(t, f.send(t, call{method: http.MethodDelete, path: path, cookie: a.cookies}), 403)
 	draft := map[string]any{"country": "DE", "protocol": "openai", "endpoint": "https://model.example.org/v1", "name": "example", "retain": false, "key": "sample-private-value"}
 	test := decode[gen.ModelDiagnostic](t, a.send(t, http.MethodPost, path+"/test", map[string]any{"draft": draft}), 200)
@@ -59,6 +76,10 @@ func TestModelSettings(t *testing.T) {
 	}
 	want(t, a.send(t, http.MethodPut, path, draft), 204)
 	v := get()
+	member := decode[gen.ModelSettings](t, b.send(t, http.MethodGet, path, nil), 200)
+	if member.Edit || member.Endpoint != nil || !member.HasKey {
+		t.Fatal("member saw owner controls or private endpoint")
+	}
 	if !v.HasKey || v.Enabled || v.Selection == nil || v.Source != "own" {
 		t.Fatal("unexpected saved settings")
 	}
