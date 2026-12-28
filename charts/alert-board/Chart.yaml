@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Elastic-2.0
 apiVersion: v2
 name: alert-board
-description: The alert-board API server and web app, with the landing page and the documentation as options.
+description: The Alert Board API server and web app, with the landing page and the documentation as options.
 type: application
 # The release sets version and appVersion to the release version.
 version: 0.4.0

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import { ArrowRight } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -12,7 +14,9 @@ const links = useSiteLinks()
       <h2 id="cta" class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
         {{ t('cta.title') }}
       </h2>
-      <p class="mx-auto mt-4 max-w-xl text-lg text-muted-foreground text-pretty">{{ t('cta.text') }}</p>
+      <p class="mx-auto mt-4 max-w-xl text-lg text-muted-foreground text-pretty">
+        {{ t('cta.text', { productName }) }}
+      </p>
       <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
         <UiButton v-for="href in links.start" :key="href" as-child size="lg">
           <a :href="href">{{ t('hero.start') }}<ArrowRight aria-hidden="true" /></a>

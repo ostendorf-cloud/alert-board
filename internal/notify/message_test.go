@@ -19,7 +19,7 @@ func TestText(t *testing.T) {
 		Severity: "warning", Source: "Cluster", Started: ended.Add(-time.Hour), Ended: &ended,
 	}
 	want := "<b>Behoben: Warnung</b>\n&lt;script&gt; &amp; co\nQuelle: Cluster\nSeit: 04.03.2026, 05:00 UTC\n" +
-		"Behoben am: 04.03.2026, 06:00 UTC\n<a href=\"https://app.example.com/de-DE/alerts/00000000-0000-7000-8000-000000000001\">In alert-board öffnen</a>"
+		"Behoben am: 04.03.2026, 06:00 UTC\n<a href=\"https://app.example.com/de-DE/alerts/00000000-0000-7000-8000-000000000001\">In Alert Board öffnen</a>"
 	if diff := cmp.Diff(want, text(f, "de-DE", "https://app.example.com")); diff != "" {
 		t.Errorf("message (-want +got):\n%s", diff)
 	}
@@ -36,6 +36,16 @@ func TestValidBotToken(t *testing.T) {
 	} {
 		if got := ValidBotToken(value); got != want {
 			t.Errorf("ValidBotToken(%q) = %v", value, got)
+		}
+	}
+}
+
+func TestDisplayName(t *testing.T) {
+	t.Parallel()
+	for locale, want := range map[string]string{"en-US": "Test message from Alert Board", "de-DE": "Testnachricht von Alert Board"} {
+		w := wordsFor(locale)
+		if w.test != want || !strings.Contains(w.open, "Alert Board") {
+			t.Errorf("%s: %q, %q", locale, w.test, w.open)
 		}
 	}
 }

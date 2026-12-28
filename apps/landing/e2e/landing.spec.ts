@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { expectVersion } from './version'
-import { expectRunTabs } from './run-tabs'
+import { expectBrand, expectInstall } from './install'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 
@@ -78,7 +78,8 @@ for (const { locale, heading } of pages) {
     test('fits a phone', async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 })
       await page.goto(`/${locale}`)
-      await expectRunTabs(page, 'https://git.example.com/alert-board')
+      await expectInstall(page, locale)
+      await expectBrand(page)
       await expectAccessible(page)
     })
   })
@@ -96,8 +97,14 @@ test('takes its links from the settings', async ({ page }) => {
     'href',
     'https://example.com/privacy',
   )
-  await expect(page.getByRole('link', { name: 'Dokumentation lesen' }).first()).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Zur Helm-Anleitung' }).first()).toHaveAttribute(
     'href',
-    'https://docs.example.com/de-DE/getting-started/run-alert-board',
+    'https://docs.example.com/de-DE/getting-started/install-with-helm',
   )
+})
+
+test('the language selector names the product', async ({ request }) => {
+  const html = await (await request.get('/')).text()
+  expect(html).toContain('Alert Board')
+  expect(html).not.toMatch(/\b(mise|task)\b|--build|git clone|\{productName\}/i)
 })

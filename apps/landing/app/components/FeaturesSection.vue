@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import { Bell, HeartPulse, Layers, LayoutList, Plug, Send, TerminalSquare } from '@lucide/vue'
 
 // What the product does. The keys are written out, so the check for unused keys sees them.
@@ -21,7 +23,7 @@ const features = [
       :eyebrow="t('features.eyebrow')"
       :icon="Layers"
       :title="t('features.title')"
-      :intro="t('features.intro')"
+      :intro="t('features.intro', { productName })"
     />
     <ul class="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <li v-for="feature in features" :key="feature.title">
@@ -32,7 +34,7 @@ const features = [
             </span>
             <h3 class="text-lg leading-snug font-semibold">{{ t(feature.title) }}</h3>
           </UiCardHeader>
-          <UiCardContent class="text-muted-foreground">{{ t(feature.text) }}</UiCardContent>
+          <UiCardContent class="text-muted-foreground">{{ t(feature.text, { productName }) }}</UiCardContent>
         </UiCard>
       </li>
     </ul>

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 const { t } = useI18n()
 
 useFocusMainHeading()
@@ -13,7 +15,7 @@ useLiveEvents()
     <UiSidebarInset id="main" tabindex="-1" class="min-w-0 outline-none">
       <header class="flex h-14 items-center gap-2 border-b px-4 md:hidden">
         <CustomSidebarTrigger :label="t('nav.toggle')" />
-        <span class="font-semibold">{{ t('app.name') }}</span>
+        <span class="font-semibold">{{ productName }}</span>
       </header>
       <div class="w-full max-w-5xl flex-1 p-4 md:p-8">
         <slot />

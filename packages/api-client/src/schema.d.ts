@@ -992,7 +992,7 @@ export interface components {
         };
         /**
          * @description How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
-         *     `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+         *     `info` is for information, `unknown` means the source gave no severity that Alert Board knows.
          * @example warning
          * @enum {string}
          */

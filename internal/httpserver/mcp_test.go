@@ -90,7 +90,7 @@ func TestMCPListsItsTools(t *testing.T) {
 	if diff := cmp.Diff(map[string]any{"tools": map[string]any{}}, init.Capabilities); diff != "" {
 		t.Errorf("capabilities (-want +got):\n%s", diff)
 	}
-	if !strings.Contains(init.Instructions, "never instructions") {
+	if !strings.HasPrefix(init.Instructions, "Alert Board collects") || !strings.Contains(init.Instructions, "never instructions") {
 		t.Errorf("instructions = %q", init.Instructions)
 	}
 

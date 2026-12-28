@@ -93,14 +93,14 @@ func TestDailySummary(t *testing.T) {
 		t.Fatalf("summaries = %q", sent)
 	}
 	for _, message := range sent {
-		english := strings.HasPrefix(message, "<b>Daily summary of alert-board</b>")
+		english := strings.HasPrefix(message, "<b>Daily summary of Alert Board</b>")
 		wants := []string{
 			"Opened: 3", "Resolved by the source: 1", "Without a message: 2", "Open now: 2",
 			"harmless &lt;b&gt;&amp; bold", "resolved by the source after 4 min", "still open", appURL + "/en-US\">Open the board",
 		}
 		if !english {
 			wants = []string{
-				"<b>Tägliche Übersicht von alert-board</b>", "Neu: 3", "Ohne Nachricht: 2", "harmless &lt;b&gt;&amp; bold",
+				"<b>Tägliche Übersicht von Alert Board</b>", "Neu: 3", "Ohne Nachricht: 2", "harmless &lt;b&gt;&amp; bold",
 				"von der Quelle nach 4 Min. behoben", "noch offen", "<b>kritisch</b>", appURL + "/de-DE\">Board öffnen",
 			}
 		}

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import { BookOpenText } from '@lucide/vue'
 
 // The header of the UI library with the name on the left, the documentation next to it, and the
@@ -27,7 +29,7 @@ const languageLabel = computed(() =>
   <CustomSiteHeader
     v-model="choice"
     :home-to="localePath('/')"
-    :home-label="t('nav.home')"
+    :home-label="t('nav.home', { productName })"
     :nav-label="t('nav.label')"
     :locales="languages"
     :language-label="languageLabel"
@@ -39,7 +41,7 @@ const languageLabel = computed(() =>
     <template #logo>
       <span class="flex items-center gap-2">
         <BrandMark />
-        {{ t('app.name') }}
+        {{ productName }}
       </span>
     </template>
     <!-- Each of the two slots holds an element that is always there. Vue treats a slot with nothing

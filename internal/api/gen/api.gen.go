@@ -415,7 +415,7 @@ type Alert struct {
 	Revision int64 `json:"revision"`
 
 	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
-	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	// `info` is for information, `unknown` means the source gave no severity that Alert Board knows.
 	//
 	//
 	// Example: warning
@@ -493,7 +493,7 @@ type AlertDetail struct {
 	Revision int64 `json:"revision"`
 
 	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
-	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	// `info` is for information, `unknown` means the source gave no severity that Alert Board knows.
 	//
 	//
 	// Example: warning
@@ -945,7 +945,7 @@ type ProblemCode string
 type ProblemReason string
 
 // Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
-// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+// `info` is for information, `unknown` means the source gave no severity that Alert Board knows.
 //
 // Example: warning
 type Severity string
@@ -1114,7 +1114,7 @@ type SummaryItem struct {
 	Sent bool `json:"sent"`
 
 	// Severity How bad the source says it is. `critical` needs a person soon, `warning` should be looked at,
-	// `info` is for information, `unknown` means the source gave no severity that alert-board knows.
+	// `info` is for information, `unknown` means the source gave no severity that Alert Board knows.
 	//
 	//
 	// Example: warning

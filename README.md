@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
-    <img src=".github/assets/wordmark.svg" alt="alert-board" height="48">
+    <img src=".github/assets/wordmark.svg" alt="Alert Board" height="48">
   </picture>
 </h1>
 
@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-alert-board collects the alerts of Alertmanager and Uptime Kuma on one board. You host it yourself.
+Alert Board collects the alerts of Alertmanager and Uptime Kuma on one board. You host it yourself.
 
 - Sources push to it, so it needs no access into your network.
 - A Heartbeat opens an alert when a service stops calling.
@@ -31,7 +31,7 @@ alert-board collects the alerts of Alertmanager and Uptime Kuma on one board. Yo
 - A model reads alerts and Heartbeats with an API token, through the API or MCP.
 - With a model provider set, only the alerts that need a person send at once. The others arrive in a daily summary.
 
-Alertmanager stays the better tool for routing, inhibition and silences by label, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what alert-board leaves out.
+Alertmanager stays the better tool for routing, inhibition and silences by label, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what Alert Board leaves out.
 
 ## 🚀 Quick start
 

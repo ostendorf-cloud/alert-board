@@ -1,6 +1,6 @@
 # alert-board
 
-The alert-board API server and web app, with the landing page and the documentation as options.
+The Alert Board API server and web app, with the landing page and the documentation as options.
 
 **Homepage:** <https://github.com/ostendorf-cloud/alert-board>
 

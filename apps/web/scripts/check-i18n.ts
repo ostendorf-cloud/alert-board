@@ -15,6 +15,8 @@ import {
 } from '../../../packages/api-client/src/index.ts'
 import {
   checkFamilies,
+  checkCopy,
+  publicStrings,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -58,6 +60,7 @@ const codeFiles = (await walk(join(root, 'app'))).filter((file) => /\.(vue|ts)$/
 const sources = await Promise.all(codeFiles.map((file) => readFile(file, 'utf8')))
 
 const findings: Finding[] = [
+  ...locales.flatMap(({ name, messages }) => checkCopy(`i18n/locales/${name}.json`, messages, false)),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -73,6 +76,10 @@ const findings: Finding[] = [
     { prefix: 'board.row', values: alertStates, extra: ['lastSeen'] },
   ]),
 ]
+for (const file of ['shared/product.ts']) {
+  const source = await readFile(join(root, file), 'utf8')
+  findings.push(...checkCopy(file, publicStrings(file, source), false))
+}
 const defined = new Set(sourceKeys)
 codeFiles.forEach((file, index) => {
   const text = sources[index] ?? ''
@@ -82,6 +89,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Public copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',
