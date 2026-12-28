@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostendorf-cloud/alert-board/internal/product"
-
 	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/product"
 )
 
 // facts is what one message says.

@@ -12,13 +12,12 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/ostendorf-cloud/alert-board/internal/product"
-
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/product"
 )
 
 const (

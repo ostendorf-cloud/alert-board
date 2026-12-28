@@ -10,7 +10,6 @@ import (
 	"unicode/utf16"
 
 	"github.com/ostendorf-cloud/alert-board/internal/product"
-
 	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
 
