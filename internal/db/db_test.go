@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	ai "github.com/ostendorf-cloud/ai-go"
 	"github.com/pressly/goose/v3"
 
 	"github.com/ostendorf-cloud/alert-board/internal/db"
@@ -232,5 +233,81 @@ func TestModelSettingsUpgrade(t *testing.T) {
 	migrate(true)
 	if queued() != nil {
 		t.Fatal("restored consent for changed request")
+	}
+}
+
+func TestInstallRuntime(t *testing.T) {
+	ctx := t.Context()
+	url := dbtest.New(t)
+	owner, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	install := func(role string) error { return db.Install(ctx, url, role, slog.New(slog.DiscardHandler)) }
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role := "runtime_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	if err := install(role); err == nil {
+		t.Fatal("missing login accepted")
+	}
+	exec("CREATE ROLE " + role + " LOGIN BYPASSRLS")
+	if err := install(role); err == nil {
+		t.Fatal("BYPASSRLS accepted")
+	}
+	exec("ALTER ROLE " + role + " NOBYPASSRLS")
+	if err := install(role); err != nil {
+		t.Fatal(err)
+	}
+	exec("REVOKE SELECT ON ai_models FROM " + role)
+	if err := install(role); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := owner.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "SET ROLE "+role); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{"SELECT 1 FROM ai_go_version", "SELECT 1 FROM goose_db_version", "CREATE TABLE forbidden(i int)", "DELETE FROM ai_reservations", "DELETE FROM ai_subject_totals", "DELETE FROM ai_operator_totals"} {
+		if _, err := conn.Exec(ctx, stmt); err == nil {
+			t.Errorf("runtime allowed %s", stmt)
+		}
+	}
+	if _, err := conn.Exec(ctx, `SET ai.subject_id='one';
+ INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key) VALUES('one','openai','https://example.org/v1','sample','opaque');
+ SET ai.subject_id='two'`); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := conn.QueryRow(ctx, "SELECT count(*) FROM ai_models").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("other subject sees %d models, err %v", n, err)
+	}
+	for range 2 {
+		if err := ai.Down(ctx, owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := conn.Exec(ctx, "SELECT 1 FROM ai_rollback.ai_models"); err == nil {
+		t.Fatal("runtime can read rollback")
+	}
+	if err := install(role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "SET ai.subject_id='one'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(ctx, "SELECT count(*) FROM ai_models WHERE sealed_key='opaque'").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("restored %d models, err %v", n, err)
+	}
+	exec("ALTER TABLE organizations OWNER TO " + role)
+	if err := install(role); err == nil {
+		t.Fatal("table owner accepted")
 	}
 }
