@@ -1,8 +1,5 @@
 {
   "appVersion": { "release": "Versionshinweise für Version {version}", "dev": "Entwicklungsversion" },
-  "app": {
-    "name": "alert-board"
-  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -367,7 +364,7 @@
     "lastError": "Am {time} konnte eine Nachricht nicht gesendet werden:",
     "empty": {
       "title": "Noch keine Kanäle",
-      "text": "Füge einen Telegram-Chat hinzu, damit alert-board dich erreicht."
+      "text": "Füge einen Telegram-Chat hinzu, damit {productName} dich erreicht."
     },
     "field": {
       "nameHint": "Wer den Chat liest, zum Beispiel Bereitschaft.",

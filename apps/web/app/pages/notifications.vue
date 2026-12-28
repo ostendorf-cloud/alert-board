@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { productName } from '../../shared/product'
+
 import { CircleAlert, Plus } from '@lucide/vue'
 import type { Channel, Language } from '@alert-board/api-client'
 
@@ -130,7 +132,7 @@ const languageName = (code: string) =>
     :status="status"
     :error="query.error.value"
     :empty-title="t('channels.empty.title')"
-    :empty-text="t('channels.empty.text')"
+    :empty-text="t('channels.empty.text', { productName })"
     @retry="query.refetch()"
   >
     <template #filters>

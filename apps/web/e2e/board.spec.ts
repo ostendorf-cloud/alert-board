@@ -33,6 +33,8 @@ test.describe('without a session', () => {
   test('every page leads to the sign-in, and the sign-in to the board', async ({ page }) => {
     await page.goto('/en-US/sources')
     await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+    await expect(page.getByText('Alert Board', { exact: true })).toBeVisible()
+    await expect(page).toHaveTitle(/Alert Board$/)
     await expect(page.getByRole('link', { name: 'Imprint' })).toBeVisible()
     await expectVersion(page)
     await expectAccessible(page)
@@ -43,6 +45,8 @@ test.describe('without a session', () => {
 
   test('a refused sign-in says why, in German', async ({ page }) => {
     await page.goto('/de-DE/sign-in?error=not_allowed')
+    await expect(page).toHaveTitle(/Alert Board$/)
+    await expect(page.getByText('Alert Board', { exact: true })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('Diese E-Mail-Adresse ist hier nicht erlaubt')
     await expectAccessible(page)
   })
@@ -55,6 +59,8 @@ test.describe('board', () => {
 
   test('groups open alerts by source with the critical ones first', async ({ page }) => {
     await page.goto('/en-US')
+    await expect(page).toHaveTitle(/Alert Board$/)
+    await expect(page.getByRole('complementary')).toContainText('Alert Board')
     const groups = page.getByRole('main').getByRole('heading', { level: 2 })
     await expect(groups).toHaveText([/Cluster/, /Nightly backup/, /Websites/])
     const cluster = page.getByRole('region', { name: /Cluster/ }).getByRole('listitem')

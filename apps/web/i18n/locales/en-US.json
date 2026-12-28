@@ -1,8 +1,5 @@
 {
   "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
-  "app": {
-    "name": "alert-board"
-  },
   "a11y": {
     "skip": "Skip to content"
   },
@@ -367,7 +364,7 @@
     "lastError": "A message failed {time}:",
     "empty": {
       "title": "No channels yet",
-      "text": "Add a Telegram chat, so that alert-board can reach you."
+      "text": "Add a Telegram chat, so that {productName} can reach you."
     },
     "field": {
       "nameHint": "Name who reads the chat, for example On call.",
