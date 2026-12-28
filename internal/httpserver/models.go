@@ -5,6 +5,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -131,6 +132,9 @@ func (a *api) ActivateModel(ctx context.Context, r gen.ActivateModelRequestObjec
 }
 
 func (a *api) TestModel(ctx context.Context, r gen.TestModelRequestObject) (gen.TestModelResponseObject, error) {
+	if ok, _ := a.limits.testModel.Allow(r.OrganizationId.String()); !ok {
+		return gen.TestModel429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests, gen.RateLimited, "Too many requests", "")), nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	draft, id := r.Body.Draft, r.Body.Selection

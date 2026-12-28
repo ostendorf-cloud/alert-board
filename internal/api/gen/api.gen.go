@@ -5549,6 +5549,20 @@ func (response TestModel413ApplicationProblemPlusJSONResponse) VisitTestModelRes
 	return err
 }
 
+type TestModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response TestModel429ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestModel503ApplicationProblemPlusJSONResponse Problem
 
 func (response TestModel503ApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {

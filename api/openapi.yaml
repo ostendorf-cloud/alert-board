@@ -229,7 +229,7 @@ paths:
       operationId: testModel
       tags: [account]
       summary: Check schema support
-      description: Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes.
+      description: Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes. Each server process allows 10 tests per minute per organization across drafts and saved models.
       requestBody:
         required: true
         content:
@@ -247,6 +247,7 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/alerts:
     parameters:

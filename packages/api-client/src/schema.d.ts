@@ -180,7 +180,7 @@ export interface paths {
         put?: never;
         /**
          * Check schema support
-         * @description Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes.
+         * @description Only the owner can request one potentially billable synthetic test. No alert is sent and no setting changes. Each server process allows 10 tests per minute per organization across drafts and saved models.
          */
         post: operations["testModel"];
         delete?: never;
@@ -2213,6 +2213,7 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };

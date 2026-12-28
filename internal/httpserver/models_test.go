@@ -88,6 +88,18 @@ func TestModelSettings(t *testing.T) {
 	if !get().Enabled || recorder.calls != 1 {
 		t.Fatal("activation failed or sent a request")
 	}
+	// The draft above and saved model tests share one allowance.
+	saved := map[string]any{"selection": v.Selection}
+	for range 9 {
+		want(t, a.send(t, http.MethodPost, path+"/test", saved), 200)
+	}
+	for _, body := range []map[string]any{saved, {"draft": draft}} {
+		response := a.send(t, http.MethodPost, path+"/test", body)
+		if p := decode[gen.Problem](t, response, 429); p.Code != gen.RateLimited || recorder.calls != 10 {
+			t.Fatalf("got %s and %d provider calls", p.Code, recorder.calls)
+		}
+	}
+	want(t, b.send(t, http.MethodPost, b.path("model-settings/test"), map[string]any{"draft": draft}), 200)
 	f.models.Key = ai.NewSecret(strings.Repeat("y", 32))
 	if unavailable := get(); unavailable.Enabled || !unavailable.OwnSaved || unavailable.Selection != nil {
 		t.Fatal("unreadable key authorized a recipient")
