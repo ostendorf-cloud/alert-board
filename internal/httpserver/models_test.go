@@ -134,3 +134,48 @@ func TestSharedKeylessCheck(t *testing.T) {
 		t.Fatalf("budget: %s", d.Result)
 	}
 }
+
+func TestSortingKeepsRecipientsSeparate(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	limit := int64(10000)
+	f.models.Config.AllowOwn = true
+	f.models.Key = ai.NewSecret(strings.Repeat("x", 32))
+	f.models.Admission.OwnLimit = &limit
+	input, output := 9000, 100
+	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"sample","related":"[]"}`}}
+	script := &ai.Script{Steps: []ai.Step{step, step}}
+	f.models.Config.Executor = script
+	a, own := f.board(t)
+	b := f.signIn(t, grace)
+	shared := b.source(t, "alertmanager", true)
+	path := a.path("model-settings")
+	draft := map[string]any{"country": "CA", "protocol": "openai", "endpoint": "https://model.example.org/v1", "name": "custom", "retain": false, "key": "example"}
+	want(t, a.send(t, http.MethodPut, path, draft), 204)
+	v := decode[gen.ModelSettings](t, a.send(t, http.MethodGet, path, nil), 200)
+	if v.Source != "own" || v.Enabled || !v.SharedEligible || v.Country == nil || *v.Country != "CA" {
+		t.Fatal("unexpected recipient disclosure")
+	}
+	want(t, a.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: true, Selection: v.Selection}), 204)
+	send := func(src gen.SourceSecret, title string) {
+		t.Helper()
+		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), 204)
+	}
+	send(own, "one")
+	f.judgeDue(t)
+	send(own, "over budget")
+	f.judgeDue(t)
+	send(shared, "two")
+	f.judgeDue(t)
+	send(own, "waiting")
+	f.models.Config.AllowOwn = false
+	f.judgeDue(t)
+	f.sendDue(t)
+	f.wantSent(t, "opened over budget", "opened waiting")
+	if len(script.Calls) != 2 || script.Calls[0].Source != ai.Own || script.Calls[0].Model.Name != "custom" || script.Calls[1].Source != ai.Operator || script.Calls[1].Model.Name != "test-model" {
+		t.Fatal("unexpected model dispatch")
+	}
+	if tokens, calls := f.usage(t); tokens != 18200 || calls != 2 {
+		t.Fatalf("charged %d for %d calls", tokens, calls)
+	}
+}
