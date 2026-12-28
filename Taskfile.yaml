@@ -479,7 +479,7 @@ tasks:
   build:docs:
     desc: Build the documentation site as static files in apps/docs/.output/public, with the placeholders of its image
     run: once
-    deps: [install:web]
+    deps: [prepare:docs]
     dotenv: [build/docs/build.env]
     cmds:
       - pnpm --filter @alert-board/docs exec nuxt generate
@@ -521,10 +521,10 @@ tasks:
       - "{{.ENGINE}} build --file build/docs/Containerfile --build-arg VERSION={{.VERSION}} --tag localhost/alert-board-docs:dev ."
 
   check:docs-build:
-    desc: The documentation site builds as static files with the placeholders of its image
+    desc: Build the static documentation site with image placeholders and check both localized footers in the generated HTML
     cmds:
       - task: build:docs
-      - pnpm --filter @alert-board/docs exec node --test tests/footer.test.ts
+      - pnpm --filter @alert-board/docs exec node --test tests/footer.build.ts
 
   check:docs-i18n:
     desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
@@ -534,7 +534,7 @@ tasks:
 
   check:docs-lint:
     desc: ESLint of the documentation app
-    deps: [build:docs]
+    deps: [prepare:docs]
     cmds:
       - pnpm --filter @alert-board/docs exec eslint .
 
@@ -545,14 +545,14 @@ tasks:
       - pnpm --filter @alert-board/docs exec node scripts/check-links.ts
 
   check:docs-test:
-    desc: Tests of the checks of the documentation app
-    deps: [build:docs]
+    desc: Run the documentation source tests without building the site
+    deps: [install:web]
     cmds:
       - pnpm --filter @alert-board/docs exec node --test tests/*.test.ts
 
   check:docs-typecheck:
     desc: Type check of the scripts of the documentation app
-    deps: [build:docs]
+    deps: [install:web]
     cmds:
       - pnpm --filter @alert-board/docs exec tsc -p .
 
