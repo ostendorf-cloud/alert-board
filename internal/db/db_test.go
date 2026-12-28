@@ -297,6 +297,9 @@ func TestInstallRuntime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := conn.Exec(ctx, "SELECT 1 FROM ai_budget_rollback.ai_reservations"); err == nil {
+		t.Fatal("runtime can read archived reservations")
+	}
 	if _, err := conn.Exec(ctx, "SELECT 1 FROM ai_rollback.ai_models"); err == nil {
 		t.Fatal("runtime can read rollback")
 	}
