@@ -521,10 +521,10 @@ tasks:
       - "{{.ENGINE}} build --file build/docs/Containerfile --build-arg VERSION={{.VERSION}} --tag localhost/alert-board-docs:dev ."
 
   check:docs-build:
-    desc: Build the static documentation site with image placeholders and check both localized footers in the generated HTML
+    desc: Build the static documentation site with image placeholders and check the localized footers and the redirect pages in the generated HTML
     cmds:
       - task: build:docs
-      - pnpm --filter @alert-board/docs exec node --test tests/footer.build.ts
+      - pnpm --filter @alert-board/docs exec node --test tests/*.build.ts
 
   check:docs-i18n:
     desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
