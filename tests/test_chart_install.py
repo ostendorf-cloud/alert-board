@@ -232,11 +232,12 @@ class PolicyTest(unittest.TestCase):
 
 class SignInTest(unittest.TestCase):
     def test_sends_the_host_that_the_server_answers_to(self) -> None:
-        # The server answers the host of publicUrl with its port only, else with 421.
+        # The accounts belong to the origin of appUrl. Another one gets 403.
         arguments = chart_install.install_arguments()
-        public = next(a for a in arguments if a.startswith("publicUrl=")).split("=", 1)[1]
+        app = next(a for a in arguments if a.startswith("appUrl=")).split("=", 1)[1]
         command = chart_install.sign_in_step("kubeconfig").command
-        self.assertIn(f"Host: {urlsplit(public).netloc}", command)
+        self.assertIn(f"Host: {urlsplit(app).netloc}", command)
+        self.assertIn(f"Origin: {app}", command)
 
 
 class AddressesTest(unittest.TestCase):

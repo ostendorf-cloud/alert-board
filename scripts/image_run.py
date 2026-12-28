@@ -65,6 +65,7 @@ SETTINGS = {
     "API_OIDC_CLIENT_SECRET": "check",
     "API_ALLOWED_EMAILS": "user@example.com",
     "API_SECRETS_ENCRYPTION_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "API_TOTP_KEY": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
 }
 
 
@@ -309,6 +310,10 @@ PORTS = {
 }
 
 
+# The web app forwards it to the API, so it also proves that both have one address.
+SIGN_IN_PATH = "/v1/sessions/oidc/start"
+
+
 def compose_environment() -> dict[str, str]:
     # Keep local settings and other Compose projects out of this check.
     env = {
@@ -345,15 +350,24 @@ def compose_command(compose: str, action: str) -> list[str]:
 
 
 def probe(url: str) -> tuple[int, str]:
-    """Read the login redirect without following it or logging its query."""
+    """Reads one address. A sign-in is started like the web app does it, and only the address of
+    the provider is returned, never the query with its one-time values."""
     target = urlsplit(url)
     connection = HTTPConnection(target.netloc, timeout=3)
     try:
-        connection.request("GET", target.path)
+        if target.path != SIGN_IN_PATH:
+            connection.request("GET", target.path)
+            with connection.getresponse() as response:
+                return response.status, response.read(4096).decode(errors="replace")
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": f"{target.scheme}://{target.netloc}",
+        }
+        body = json.dumps({"provider": "sso", "redirect": True})
+        connection.request("POST", target.path, body, headers)
         with connection.getresponse() as response:
-            if response.status == 302:
-                return response.status, response.getheader("Location", "").partition("?")[0]
-            return response.status, response.read(4096).decode(errors="replace")
+            answer = json.loads(response.read(4096)) if response.status == 200 else {}
+            return response.status, str(answer.get("authorization_url", "")).partition("?")[0]
     finally:
         connection.close()
 
@@ -373,7 +387,7 @@ def wait_for_stack(
     checks = [
         ("API readiness", api + "/readyz", 200, '{"status":"ready"}'),
         ("web app", web + "/", 200, None),
-        ("local sign-in", api + "/v1/auth/login", 302, stub + "/authorize"),
+        ("local sign-in", web + SIGN_IN_PATH, 200, stub + "/authorize"),
     ]
     deadline = clock() + 90
     for name, url, status, expected in checks:

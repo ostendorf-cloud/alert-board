@@ -36,7 +36,7 @@ spec:
         - name: migrate
           image: {{ include "alert-board.image" . | quote }}
           imagePullPolicy: {{ .Values.imagePullPolicy }}
-          args: ["migrate"]
+          args: ["migrate"{{ if .Values.migrationActivateAccounts }}, "--activate-accounts"{{ end }}]
           {{- with include "alert-board.securityContext" . }}
           securityContext:
             {{- . | nindent 12 }}

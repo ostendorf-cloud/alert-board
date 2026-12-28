@@ -60,7 +60,7 @@ Kubernetes: `>=1.30.0-0`
 | aiSealingKeySecretName | string | `""` | Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`). |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
-| appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
+| appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. Its host has to forward `/v1/` to the Service of the API, as the Ingress and the HTTPRoute of this chart do. |
 | databaseRuntimeRole | string | `""` | Existing PostgreSQL login used by the API. The migration Job grants it access. |
 | databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required. |
@@ -101,7 +101,7 @@ Kubernetes: `>=1.30.0-0`
 | ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
 | ingressEnabled | bool | `false` | Create an Ingress. It needs `ingressHost`. |
 | ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
-| ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`. |
+| ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`. The host of the web app always sends `/v1` to the API. |
 | ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | landingBehindTlsProxy | bool | `true` | A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | landingDocsUrl | string | `""` | Address of the documentation, which the landing page links. Empty means the documentation of this chart when `docsEnabled` is on, else the default of the image. |
@@ -118,6 +118,7 @@ Kubernetes: `>=1.30.0-0`
 | landingResources | object | `{}` | Resources of the landing page container. |
 | landingServicePort | int | `8080` | Port of the Service of the landing page. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
+| migrationActivateAccounts | bool | `false` | Move the users of a version before 0.7.0 to the shared accounts, once. Scale the API to 0 pods first: the Job refuses while the old version is connected. A new installation does not need it. |
 | migrationDatabaseUrlSecretKey | string | `"url"` | Key of the owner's URL in the migration Secret. |
 | migrationDatabaseUrlSecretName | string | `""` | Existing Secret with the database owner's URL. Only the migration Job reads it. |
 | migrationDeadlineSeconds | int | `240` |  |
@@ -134,10 +135,11 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | nodeSelector | object | `{}` | Node selector of the pod. |
-| oidcClientId | string | `""` | Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. |
+| oidcClientId | string | `""` | Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/oidc/sso/callback`. |
 | oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required. |
 | oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required. |
+| oidcName | string | `"SSO"` | Name of the provider on the sign-in button (`API_OIDC_NAME`). |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.country | string | `""` | Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
@@ -175,6 +177,8 @@ Kubernetes: `>=1.30.0-0`
 | summaryTime | string | `"08:00"` | Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Applies to shared and organization models. |
 | tolerations | list | `[]` | Tolerations of the pod. |
 | topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
+| totpKeySecretKey | string | `"key"` | Key in that Secret. |
+| totpKeySecretName | string | `""` | Name of the existing Secret that holds the key that encrypts the secrets of authenticator apps (`API_TOTP_KEY`), 32 random bytes in base64, not the ones of `encryptionKeySecretName`. Required. |
 | trustedProxyHeader | string | `""` | Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |
 | webBehindTlsProxy | bool | `true` | A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | webEnabled | bool | `true` | Install the web app. |
@@ -187,3 +191,4 @@ Kubernetes: `>=1.30.0-0`
 | webReplicaCount | int | `1` | Number of web app pods. |
 | webResources | object | `{}` | Resources of the web app container. |
 | webServicePort | int | `8080` | Port of the Service of the web app. |
+| webauthnRpId | string | `""` | Domain that passkeys belong to (`API_WEBAUTHN_RP_ID`): the host of `appUrl` or a domain above it. Empty means the host of `appUrl`. A changed domain makes every existing passkey useless. |

@@ -79,11 +79,14 @@ SECRETS = {
     "alert-board-owner": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
     "alert-board-oidc": "clientSecret=alert-board-local-secret",
     "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "alert-board-totp": "key=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
     "alert-board-model-key": "sealingKey=" + base64.b64encode(bytes(range(32))).decode("ascii"),
 }
 
 # The public address of the API in this installation. The server answers requests for its host only.
 PUBLIC_HOST = "localhost:8080"
+# The address of the web app, which the accounts belong to.
+APP_HOST = "localhost:3000"
 
 Runner = Callable[[Sequence[str]], int]
 Capture = Callable[[Sequence[str]], tuple[int, str]]
@@ -181,7 +184,7 @@ def install_arguments() -> list[str]:
         **{f"operator.{key}": value for key, value in OPERATOR.items()},
         # The stub has no TLS, which the server accepts with a public address on loopback only.
         "publicUrl": f"http://{PUBLIC_HOST}",
-        "appUrl": "http://localhost:3000",
+        "appUrl": f"http://{APP_HOST}",
         "oidcIssuer": "http://oidc-stub:8090",
         "oidcClientId": "alert-board-local",
         "allowedEmails[0]": "user@example.com",
@@ -190,6 +193,7 @@ def install_arguments() -> list[str]:
         "databaseRuntimeRole": "board_runtime",
         "oidcClientSecretName": "alert-board-oidc",
         "encryptionKeySecretName": "alert-board-key",
+        "totpKeySecretName": "alert-board-totp",
     }
     arguments: list[str] = []
     for key, value in values.items():
@@ -308,9 +312,10 @@ def sign_in_step(kubeconfig: str) -> Step:
             "kubectl", "--kubeconfig", kubeconfig, "run", "sign-in", "--namespace", NAMESPACE,
             "--rm", "--stdin", "--restart=Never", "--image", CURL_IMAGE,
             "--image-pull-policy=Never", "--command", "--", "curl", "--silent", "--show-error",
-            "--retry", "10", "--retry-all-errors", "--header", f"Host: {PUBLIC_HOST}",
-            "--output", "/dev/null", "--write-out", "%{redirect_url}",
-            f"http://{RELEASE}:8080/v1/auth/login",
+            "--retry", "10", "--retry-all-errors", "--header", f"Host: {APP_HOST}",
+            "--header", f"Origin: http://{APP_HOST}", "--header", "Content-Type: application/json",
+            "--data", '{"provider":"sso","redirect":true}',
+            f"http://{RELEASE}:8080/v1/sessions/oidc/start",
         ],
         contains="http://oidc-stub.test/authorize",
     )  # fmt: skip

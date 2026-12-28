@@ -12,8 +12,15 @@ The landing page is configured for {{ include "alert-board.landingUrl" . }}.
 {{- if .Values.docsEnabled }}
 The documentation is configured for {{ include "alert-board.docsUrl" . }}.
 {{- end }}
-The redirect URI of the sign-in at your OpenID Connect provider is {{ include "alert-board.publicUrl" . }}/v1/auth/callback
+The redirect URI of the sign-in at your OpenID Connect provider is {{ include "alert-board.appUrl" . }}/v1/oidc/sso/callback
+{{- if .Values.githubAppSlug }}
+The callback URL of the GitHub App is {{ include "alert-board.appUrl" . }}/v1/github/callback
+{{- end }}
+{{- if .Values.migrationActivateAccounts }}
+The users are on the shared accounts now. Set migrationActivateAccounts back to false.
+{{- end }}
 {{- if not (or .Values.ingressEnabled .Values.httpRouteEnabled) }}
 
 The chart created no Ingress and no HTTPRoute. Route a host to each Service of the release yourself.
+Send the path /v1/ of the web app host to the Service {{ include "alert-board.fullname" . }}.
 {{- end }}
