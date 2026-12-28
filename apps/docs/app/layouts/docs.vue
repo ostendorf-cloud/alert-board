@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
-<!-- Based on the Duxt 0.25 layout. See Duxt-LICENSE.txt. -->
+<!-- Based on the Duxt 0.29 layout. See Duxt-LICENSE.txt. -->
 <script setup lang="ts">
 const { data: navigation } = await useDuxtNavigation()
 
@@ -12,7 +12,8 @@ provide(
   computed(() => visible.value && poweredBy.value),
 )
 
-const headerOffset = '3.75rem'
+// A pinned announcement above the header takes its height from the same space.
+const headerOffset = 'calc(3.75rem + var(--duxt-announcement-height, 0px))'
 </script>
 
 <template>

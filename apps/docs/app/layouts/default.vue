@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
-<!-- Based on the Duxt 0.25 layout. See Duxt-LICENSE.txt. -->
+<!-- Based on the Duxt 0.29 layout. See Duxt-LICENSE.txt. -->
 
 <template>
   <div class="flex min-h-[100dvh] flex-col bg-background text-foreground">

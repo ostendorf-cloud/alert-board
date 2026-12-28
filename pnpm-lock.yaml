@@ -22,11 +22,11 @@ importers:
         specifier: 1.2.107
         version: 1.2.107
       '@kirchdev/duxt':
-        specifier: 0.25.0
-        version: 0.25.0(9a8ae5767719c4b47ecbcb70c6141791)
+        specifier: 0.29.0
+        version: 0.29.0(ba6aee7fa36a92cd49a50047312dd2c8)
       '@kirchdev/duxt-api-reference':
-        specifier: 0.23.0
-        version: 0.23.0(5bdd917f0100bb1405f4811570ef7a63)
+        specifier: 0.29.0
+        version: 0.29.0(025300c5f33ebaaa58e8a3ed12f6db42)
       '@ostendorf-cloud/ui':
         specifier: 0.11.0
         version: 0.11.0(968e4980b90875b7809fdece52df123e)
@@ -680,6 +680,18 @@ packages:
     peerDependencies:
       vue: '>=3.3.0'
 
+  '@fontsource-variable/geist@5.3.1':
+    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
+
+  '@fontsource-variable/inter@5.3.2':
+    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1':
+    resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
+
+  '@fontsource/noto-sans-hebrew@5.3.1':
+    resolution: {integrity: sha512-Rd/EtsNcgRZcemhBIuJcKQs8xVjkulaV2YHW+75dS37fA4Q+ASw82++JuM+9WVWjjUqMb3JphGnYosh5V05ryw==}
+
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
     engines: {node: '>=20'}
@@ -1017,16 +1029,16 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kirchdev/duxt-api-reference@0.23.0':
-    resolution: {integrity: sha512-ZXewlySgOPxQn29Xt1Om25tIBAyAB40jxLVIdknoVDVR10bV2tXkXQI/mmGUb7e5hzoYHIo4ngFoC04u1CFBRg==}
+  '@kirchdev/duxt-api-reference@0.29.0':
+    resolution: {integrity: sha512-ZpYVPRkMvVd/XVtXpJSf0eJMIZ8+zF2/g16fsgZzPGrmRa1XP0tbHjVzg1gAivBLPonXtuJCOHXIRr90WlgjUg==}
     engines: {node: '>=24.15.0'}
     peerDependencies:
       '@kirchdev/duxt': '>=0.15.0 <1'
       nuxt: ^4.0.0
       vue: ^3.5.0
 
-  '@kirchdev/duxt@0.25.0':
-    resolution: {integrity: sha512-8Ppk+XRjpxQgPswkRIXMFedfXCJx++U2NA6YirOaFlA7jdafQkppEMhwJvhL7rwGZckE1g8/7REk+3J1eeTxpA==}
+  '@kirchdev/duxt@0.29.0':
+    resolution: {integrity: sha512-lMs3tvqinA3qEGq15DfQ/wqHbTz4/D+8/EMh+jL7NzLgI+PYLOlswesyUBNT88mXNmlMNhFjoMXMITw4Aydxrw==}
     engines: {node: '>=24.15.0'}
     hasBin: true
     peerDependencies:
@@ -8142,6 +8154,14 @@ snapshots:
       '@floating-ui/utils': 0.2.13
       vue: 3.5.46(typescript@5.9.3)
 
+  '@fontsource-variable/geist@5.3.1': {}
+
+  '@fontsource-variable/inter@5.3.2': {}
+
+  '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
+
+  '@fontsource/noto-sans-hebrew@5.3.1': {}
+
   '@hono/node-server@2.1.13(hono@4.13.27)':
     dependencies:
       hono: 4.13.27
@@ -8423,7 +8443,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kirchdev/duxt-api-reference@0.23.0(5bdd917f0100bb1405f4811570ef7a63)':
+  '@kirchdev/duxt-api-reference@0.29.0(025300c5f33ebaaa58e8a3ed12f6db42)':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.2
@@ -8432,7 +8452,7 @@ snapshots:
       '@codemirror/lint': 6.9.8
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.3
-      '@kirchdev/duxt': 0.25.0(9a8ae5767719c4b47ecbcb70c6141791)
+      '@kirchdev/duxt': 0.29.0(ba6aee7fa36a92cd49a50047312dd2c8)
       '@lezer/highlight': 1.2.5
       '@vueuse/core': 15.1.0(vue@3.5.46(typescript@5.9.3))
       nuxt: 4.7.1(@babel/plugin-syntax-jsx@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@oxc-project/types@0.163.0)(@pinia/colada@2.0.3(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3)))(@types/node@26.6.12)(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(bare-buffer@3.7.4)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))(giget@3.3.2)(lightningcss@1.33.0)(mlly@1.8.2)(optionator@0.9.4)(oxc-parser@0.163.0)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(rolldown@1.5.1)(rollup-plugin-visualizer@7.3.0(rolldown@1.5.1)(rollup@4.71.1))(rollup@4.71.1)(srvx@1.0.11)(supports-color@10.2.2)(terser@5.51.4)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vue-tsc@3.4.3(typescript@5.9.3))(yaml@2.9.1)
@@ -8440,8 +8460,12 @@ snapshots:
       vue: 3.5.46(typescript@5.9.3)
       yaml: 2.9.1
 
-  '@kirchdev/duxt@0.25.0(9a8ae5767719c4b47ecbcb70c6141791)':
+  '@kirchdev/duxt@0.29.0(ba6aee7fa36a92cd49a50047312dd2c8)':
     dependencies:
+      '@fontsource-variable/geist': 5.3.1
+      '@fontsource-variable/inter': 5.3.2
+      '@fontsource/ibm-plex-sans-arabic': 5.3.1
+      '@fontsource/noto-sans-hebrew': 5.3.1
       '@iconify-json/flag': 1.2.18
       '@iconify-json/lucide': 1.2.168
       '@iconify-json/simple-icons': 1.2.107
@@ -8474,6 +8498,7 @@ snapshots:
       nuxt-seo-utils: 9.2.1(398572c6e5dff70d6496f23893019bc5)
       nuxt-site-config: 5.2.0(fa36ebf14b1d6258992992bec71ff391)
       parse5: 8.1.1
+      playwright-core: 1.66.1
       reka-ui: 2.12.0(vue@3.5.46(typescript@5.9.3))
       satori: 0.64.3
       shadcn-nuxt: 2.9.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(magicast@0.5.5)
@@ -8547,7 +8572,6 @@ snapshots:
       - oxc-parser
       - petite-vue-i18n
       - pinia
-      - playwright-core
       - rolldown
       - rollup
       - secure-exec
