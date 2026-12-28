@@ -10,12 +10,23 @@ const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 // The documentation site of alert-board. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
 export default defineNuxtConfig({
+  vite: { define: { 'process.env.APP_VERSION': JSON.stringify(process.env.VERSION?.trim() || 'dev') } },
+  // Duxt registers its own shadcn components. Only use the custom components of the UI layer.
+  hooks: {
+    'components:dirs'(dirs) {
+      for (const dir of dirs) {
+        if (typeof dir !== 'string' && dir.path.endsWith('/@ostendorf-cloud/ui/app/components')) {
+          dir.pattern = 'custom/**/*.vue'
+        }
+      }
+    },
+  },
   appConfig: {
     duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference', '@ostendorf-cloud/ui'],
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   telemetry: false,
@@ -35,7 +46,8 @@ export default defineNuxtConfig({
   // writes the file from server/routes/robots.txt.ts. The module refuses to generate a robots.txt
   // under a base path and logs an error while the app writes its own, so it is switched off.
   robots: { robotsTxt: false },
-  nitro: { prerender: { routes: ['/robots.txt'] } },
+  // Bound simultaneous preview image renders so they finish within the renderer timeout.
+  nitro: { prerender: { concurrency: 4, routes: ['/robots.txt'] } },
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
