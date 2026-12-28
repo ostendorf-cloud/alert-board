@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/auth"
 )
 
 func TestSignIn(t *testing.T) {
@@ -29,7 +30,8 @@ func TestSignIn(t *testing.T) {
 		t.Errorf("a second sign-in made another organization")
 	}
 	for _, c := range p.cookies {
-		if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || !strings.HasPrefix(c.Name, "__Host-") {
+		// The page reads the CSRF value to send it back.
+		if c.HttpOnly == (c.Name == csrfCookie) || !c.Secure || c.SameSite != http.SameSiteLaxMode || !strings.HasPrefix(c.Name, "__Host-") {
 			t.Errorf("cookie = %+v", c)
 		}
 	}
@@ -41,7 +43,7 @@ func TestSignIn(t *testing.T) {
 	want(t, p.send(t, http.MethodGet, "/v1/me", nil), http.StatusUnauthorized)
 
 	q := f.signIn(t, ada)
-	want(t, q.send(t, http.MethodPost, "/v1/auth/logout", nil), http.StatusNoContent)
+	want(t, q.send(t, http.MethodDelete, "/v1/sessions/current", nil), http.StatusNoContent)
 	want(t, q.send(t, http.MethodGet, "/v1/me", nil), http.StatusUnauthorized)
 }
 
@@ -56,45 +58,52 @@ func TestSignInRefusals(t *testing.T) {
 	delete(noSubject, "sub")
 	blankSubject := claims(ada)
 	blankSubject["sub"] = " \t"
+	noFlag := claims(ada)
+	delete(noFlag, "email_verified")
+	// What the outcome is for the page, once the browser is back from the provider.
+	const refused, failed, stale = "oidc_refused", "oidc_failed", "oidc_stale"
 	tests := []struct {
 		name   string
 		claims map[string]any
-		tamper func(callback string, cookies []*http.Cookie) (string, []*http.Cookie)
+		tamper func(s *started, j jar)
 		want   string
 	}{
-		{"an address off the list", claims("mallory@example.com"), nil, "not_allowed"},
-		{"an unverified address", unverified, nil, "not_allowed"},
-		{"a wrong nonce", badNonce, nil, "failed"},
-		{"no subject", noSubject, nil, "failed"},
-		{"a blank subject", blankSubject, nil, "failed"},
-		{"a wrong state", claims(ada), func(c string, k []*http.Cookie) (string, []*http.Cookie) {
-			u, _ := url.Parse(c)
+		{"an address off the list", claims("mallory@example.com"), nil, refused},
+		{"an unverified address", unverified, nil, refused},
+		{"no word about the address", noFlag, nil, refused},
+		{"a wrong nonce", badNonce, nil, failed},
+		{"no subject", noSubject, nil, failed},
+		{"a blank subject", blankSubject, nil, failed},
+		{"a wrong state", claims(ada), func(s *started, _ jar) {
+			u, _ := url.Parse(s.callback)
 			q := u.Query()
 			q.Set("state", "another")
-			return u.Path + "?" + q.Encode(), k
-		}, "failed"},
-		{"another browser", claims(ada), func(c string, _ []*http.Cookie) (string, []*http.Cookie) { return c, nil }, "failed"},
+			s.callback = u.Path + "?" + q.Encode()
+		}, stale},
+		{"another browser", claims(ada), func(_ *started, j jar) { clear(j) }, stale},
+		{"another attempt", claims(ada), func(s *started, _ jar) { s.attempt = uuid.Must(uuid.NewV7()) }, stale},
 	}
-	for _, tt := range tests {
+	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f.stub.SetClaims(tt.claims)
-			callback, cookies := f.start(t)
+			j := jar{}
+			s := f.start(t, j, loginStart, nil)
 			if tt.tamper != nil {
-				callback, cookies = tt.tamper(callback, cookies)
+				tt.tamper(&s, j)
 			}
-			rec := f.send(t, call{method: http.MethodGet, path: callback, cookie: cookies})
-			if got := rec.Header().Get("Location"); got != appURL+"/en-US/sign-in?error="+tt.want {
-				t.Errorf("redirect = %q, want the error %s", got, tt.want)
+			rec := f.finish(t, j, s)
+			if got := accountCode(t, rec); got != tt.want {
+				t.Errorf("case %d = %d %s, want %s", i, rec.Code, got, tt.want)
 			}
-			for _, c := range rec.Result().Cookies() {
-				if c.MaxAge > 0 {
-					t.Errorf("a refused sign-in set the cookie %s", c.Name)
+			for _, name := range []string{"__Host-alert-board_account", csrfCookie} {
+				if j[name] != nil {
+					t.Errorf("a refused sign-in set the cookie %s", name)
 				}
 			}
 		})
 	}
 	var sessions, users int
-	if err := f.pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM web_sessions), (SELECT count(*) FROM users)").Scan(&sessions, &users); err != nil || sessions != 0 || users != 0 {
+	if err := f.pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM accounts_go.sessions), (SELECT count(*) FROM users)").Scan(&sessions, &users); err != nil || sessions != 0 || users != 0 {
 		t.Errorf("sessions = %d, users = %d, %v", sessions, users, err)
 	}
 }
@@ -127,7 +136,8 @@ func contract(t *testing.T) []route {
 
 // open reports whether a route works without a session.
 func open(r route) bool {
-	return r.path == "/v1/auth/login" || r.path == "/v1/auth/callback" ||
+	return r.path == "/v1/sign-in-methods" || strings.HasPrefix(r.path, "/v1/oidc/") ||
+		r.path == "/v1/accounts" || (strings.HasPrefix(r.path, "/v1/sessions") && r.path != "/v1/sessions/current") ||
 		strings.HasPrefix(r.path, "/v1/pings/") || strings.HasPrefix(r.path, "/v1/intake/")
 }
 
@@ -140,9 +150,13 @@ func readable(r route) bool {
 
 func fill(path string, org, other uuid.UUID) string {
 	path = strings.ReplaceAll(path, "{organization_id}", org.String())
-	for _, name := range []string{"{alert_id}", "{source_id}", "{heartbeat_id}", "{channel_id}", "{token_id}", "{target_id}"} {
+	for _, name := range []string{
+		"{alert_id}", "{source_id}", "{heartbeat_id}", "{channel_id}", "{token_id}", "{target_id}",
+		"{account_id}", "{picture_version}", "{credentialId}", "{id}",
+	} {
 		path = strings.ReplaceAll(path, name, other.String())
 	}
+	path = strings.ReplaceAll(path, "{provider}", auth.ProviderID)
 	return path
 }
 
@@ -169,6 +183,9 @@ func TestProtectedRoutes(t *testing.T) {
 		if r.method != http.MethodGet {
 			if rec := f.send(t, call{method: r.method, path: path, cookie: p.cookies}); rec.Code != http.StatusForbidden {
 				t.Errorf("%s %s without an origin = %d, want 403", r.method, r.path, rec.Code)
+			}
+			if rec := f.send(t, call{method: r.method, path: path, cookie: p.cookies, origin: appURL}); rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s without the CSRF value = %d, want 403", r.method, r.path, rec.Code)
 			}
 		}
 	}

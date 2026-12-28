@@ -114,6 +114,9 @@ func New(opts Options) http.Handler {
 	guarded.HandleFunc("GET /healthz", healthz)
 	guarded.HandleFunc("GET /readyz", readyz(opts.Lifecycle, ping))
 	s.mountByHand(guarded)
+	if s.Auth != nil {
+		s.mountAccounts(mux)
+	}
 	guarded.HandleFunc(mcpRoute, s.mcpHandler().ServeHTTP)
 
 	strict := gen.NewStrictHandlerWithOptions(&api{s}, nil, gen.StrictHTTPServerOptions{

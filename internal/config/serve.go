@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +26,8 @@ import (
 const (
 	DefaultSessionTTL = 7 * 24 * time.Hour
 	DefaultDBWait     = time.Minute
+	// DefaultOIDCName is on the sign-in button when the provider has no name.
+	DefaultOIDCName = "SSO"
 	// DefaultDailyTokenBudget is the most tokens of the model per organization and UTC day.
 	DefaultDailyTokenBudget = 1_000_000
 	// DefaultSummaryTime is the time of the day in UTC at which the daily summary is sent.
@@ -43,18 +47,22 @@ type Service struct {
 	Database Database
 	// PublicURL is the address of the API, without a path or a final slash.
 	PublicURL string
-	// AppURL is the address of the web app, which is also the allowed origin.
+	// AppURL is the address of the web app. It is the allowed origin, and it serves the accounts.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered.
 	AllowedHosts []string
-	// InsecureCookies is set for plain HTTP on a loopback address.
-	InsecureCookies  bool
+	// OIDCName is the name of the provider on the sign-in button.
+	OIDCName         string
 	OIDCIssuer       string
 	OIDCClientID     string
 	OIDCClientSecret secret.String
 	AllowedEmails    []string
 	EncryptionKey    []byte
-	SessionTTL       time.Duration
+	// TOTPKey seals the secrets of the authenticator apps.
+	TOTPKey []byte
+	// RelyingParty is the domain that passkeys belong to. Empty means the host of AppURL.
+	RelyingParty string
+	SessionTTL   time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
 	// AI configures the optional shared model.
@@ -99,6 +107,19 @@ func (r *reader) secret(name string) secret.String {
 		r.fail(name, "is required")
 	}
 	return value
+}
+
+// key reads a required key of 32 bytes in base64.
+func (r *reader) key(name string) []byte {
+	value := r.secret(name)
+	if value == "" {
+		return nil
+	}
+	parsed, err := seal.ParseKey(value.Reveal())
+	if err != nil {
+		r.fail(name, "%v", err)
+	}
+	return parsed
 }
 
 // optionalSecret reads a secret that may be missing.
@@ -287,6 +308,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		OIDCClientID:        r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:    r.secret("OIDC_CLIENT_SECRET"),
 		OIDCIssuer:          r.required("OIDC_ISSUER"),
+		OIDCName:            cmp.Or(strings.TrimSpace(r.value("OIDC_NAME")), DefaultOIDCName),
 		SessionTTL:          r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader:  r.value("TRUSTED_PROXY_HEADER"),
 		AI:                  r.model(),
@@ -299,15 +321,14 @@ func LoadService(getenv Getenv) (Service, error) {
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
-	local := public.Scheme == "http" && loopback(public.Hostname())
-	s.InsecureCookies = local
+	local := app.Scheme == "http" && loopback(app.Hostname())
 	for name, u := range map[string]*url.URL{"PUBLIC_URL": public, "APP_URL": app} {
 		if u.Scheme == "http" && !loopback(u.Hostname()) {
 			r.fail(name, "needs https, except on a loopback address")
 		}
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
-		r.fail("OIDC_ISSUER", "needs https, except while %sPUBLIC_URL is a loopback address", Prefix)
+		r.fail("OIDC_ISSUER", "needs https, except while %sAPP_URL is a loopback address", Prefix)
 	}
 	for e := range strings.SplitSeq(r.value("ALLOWED_EMAILS"), ",") {
 		if e = strings.TrimSpace(e); e != "" {
@@ -317,8 +338,13 @@ func LoadService(getenv Getenv) (Service, error) {
 	if len(s.AllowedEmails) == 0 {
 		r.fail("ALLOWED_EMAILS", "is required: nobody could sign in")
 	}
-	if public.Host != "" {
-		s.AllowedHosts = []string{public.Host}
+	for _, u := range []*url.URL{public, app} {
+		if u.Host != "" && !slices.Contains(s.AllowedHosts, u.Host) {
+			s.AllowedHosts = append(s.AllowedHosts, u.Host)
+		}
+	}
+	if s.RelyingParty = r.value("WEBAUTHN_RP_ID"); s.RelyingParty != "" && app.Hostname() != s.RelyingParty && !strings.HasSuffix(app.Hostname(), "."+s.RelyingParty) {
+		r.fail("WEBAUTHN_RP_ID", "want the host of %sAPP_URL or a domain above it, got %q", Prefix, s.RelyingParty)
 	}
 	for h := range strings.SplitSeq(r.value("ALLOWED_HOSTS"), ",") {
 		if h = strings.TrimSpace(h); h != "" {
@@ -332,12 +358,9 @@ func LoadService(getenv Getenv) (Service, error) {
 			s.AllowedHosts = append(s.AllowedHosts, h)
 		}
 	}
-	if key := r.secret("SECRETS_ENCRYPTION_KEY"); key != "" {
-		parsed, err := seal.ParseKey(key.Reveal())
-		if err != nil {
-			r.fail("SECRETS_ENCRYPTION_KEY", "%v", err)
-		}
-		s.EncryptionKey = parsed
+	s.EncryptionKey, s.TOTPKey = r.key("SECRETS_ENCRYPTION_KEY"), r.key("TOTP_KEY")
+	if len(s.TOTPKey) > 0 && bytes.Equal(s.EncryptionKey, s.TOTPKey) {
+		r.fail("TOTP_KEY", "needs a key of its own, not the one of %sSECRETS_ENCRYPTION_KEY", Prefix)
 	}
 	if err := errors.Join(r.errs...); err != nil {
 		return Service{}, err

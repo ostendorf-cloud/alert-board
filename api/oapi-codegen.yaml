@@ -6,5 +6,5 @@ generate:
   std-http-server: true
   strict-server: true
 output-options:
-  # These routes are mounted by hand: cookies and redirects, a stream, raw bodies.
-  exclude-tags: [auth, events, github, intake, pings]
+  # These routes are mounted by hand: the routes of accounts-go, a redirect, a stream, raw bodies.
+  exclude-tags: [accounts, events, github, intake, pings]

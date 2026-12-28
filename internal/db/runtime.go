@@ -14,9 +14,10 @@ import (
 	ai "github.com/ostendorf-cloud/ai-go"
 )
 
-// Install runs both migration histories as the owner and refreshes the
-// grants even when neither history changed.
-func Install(ctx context.Context, url, role string, logger *slog.Logger, opts ...Option) error {
+// Install runs the three migration histories as the owner and refreshes the
+// grants even when no history changed. activateAccounts also moves the users
+// of a version before the shared accounts.
+func Install(ctx context.Context, url, role string, activateAccounts bool, logger *slog.Logger, opts ...Option) error {
 	pool, err := Connect(ctx, url, opts...)
 	if err != nil {
 		return err
@@ -44,12 +45,18 @@ func Install(ctx context.Context, url, role string, logger *slog.Logger, opts ..
 	if err := migrateModels(ctx, url); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	if err := migrateAccounts(ctx, url); err != nil {
+		return err
+	}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if err := checkRole(ctx, tx, role); err != nil {
 			return err
 		}
 		return grantRuntime(ctx, tx, role)
-	})
+	}); err != nil {
+		return err
+	}
+	return activate(ctx, pool, role, activateAccounts, logger)
 }
 
 func migrateModels(ctx context.Context, url string) error {
@@ -96,6 +103,9 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 
 //go:embed check_login.sql
 var checkLogin string
+
+//go:embed connections.sql
+var connections string
 
 //go:embed grants.sql
 var grants string

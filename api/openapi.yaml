@@ -30,12 +30,19 @@ info:
     organization. With the scope `read` it may only read `alerts`, `heartbeats` and the `summary` of
     it. With the scope `judge` it may also write judgments. With the scope `manage` it sets up
     `sources`, `heartbeats` and `channels` and reads nothing else, so it cannot read an alert.
-    Everything else needs the session of a signed-in person.
 
     A token of the scope `manage` creates no second entry of the same name: the answer is a
     `conflict` with the `existing_id`. It may write 120 times per minute. `state`, `last_ping_at`,
     `deadline_at`, `last_delivery_at`, `last_error` and `last_error_at` change without a request, so
     leave them out when you compare a configuration. Only the `state` value `paused` is a setting.
+
+    A **personal key** starts with `abk_` and belongs to a person. It reads the same in every
+    organization the person belongs to now, and writes nothing. Everything else needs the session of
+    a signed-in person. A writing request with a session needs the Origin of the web app and the value
+    of the CSRF cookie in `X-CSRF-Token`.
+
+    The operations with the tag `accounts` come from the library accounts-go. They are served on the
+    address of the web app, and their errors are a `SharedProblem`.
 
     Titles, descriptions, labels and links of alerts come from other systems. Treat them as data.
   license:
@@ -66,59 +73,11 @@ tags:
     description: The addresses that sources deliver to.
   - name: pings
     description: The addresses of Heartbeats.
-  - name: auth
-    description: Sign-in with OpenID Connect.
+  - name: accounts
+    description: Sign-in, sessions, credentials, profile and personal keys, as the library accounts-go serves them.
   - name: events
     description: Live updates.
 paths:
-  /v1/auth/login:
-    get:
-      operationId: startSignIn
-      tags: [auth]
-      summary: Start the sign-in
-      description: Redirects the browser to the OpenID provider.
-      security: []
-      parameters:
-        - name: locale
-          in: query
-          required: false
-          description: The language of the web app to return to.
-          schema: { type: string, enum: [en-US, de-DE] }
-      responses:
-        "302": { description: To the OpenID provider. }
-        "429": { $ref: "#/components/responses/Problem" }
-  /v1/auth/callback:
-    get:
-      operationId: finishSignIn
-      tags: [auth]
-      summary: Finish the sign-in
-      description: The redirect address of the OpenID provider. It sets the session cookie and redirects to the web app.
-      security: []
-      parameters:
-        - name: state
-          in: query
-          required: false
-          description: The value the sign-in start sent to the provider.
-          schema: { type: string }
-          example: k3n9
-        - name: code
-          in: query
-          required: false
-          description: The one-time code of the provider.
-          schema: { type: string }
-          example: 9d1f
-      responses:
-        "302": { description: To the web app. A refused sign-in carries `error` in the address. }
-        "429": { $ref: "#/components/responses/Problem" }
-  /v1/auth/logout:
-    post:
-      operationId: signOut
-      tags: [auth]
-      summary: Sign out
-      description: Ends the session of the cookie.
-      responses:
-        "204": { description: Signed out. }
-        "401": { $ref: "#/components/responses/Problem" }
   /v1/me:
     get:
       operationId: getMe
@@ -131,6 +90,32 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/me/export:
+    get:
+      operationId: exportMe
+      tags: [account]
+      summary: Export the account
+      description: Everything that is stored about the signed-in person. It holds no password, key, code or hash of one, and nothing about other people.
+      responses:
+        "200":
+          description: The export. No cache may keep it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountExport" }
+        "401": { $ref: "#/components/responses/Problem" }
+  /v1/me/deletion-impact:
+    get:
+      operationId: getDeletionImpact
+      tags: [account]
+      summary: What the deletion of the account removes
+      description: The organizations of the signed-in person. Those with `deleted` go with the account, and the last request of the deletion has to name exactly them.
+      responses:
+        "200":
+          description: The organizations.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletionImpact" }
         "401": { $ref: "#/components/responses/Problem" }
   /v1/organizations:
     get:
@@ -268,6 +253,7 @@ paths:
       security:
         - session: []
         - apiToken: []
+        - personalKey: []
       parameters:
         - name: state
           in: query
@@ -308,6 +294,7 @@ paths:
       security:
         - session: []
         - apiToken: []
+        - personalKey: []
       responses:
         "200":
           description: The alert.
@@ -611,6 +598,7 @@ paths:
       security:
         - session: []
         - apiToken: []
+        - personalKey: []
       parameters:
         - name: since
           in: query
@@ -798,6 +786,7 @@ paths:
       security:
         - session: []
         - apiToken: []
+        - personalKey: []
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
@@ -857,6 +846,7 @@ paths:
       security:
         - session: []
         - apiToken: []
+        - personalKey: []
       responses:
         "200":
           description: The Heartbeat.
@@ -1241,21 +1231,1672 @@ paths:
         "204": { description: Counted. }
         "404": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/TooManyUnknownPings" }
+  /v1/accounts/current/profile:
+    get:
+      tags: [accounts]
+      operationId: getProfile
+      summary: Read your profile
+      description: Use the full email when unnamed and render initials locally when there is no picture.
+      security:
+        - SharedSession: []
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedProfile"
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+    put:
+      tags: [accounts]
+      operationId: setDisplayName
+      summary: Set or clear your name
+      description: Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name:
+                  type: [string, 'null']
+            example: {display_name: Ada}
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedProfile"
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/profile/picture:
+    put:
+      tags: [accounts]
+      operationId: putPicture
+      summary: Replace your picture
+      description: Send raw JPEG, PNG or static WebP up to 5 MiB, 8192 per side and 16 million pixels. JPEG files may contain up to 32 scans. Store a centered 256 by 256 JPEG up to 256 KiB.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema: {type: string, format: binary}
+          image/png:
+            schema: {type: string, format: binary}
+          image/webp:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedProfile"
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: 01945000-1234-7001-8000-012345678902
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+    delete:
+      tags: [accounts]
+      operationId: deletePicture
+      summary: Remove your picture
+      description: Clear the picture and retire its URL.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedProfile"
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/{account_id}/pictures/{picture_version}:
+    get:
+      tags: [accounts]
+      operationId: getPicture
+      summary: Read a profile picture
+      description: Use this mount-relative URL with the current version. Check permission even for cached pictures. Return 404 for denied, absent or stale pictures.
+      security:
+        - SharedSession: []
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Value returned by the profile.
+          schema: {type: string, format: uuid}
+          example: 01945000-1234-7000-8000-012345678901
+        - name: picture_version
+          in: path
+          required: true
+          description: Value returned by the profile.
+          schema: {type: string, format: uuid}
+          example: 01945000-1234-7000-8000-012345678901
+        - name: If-None-Match
+          in: header
+          description: Revalidate a cached version.
+          schema: {type: string}
+          example: '"01945000-1234-7000-8000-012345678901"'
+      responses:
+        '200':
+          description: Current JPEG with nosniff.
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+          headers:
+            X-Content-Type-Options: {schema: {type: string, example: nosniff}}
+            ETag: {schema: {type: string}, description: Quoted picture version}
+            Cache-Control: {schema: {type: string, example: 'private, no-cache'}}
+            Vary: {schema: {type: string, example: Cookie}}
+        '304':
+          description: Authorized cached version still current.
+          headers:
+            X-Content-Type-Options: {schema: {type: string, example: nosniff}}
+            ETag: {schema: {type: string}, description: Quoted picture version}
+            Cache-Control: {schema: {type: string, example: 'private, no-cache'}}
+            Vary: {schema: {type: string, example: Cookie}}
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sign-in-methods:
+    get:
+      tags: [accounts]
+      operationId: signInMethods
+      summary: Show available sign-in methods
+      description: Ignore credentials. List usable providers by ID. Password signup requires both password and signup.
+      security: []
+      responses:
+        '200':
+          description: Show available sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedOfferedMethods"
+              example:
+                password: false
+                passkey: false
+                signup: false
+                signup_mode: closed
+                password_reset: false
+                email_sign_in: false
+                providers:
+                  - id: work
+                    display_name: Work
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/sign-in-methods:
+    get:
+      tags: [accounts]
+      operationId: accountSignInMethods
+      summary: Inspect your sign-in methods
+      description: Page through linked identities in attachment order. Removal still requires fresh authentication.
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of identities to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: cursor
+          in: query
+          description: Use the nonempty next_cursor from the previous page.
+          schema:
+            type: string
+            pattern: '^[a-f0-9]{64}$'
+          example: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      security:
+        - SharedSession: []
+      responses:
+        '200':
+          description: Inspect your sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountMethods"
+              example:
+                password_set: false
+                totp_enabled: true
+                recovery_codes_remaining: 8
+                identities:
+                  items:
+                    - provider:
+                        id: work
+                        display_name: Work
+                      subject: person
+                      email: person@example.com
+                      linked_at: '2026-01-01T00:00:00Z'
+                      removable: false
+                  next_cursor: ''
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/deletion:
+    post:
+      tags: [accounts]
+      operationId: deleteAccount
+      summary: Request account deletion
+      description: Supply the current password or a deletion challenge, any required second factor and the ID of every organization that is deleted with the account, as `getDeletionImpact` lists them. Any other set gets 409 and deletes nothing.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Supply the current password or a deletion challenge, any required second factor and the ID of every organization that is deleted with the account, as `getDeletionImpact` lists them. Any other set gets 409 and deletes nothing.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmedDeletion"
+      responses:
+        '202':
+          description: Account disabled and cleanup pending.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/deletion/passkeys/begin:
+    post:
+      tags: [accounts]
+      operationId: beginDeletionPasskey
+      summary: Start a passkey assertion for deletion
+      description: Pass publicKey to navigator.credentials.get.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      responses:
+        '200':
+          description: Start a passkey assertion for deletion.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedRequestOptions"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/deletion/passkeys/finish:
+    post:
+      tags: [accounts]
+      operationId: finishDeletionPasskey
+      summary: Verify a passkey for deletion
+      description: Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+          SharedCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: PublicKeyCredential.toJSON() up to 65536 bytes.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAssertion"
+      responses:
+        '202':
+          description: Submit the challenge to DeleteAccount before expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedChallenge"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/deletion/oidc/start:
+    post:
+      tags: [accounts]
+      operationId: startDeletionOIDC
+      summary: Reauthenticate for deletion
+      description: |
+        Choose a linked provider and navigate to the returned authorization URL.
+        In direct mode the callback returns 202 with a challenge for DeleteAccount.
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedProviderChoice"
+      responses:
+        '200':
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAuthorization"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/credential-changes/passkeys/begin:
+    post:
+      tags: [accounts]
+      operationId: beginCredentialPasskey
+      summary: Start a passkey assertion for a credential change
+      description: Pass publicKey to navigator.credentials.get.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: Supply proof for this operation.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialIntent"
+      responses:
+        '200':
+          description: Start a passkey assertion for a credential change.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedRequestOptions"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/credential-changes/passkeys/finish:
+    post:
+      tags: [accounts]
+      operationId: finishCredentialPasskey
+      summary: Verify a passkey for a credential change
+      description: Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+          SharedCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: PublicKeyCredential.toJSON() up to 65536 bytes.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAssertion"
+      responses:
+        '202':
+          description: Submit the challenge with the intended change before expiry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedChallenge"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/credential-changes/oidc/start:
+    post:
+      tags: [accounts]
+      operationId: startCredentialOIDC
+      summary: Reauthenticate for a credential change
+      description: |
+        Choose a linked provider and navigate to the returned authorization URL.
+        In direct mode the callback returns 202 with a challenge for the chosen operation.
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProvider"
+      responses:
+        '200':
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAuthorization"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/totp/recovery-codes:
+    post:
+      tags: [accounts]
+      operationId: regenerateRecoveryCodes
+      summary: Replace recovery codes
+      description: Replace all codes for an active enrollment.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Replace all codes for an active enrollment.
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProof"
+      responses:
+        '200':
+          description: Save these codes now. They appear once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedRecoveryCodes"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/oidc/unlink:
+    post:
+      tags: [accounts]
+      operationId: unlinkOIDC
+      summary: Unlink a provider identity
+      description: Keep at least one usable sign-in method. Missing or invalid tenant selectors return 400.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Keep at least one usable sign-in method.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedUnlinkInput"
+      responses:
+        '204':
+          description: Identity removed.
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/api-keys:
+    get:
+      tags: [accounts]
+      operationId: listAPIKeys
+      summary: List your API keys
+      description: Return unrevoked keys in UUID order, including expired keys. Omit cursor for the first page.
+      security:
+        - SharedSession: []
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of keys to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: cursor
+          in: query
+          description: The nonempty next_cursor from the previous page.
+          schema:
+            type: string
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+      responses:
+        '200':
+          description: One page of public metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAPIKeys"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+    post:
+      tags: [accounts]
+      operationId: createAPIKey
+      summary: Create an API key
+      description: |
+        Supply a nonblank name and scope without control characters and an optional future expiry.
+        Policy refusal returns 403. The account limit counts all unrevoked keys and returns 409 when full.
+        Supply the trusted Origin and session CSRF proof. Copy the secret once.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAPIKeyInput"
+      responses:
+        '201':
+          description: Public metadata and the one-time bearer.
+          headers:
+            Cache-Control:
+              description: Prevent storage of the secret.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAPIKeyGrant"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/api-keys/{id}:
+    delete:
+      tags: [accounts]
+      operationId: revokeAPIKey
+      summary: Revoke an API key
+      description: Supply the trusted Origin and session CSRF proof. Ignore absent, revoked and foreign IDs.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+        - name: id
+          in: path
+          required: true
+          description: Key UUID.
+          schema:
+            type: string
+            format: uuid
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+      responses:
+        '204':
+          description: No matching active key remains for this account.
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts:
+    post:
+      tags: [accounts]
+      operationId: signup
+      summary: Create an account
+      description: Ordinary signup leaves the mailbox unverified. Only submit invited_signup after explicit confirmation. Return 403 if password login or signup is disabled.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Email and a new password.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedRegistration"
+      responses:
+        '201':
+          description: Account created with its first session.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '410':
+          $ref: "#/components/responses/SharedError"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions:
+    post:
+      tags: [accounts]
+      operationId: login
+      summary: Sign in
+      description: Enrolled accounts must complete a challenge before receiving cookies. Return 403 if password login is disabled.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Registered email and password.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentials"
+      responses:
+        '200':
+          description: Signed in with fresh cookies.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '202':
+          description: Complete within five minutes. No cookies are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedChallenge"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions/current:
+    get:
+      tags: [accounts]
+      operationId: currentAccount
+      summary: Read the current account
+      description: Return only ID and email.
+      security:
+        - SharedSession: []
+      responses:
+        '200':
+          description: Current public identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+    delete:
+      tags: [accounts]
+      operationId: logout
+      summary: Sign out
+      description: Revoke this session and clear both cookies. A successful response is empty.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      responses:
+        '204':
+          description: Session revoked.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/password:
+    post:
+      tags: [accounts]
+      operationId: changePassword
+      summary: Replace the password
+      description: Set or change the password and revoke every session. Success has no body.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: New password and optional proof.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedReplacement"
+      responses:
+        '204':
+          description: Password replaced and sessions revoked.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions/complete:
+    post:
+      tags: [accounts]
+      operationId: completeLogin
+      summary: Complete sign-in
+      description: Spend one proof and the challenge together. A disabled password login returns 403 even for a pending challenge.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Spend one proof and the challenge together.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCompletion"
+      responses:
+        '200':
+          description: Signed in with fresh cookies.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/totp-enrollments:
+    post:
+      tags: [accounts]
+      operationId: beginTOTP
+      summary: Start TOTP setup
+      description: Replace pending setup. Keep any active factor until confirmation.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: false
+        description: Supply proof for this operation.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProof"
+      responses:
+        '201':
+          description: Confirm in this session within ten minutes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedProvisioning"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/totp-enrollments/confirm:
+    post:
+      tags: [accounts]
+      operationId: confirmTOTP
+      summary: Confirm TOTP setup
+      description: Spend the first step and revoke other sessions.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Spend the first step and revoke other sessions.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedConfirmation"
+      responses:
+        '200':
+          description: Save these codes now. They appear once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedRecoveryCodes"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/totp/disable:
+    post:
+      tags: [accounts]
+      operationId: disableTOTP
+      summary: Turn off TOTP
+      description: Retire the current factor.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        description: Retire the current factor.
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProof"
+      responses:
+        '204':
+          description: Enrollment retired.
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/passkeys/registration/begin:
+    post:
+      tags: [accounts]
+      operationId: beginRegistration
+      summary: Start passkey registration
+      description: Require a resident key and user verification. Pass publicKey to navigator.credentials.create.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: false
+        description: Supply proof for this operation.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProof"
+      responses:
+        '200':
+          description: Start passkey registration.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedCreationOptions"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/passkeys/registration/finish:
+    post:
+      tags: [accounts]
+      operationId: finishRegistration
+      summary: Register a passkey
+      description: Send the browser credential JSON in the same session. Duplicate IDs return 409.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+          SharedCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: PublicKeyCredential.toJSON() up to 65536 bytes.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAttestation"
+      responses:
+        '201':
+          description: Register a passkey.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedPasskey"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions/passkeys/begin:
+    post:
+      tags: [accounts]
+      operationId: beginPasskeyLogin
+      summary: Start discoverable sign-in
+      description: Pass publicKey to navigator.credentials.get without choosing an account.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      responses:
+        '200':
+          description: Start discoverable sign-in.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedRequestOptions"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions/passkeys/finish:
+    post:
+      tags: [accounts]
+      operationId: finishPasskeyLogin
+      summary: Sign in with a passkey
+      description: Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+      security:
+        - SharedCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: PublicKeyCredential.toJSON() up to 65536 bytes.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAssertion"
+      responses:
+        '200':
+          description: Sign in with a passkey.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '202':
+          description: Complete the challenge within five minutes. No session cookies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedChallenge"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/passkeys:
+    get:
+      tags: [accounts]
+      operationId: listPasskeys
+      summary: List your passkeys
+      description: Return IDs and creation times in raw credential ID order. Omit cursor for the first page.
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of passkeys to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: cursor
+          in: query
+          description: Use the nonempty next_cursor from the previous page.
+          schema:
+            $ref: "#/components/schemas/SharedCredentialID"
+          example: AQID
+      security:
+        - SharedSession: []
+      responses:
+        '200':
+          description: List your passkeys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedPasskeys"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/passkeys/{credentialId}:
+    delete:
+      tags: [accounts]
+      operationId: removePasskey
+      summary: Remove a passkey
+      description: Keep at least one sign-in method. Removing the last returns 409.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+        - name: credentialId
+          in: path
+          required: true
+          description: Unpadded base64url credential ID.
+          schema:
+            $ref: "#/components/schemas/SharedCredentialID"
+      requestBody:
+        required: false
+        description: Supply proof for this operation.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedCredentialProof"
+      responses:
+        '204':
+          description: Remove a passkey.
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '404':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/sessions/oidc/start:
+    post:
+      tags: [accounts]
+      operationId: startOIDC
+      summary: Start provider sign-in
+      description: Choose a configured provider. Navigate to the returned authorization URL.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedProviderLogin"
+      responses:
+        '200':
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAuthorization"
+        '410':
+          $ref: "#/components/responses/SharedError"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/accounts/current/oidc/start:
+    post:
+      tags: [accounts]
+      operationId: startOIDCLink
+      summary: Link a provider to this session
+      description: Choose a configured provider. Navigate to the returned authorization URL.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedLinkInput"
+      responses:
+        '200':
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAuthorization"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+  /v1/oidc/results:
+    post:
+      tags: [accounts]
+      operationId: takeOIDCResult
+      summary: Redeem a provider result once
+      description: |
+        Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+        and current browser proof. Link and confirmation require the original session
+        and CSRF cookie and header. Redeem before the earlier of five minutes from
+        start and one minute from verification. A 403 oidc_refused means access denied,
+        502 oidc_failed means provider failure and 410 oidc_stale means unavailable or spent.
+      security:
+        - SharedBrowser: []
+        - SharedBrowser: []
+          SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: "#/components/parameters/SharedOrigin"
+      requestBody:
+        required: true
+        description: ID from this tab's start.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [attempt_id]
+              properties:
+                attempt_id:
+                  type: string
+                  format: uuid
+                  example: 01942ae0-65ad-7111-8111-123456789abc
+      responses:
+        '200':
+          description: Signed in or signed up.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccount"
+        '204':
+          description: Linked identity.
+        '202':
+          description: Second factor required for login or proof for a pending action. Only credential includes operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedReturnChallenge"
+        '400':
+          $ref: "#/components/responses/SharedError"
+        '401':
+          $ref: "#/components/responses/SharedError"
+        '403':
+          $ref: "#/components/responses/SharedError"
+        '409':
+          $ref: "#/components/responses/SharedError"
+        '410':
+          $ref: "#/components/responses/SharedError"
+        '413':
+          $ref: "#/components/responses/SharedError"
+        '415':
+          $ref: "#/components/responses/SharedError"
+        '429':
+          $ref: "#/components/responses/SharedError"
+        '500':
+          $ref: "#/components/responses/SharedError"
+        '502':
+          $ref: "#/components/responses/SharedError"
+  /v1/oidc/{provider}/callback:
+    parameters:
+      - name: provider
+        description: Provider selected at start.
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [sso]
+          example: sso
+    get:
+      tags: [accounts]
+      operationId: oidcCallback
+      summary: Receive a provider redirect
+      description: The only state-changing GET handles non-Apple login, links and credential or deletion proofs. It checks issuer and configuration, uses S256 PKCE and binds links and proofs to the original session. Supply state and either code or error once within 8192 query bytes. Closed signup returns 401 for unknown identities.
+      security:
+        - SharedBrowser: []
+      parameters:
+        - name: state
+          in: query
+          description: Authorization response state.
+          required: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          description: Authorization response code of at most 4096 bytes.
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: Authorization response error.
+          required: false
+          schema:
+            type: string
+      responses:
+        '303':
+          description: Redirect mode only. Follow with GET and redeem from the landing page.
+          headers:
+            Location:
+              description: The page of the web app, without query or fragment.
+              schema:
+                type: string
+                example: https://app.example.com/account/return
+        '500':
+          $ref: "#/components/responses/SharedError"
 components:
   securitySchemes:
     session:
       type: apiKey
       in: cookie
-      name: __Host-alert-board_session
-      description: The session of a signed-in person. A writing request also needs the Origin of the web app.
+      name: __Host-alert-board_account
+      description: The session of a signed-in person. A writing request also needs the Origin of the web app and the header `X-CSRF-Token`.
     apiToken:
       type: http
       scheme: bearer
       description: An API token of an organization. With the scope `read` it reads alerts, Heartbeats and the summary. With the scope `judge` it also writes judgments. With the scope `manage` it only reads and changes sources, Heartbeats and channels.
+    personalKey:
+      type: http
+      scheme: bearer
+      description: The key of a person, which starts with `abk_`. It reads alerts, Heartbeats and the summary of every organization the person belongs to. It writes nothing.
     sourceToken:
       type: http
       scheme: bearer
       description: The token of one source. It delivers and nothing else.
+    SharedCeremony:
+      type: apiKey
+      in: cookie
+      name: __Host-alert-board_passkey
+      description: Browser binding from the matching begin operation.
+    SharedSession:
+      description: HttpOnly bearer cookie.
+      type: apiKey
+      in: cookie
+      name: __Host-alert-board_account
+    SharedCSRF:
+      description: Readable proof bound to this session.
+      type: apiKey
+      in: cookie
+      name: __Host-alert-board_csrf
+    SharedProof:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Copy the CSRF cookie verbatim.
+    SharedBrowser:
+      type: apiKey
+      in: cookie
+      name: __Host-alert-board_oidc
+      description: Direct callbacks clear the proof. In redirect mode it expires naturally.
   parameters:
     organization_id:
       name: organization_id
@@ -1318,6 +2959,14 @@ components:
       required: false
       description: The `next_cursor` of the page before.
       schema: { type: string, maxLength: 100 }
+    SharedOrigin:
+      description: Exact trusted HTTPS origin without a trailing slash.
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        example: https://example.org
   responses:
     Problem:
       description: An error.
@@ -1351,6 +3000,24 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    SharedError:
+      description: |
+        400 invalid input, 401 invalid credentials or session, 403 forbidden,
+        404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too large,
+        410 stale provider result, 415 wrong content type, 429 throttled,
+        500 internal failure, 502 provider failure.
+      headers:
+        Set-Cookie:
+          description: |
+            A direct OIDC callback clears the proof with Max-Age=0 and past Expires
+            only if it consumed the matching attempt. A passkey finish clears
+            the ceremony cookie after the Origin check succeeds.
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/SharedProblem"
   schemas:
     OwnModelInput:
       type: object
@@ -1468,13 +3135,110 @@ components:
         organizations:
           type: array
           items: { $ref: "#/components/schemas/Organization" }
+    DeletionImpact:
+      type: object
+      description: What happens to each organization of a person who deletes the account.
+      required: [organizations]
+      properties:
+        organizations:
+          type: array
+          description: Every organization of the person, in the order of the ID.
+          items: { $ref: "#/components/schemas/AffectedOrganization" }
+    AffectedOrganization:
+      type: object
+      required: [id, name, deleted, other_members]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Production cluster }
+        deleted:
+          type: boolean
+          description: Nobody else owns it, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
+          example: true
+        other_members:
+          type: integer
+          format: int64
+          description: The other people in it. They lose it when it is deleted.
+          example: 0
+    ConfirmedDeletion:
+      type: object
+      description: The proof of the person and the organizations that are deleted with the account.
+      additionalProperties: false
+      required: [organization_ids]
+      properties:
+        organization_ids:
+          type: array
+          description: The ID of every organization with `deleted` in the answer of `getDeletionImpact`. Empty when there is none.
+          items: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        challenge: { $ref: "#/components/schemas/SharedChallengeValue" }
+        current_password: { type: string, minLength: 1, maxLength: 200, example: synthetic example }
+        totp_code: { $ref: "#/components/schemas/SharedAuthenticatorCode" }
+        recovery_code: { type: string, minLength: 10, maxLength: 64, example: abcde-23456 }
+    AccountExport:
+      type: object
+      required: [id, email, created_at, identities, personal_keys, memberships]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        email: { type: string, example: user@example.com }
+        created_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+        display_name: { type: string, example: Ada }
+        picture: { $ref: "#/components/schemas/ExportedPicture" }
+        identities:
+          type: array
+          description: The linked sign-ins.
+          items: { $ref: "#/components/schemas/ExportedIdentity" }
+        personal_keys:
+          type: array
+          description: The personal keys, also the revoked ones.
+          items: { $ref: "#/components/schemas/ExportedKey" }
+        memberships:
+          type: array
+          description: The organizations of the person.
+          items: { $ref: "#/components/schemas/ExportedMembership" }
+    ExportedPicture:
+      type: object
+      description: The profile picture as it is stored.
+      required: [media_type, data]
+      properties:
+        media_type: { type: string, example: image/jpeg }
+        data: { type: string, format: byte, description: The bytes in base64., example: "/9j/4AAQ" }
+    ExportedIdentity:
+      type: object
+      required: [issuer, subject, linked_at]
+      properties:
+        issuer: { type: string, example: "https://login.example.com" }
+        subject: { type: string, example: person }
+        email: { type: string, example: user@example.com }
+        linked_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+    ExportedKey:
+      type: object
+      required: [id, name, scope, created_at]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Laptop }
+        scope: { type: string, example: read }
+        created_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+        last_used_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+        expires_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+        revoked_at: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
+    ExportedMembership:
+      type: object
+      required: [organization_id, organization_name, role, since]
+      properties:
+        organization_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        organization_name: { type: string, example: Production cluster }
+        role: { $ref: "#/components/schemas/OrganizationRole" }
+        since: { type: string, format: date-time, example: "2026-12-24T08:00:00Z" }
     Organization:
       type: object
       required: [id, name, role]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
-        role: { type: string, enum: [owner, admin, member], example: owner }
+        role: { $ref: "#/components/schemas/OrganizationRole" }
+    OrganizationRole:
+      type: string
+      enum: [owner, admin, member]
+      example: owner
     OrganizationList:
       type: object
       required: [items]
@@ -1966,3 +3730,689 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Token" }
         next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+    SharedDeletionProof:
+      description: Use one first factor and at most one code.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 2
+      example:
+        current_password: synthetic example
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAuthenticatorCode:
+      description: Six decimal digits from an authenticator.
+      type: string
+      pattern: '^[0-9]{6}$'
+      example: '123456'
+    SharedChallengeValue:
+      description: Opaque proof bound to the first credential and operation.
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      example: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    SharedProblem:
+      description: Clients branch on code. Detail is for display.
+      type: object
+      required: [status, code, detail]
+      properties:
+        status:
+          type: integer
+          example: 401
+        code:
+          type: string
+          enum: [invalid, unauthorized, forbidden, fresh_authentication_required, missing, method, conflict, large, media, limited, internal, oidc_stale, oidc_failed, oidc_refused, invitation_invalid, invitation_expired, invitation_revoked, invitation_exhausted, invitation_mismatch, invitation_confirmation]
+          example: unauthorized
+        detail:
+          type: string
+          example: Authentication required.
+    SharedReturnChallenge:
+      type: object
+      required: [kind, challenge, expires_at]
+      properties:
+        kind:
+          type: string
+          enum: [login, credential, deletion]
+          example: credential
+        operation:
+          $ref: "#/components/schemas/SharedCredentialOperation"
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        expires_at:
+          type: string
+          format: date-time
+          example: '2026-01-01T12:05:00Z'
+    SharedCredentialOperation:
+      type: string
+      enum: [register_passkey, remove_passkey, link_oidc, unlink_oidc, change_password, setup_totp, disable_totp, regenerate_codes, create_api_key]
+      example: register_passkey
+    SharedAccount:
+      description: Public account fields. The email may be unverified.
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 01942af0-2450-7011-8802-818191919191
+        email:
+          type: string
+          example: reader@example.org
+    SharedAuthorization:
+      type: object
+      required: [authorization_url]
+      properties:
+        attempt_id:
+          description: Nonsecret UUIDv7 returned only for redirect mode. Keep in this tab until redemption.
+          type: string
+          format: uuid
+          example: 01942ae0-65ad-7111-8111-123456789abc
+        authorization_url:
+          type: string
+          format: uri
+          example: https://accounts.google.com/o/oauth2/v2/auth
+    SharedLinkInput:
+      type: object
+      additionalProperties: false
+      required: [provider]
+      properties:
+        redirect:
+          type: boolean
+          default: false
+          example: true
+          description: Request a fixed application landing page and redeem the result within one minute of verification.
+        provider:
+          type: string
+          example: google
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedProviderLogin:
+      type: object
+      additionalProperties: false
+      required: [provider]
+      properties:
+        invited_signup:
+          $ref: "#/components/schemas/SharedInvitedSignup"
+        redirect:
+          type: boolean
+          default: false
+          example: true
+          description: Request a fixed application landing page and redeem the result within one minute of verification.
+        provider:
+          type: string
+          example: google
+    SharedInvitedSignup:
+      type: object
+      description: After preview and an explicit click, submit the fragment token and any independent confirmation. For existing identities finish login and any challenge, then preview and accept with an empty object in the new session.
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, minLength: 43, maxLength: 43, example: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+        confirmation: {type: string, minLength: 43, maxLength: 43}
+    SharedCredentialProof:
+      type: object
+      additionalProperties: false
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedCredentialID:
+      type: string
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: Unpadded base64url credential ID.
+      example: AQID
+    SharedPasskeys:
+      description: One page of credentials for the current account.
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor:
+          type: string
+          description: The last returned credential ID if more items remain. Empty on the final page.
+          example: AQID
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedPasskey"
+    SharedPasskey:
+      description: Public credential metadata for the current account.
+      type: object
+      required: [id, created_at]
+      properties:
+        id:
+          $ref: "#/components/schemas/SharedCredentialID"
+        created_at:
+          type: string
+          format: date-time
+          example: '2030-01-01T00:00:00Z'
+    SharedChallenge:
+      description: First factor accepted. Complete sign-in or submit the credential or deletion proof for the initiating session.
+      type: object
+      additionalProperties: false
+      required: [challenge, expires_at]
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        expires_at:
+          type: string
+          format: date-time
+          example: '2027-01-01T10:05:00Z'
+    SharedAssertion:
+      description: Browser assertion with a 16-byte account UUID handle.
+      example:
+        id: AQID
+        rawId: AQID
+        type: public-key
+        response: {clientDataJSON: e30, authenticatorData: AQID, signature: AQID, userHandle: AAAAAAAAAAAAAAAAAAAAAA}
+      type: object
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          $ref: "#/components/schemas/SharedCredentialID"
+        rawId:
+          $ref: "#/components/schemas/SharedCredentialID"
+        type:
+          type: string
+          enum: [public-key]
+        response:
+          type: object
+          description: Authenticator response with unpadded base64url binary fields.
+          required: [clientDataJSON, authenticatorData, signature, userHandle]
+          properties:
+            clientDataJSON:
+              type: string
+            authenticatorData:
+              type: string
+            signature:
+              type: string
+            userHandle:
+              type: string
+    SharedRequestOptions:
+      description: Discoverable sign-in has no allowCredentials list.
+      example:
+        publicKey: {challenge: AQID, rpId: example.org, userVerification: preferred}
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: object
+          description: WebAuthn options with binary fields encoded as unpadded base64url.
+          required: [challenge, rpId, userVerification]
+          properties:
+            challenge:
+              type: string
+            rpId:
+              type: string
+            userVerification:
+              type: string
+    SharedAttestation:
+      description: Browser response to credential creation.
+      example:
+        id: AQID
+        rawId: AQID
+        type: public-key
+        response: {clientDataJSON: e30, attestationObject: AQID, transports: [internal]}
+      type: object
+      required: [id, rawId, type, response]
+      properties:
+        id:
+          $ref: "#/components/schemas/SharedCredentialID"
+        rawId:
+          $ref: "#/components/schemas/SharedCredentialID"
+        type:
+          type: string
+          enum: [public-key]
+        response:
+          type: object
+          description: Authenticator response with unpadded base64url binary fields.
+          required: [clientDataJSON, attestationObject]
+          properties:
+            clientDataJSON:
+              type: string
+            transports:
+              type: array
+              items:
+                type: string
+            attestationObject:
+              type: string
+    SharedCreationOptions:
+      description: Pass the decoded options to navigator.credentials.create.
+      example:
+        publicKey:
+          challenge: AQID
+          rp: {id: example.org, name: Example}
+          user: {id: AAAAAAAAAAAAAAAAAAAAAA, name: reader@example.org, displayName: Reader}
+          pubKeyCredParams: [{type: public-key, alg: -7}]
+          authenticatorSelection: {residentKey: required, userVerification: required}
+          attestation: none
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: object
+          description: WebAuthn options with binary fields encoded as unpadded base64url.
+          required: [challenge, rp, user, pubKeyCredParams, authenticatorSelection, attestation]
+          properties:
+            challenge:
+              type: string
+            rp:
+              type: object
+            user:
+              type: object
+            pubKeyCredParams:
+              type: array
+              items:
+                type: object
+            authenticatorSelection:
+              type: object
+            attestation:
+              type: string
+    SharedRecoveryCodes:
+      description: Single-use codes shown once on confirmation.
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          example:
+            - abcde-23456-789ab-cdef0
+            - abcde-23456-789ab-cdef1
+            - abcde-23456-789ab-cdef2
+            - abcde-23456-789ab-cdef3
+            - abcde-23456-789ab-cdef4
+            - abcde-23456-789ab-cdef5
+            - abcde-23456-789ab-cdef6
+            - abcde-23456-789ab-cdef7
+            - abcde-23456-789ab-cdef8
+            - abcde-23456-789ab-cdef9
+          minItems: 10
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            example: abcde-23456-789ab-cdefg
+    SharedConfirmation:
+      description: First proof for the pending secret.
+      type: object
+      additionalProperties: false
+      required: [totp_code]
+      properties:
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+    SharedProvisioning:
+      description: Private setup material for the authenticator.
+      type: object
+      additionalProperties: false
+      required: [provisioning_uri, expires_at]
+      properties:
+        provisioning_uri:
+          type: string
+          format: uri
+          example: otpauth://totp/Example:reader?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        expires_at:
+          type: string
+          format: date-time
+          example: '2027-01-01T10:05:00Z'
+    SharedCompletion:
+      description: Supply exactly one authenticator or recovery code.
+      type: object
+      additionalProperties: false
+      required: [challenge]
+      minProperties: 2
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedReplacement:
+      type: object
+      additionalProperties: false
+      required: [new_password]
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+        new_password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: different example
+    SharedCredentials:
+      description: Password login input.
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: "#/components/schemas/SharedEmail"
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+    SharedEmail:
+      type: string
+      description: At most 254 UTF-8 bytes before trimming whitespace.
+      maxLength: 254
+      example: reader@example.org
+    SharedRegistration:
+      description: Password signup input.
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        invited_signup:
+          $ref: "#/components/schemas/SharedInvitedSignup"
+        email:
+          $ref: "#/components/schemas/SharedEmail"
+        password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: synthetic example
+    SharedAPIKeyGrant:
+      type: object
+      required: [key, secret]
+      properties:
+        key:
+          $ref: "#/components/schemas/SharedAPIKey"
+        secret:
+          type: string
+          description: Copy once. Never log this value.
+          example: redacted
+    SharedAPIKey:
+      type: object
+      required: [id, name, scope, created_at, updated_at]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Reports
+        scope:
+          type: string
+          minLength: 1
+          example: reports
+        expires_at:
+          type: string
+          format: date-time
+          example: '2031-01-01T00:00:00Z'
+        id:
+          type: string
+          format: uuid
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+        created_at:
+          type: string
+          format: date-time
+          example: '2030-01-01T00:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          example: '2030-01-01T00:00:00Z'
+        last_used_at:
+          type: string
+          format: date-time
+          example: '2030-01-01T00:00:00Z'
+    SharedAPIKeyInput:
+      type: object
+      additionalProperties: false
+      required: [name, scope]
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+        name:
+          type: string
+          minLength: 1
+          example: Reports
+        scope:
+          type: string
+          minLength: 1
+          example: reports
+        expires_at:
+          type: string
+          format: date-time
+          example: '2031-01-01T00:00:00Z'
+    SharedAPIKeys:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedAPIKey"
+        next_cursor:
+          type: string
+          description: Empty on the final page.
+          example: ''
+    SharedUnlinkInput:
+      type: object
+      additionalProperties: false
+      required: [provider, subject]
+      properties:
+        provider:
+          type: string
+          example: google
+        issuer:
+          type: string
+          minLength: 1
+          description: Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias.
+          example: https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0
+        subject:
+          type: string
+          minLength: 1
+          example: member
+        challenge:
+          $ref: "#/components/schemas/SharedChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedCredentialProvider:
+      type: object
+      additionalProperties: false
+      required: [provider, operation]
+      properties:
+        redirect:
+          type: boolean
+          default: false
+          example: true
+          description: Request a fixed application landing page and redeem the result within one minute of verification.
+        operation:
+          $ref: "#/components/schemas/SharedCredentialOperation"
+        provider:
+          type: string
+          example: google
+    SharedCredentialIntent:
+      type: object
+      additionalProperties: false
+      required: [operation]
+      properties:
+        operation:
+          $ref: "#/components/schemas/SharedCredentialOperation"
+    SharedProviderChoice:
+      type: object
+      additionalProperties: false
+      required: [provider]
+      properties:
+        redirect:
+          type: boolean
+          default: false
+          example: true
+          description: Request a fixed application landing page and redeem the result within one minute of verification.
+        provider:
+          type: string
+          example: google
+    SharedAccountMethods:
+      type: object
+      required: [password_set, totp_enabled, recovery_codes_remaining, identities]
+      properties:
+        password_set:
+          type: boolean
+          example: true
+        totp_enabled:
+          type: boolean
+          example: false
+        recovery_codes_remaining:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 0
+        identities:
+          type: object
+          required: [items, next_cursor]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/SharedLinkedIdentity"
+            next_cursor:
+              type: string
+              example: ''
+    SharedLinkedIdentity:
+      type: object
+      required: [provider, subject, email, linked_at, removable]
+      properties:
+        provider:
+          oneOf:
+            - $ref: "#/components/schemas/SharedSignInProvider"
+            - type: 'null'
+        issuer:
+          type: string
+          minLength: 1
+          description: Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias.
+          example: https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0
+        subject:
+          type: string
+          description: Supply this exact value and the configured provider ID to unlink.
+          example: person
+        email:
+          type: [string, 'null']
+          example: person@example.com
+        linked_at:
+          type: string
+          format: date-time
+          example: '2026-01-01T00:00:00Z'
+        removable:
+          type: boolean
+          example: true
+    SharedSignInProvider:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          example: work
+        display_name:
+          type: string
+          example: Work
+    SharedOfferedMethods:
+      type: object
+      required: [password, passkey, signup, signup_mode, password_reset, email_sign_in, providers]
+      properties:
+        password:
+          type: boolean
+          example: true
+        passkey:
+          type: boolean
+          example: true
+        signup_mode: {type: string, enum: [open, invitation_only, closed], example: open}
+        signup:
+          type: boolean
+          example: false
+        email_sign_in:
+          type: boolean
+          example: false
+        password_reset:
+          type: boolean
+          example: false
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedSignInProvider"
+    SharedProfile:
+      type: object
+      required: [account_id, email, display_name, picture_version]
+      properties:
+        account_id: {type: string, format: uuid}
+        email: {type: string}
+        display_name: {type: [string, 'null'], minLength: 1, maxLength: 100}
+        picture_version: {type: [string, 'null'], format: uuid}

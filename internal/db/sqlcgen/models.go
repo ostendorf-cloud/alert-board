@@ -12,6 +12,125 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccountActivation struct {
+	ID               uuid.UUID
+	Single           bool
+	ImportedAccounts int64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type AccountDeletionConfirmation struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	OrganizationIds []uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type AccountsGoAccount struct {
+	ID        uuid.UUID
+	Email     string
+	EmailKey  string
+	DeletedAt *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoAccountDeletion struct {
+	AccountID   uuid.UUID
+	RequestedAt time.Time
+	CompletedAt *time.Time
+}
+
+type AccountsGoAccountProfile struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	DisplayName *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type AccountsGoApiKey struct {
+	ID         uuid.UUID
+	AccountID  uuid.UUID
+	Name       string
+	Scope      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+	ExpiresAt  *time.Time
+}
+
+type AccountsGoCredentialAuthorization struct {
+	ID               uuid.UUID
+	SessionID        uuid.UUID
+	Stage            string
+	KeyVersion       *string
+	SecretCiphertext []byte
+	CredentialDigest []byte
+	Verified         *bool
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	UpdatedAt        time.Time
+	ExpiresAt        time.Time
+}
+
+type AccountsGoDeletionChallenge struct {
+	ChallengeHash []byte
+	SessionID     uuid.UUID
+	ExpiresAt     time.Time
+}
+
+type AccountsGoOidcAttempt struct {
+	StateHash []byte
+	SessionID *uuid.UUID
+	ExpiresAt time.Time
+}
+
+type AccountsGoOidcIdentity struct {
+	Issuer    string
+	Subject   string
+	AccountID uuid.UUID
+	CreatedAt time.Time
+}
+
+type AccountsGoOidcIdentityEmail struct {
+	ID        uuid.UUID
+	Issuer    string
+	Subject   string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoPasskeyCeremony struct {
+	BrowserHash []byte
+	SessionID   *uuid.UUID
+	ExpiresAt   time.Time
+}
+
+type AccountsGoSession struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	TokenHash []byte
+	CsrfHash  []byte
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoTotpEnrollment struct {
+	ID               uuid.UUID
+	SessionID        *uuid.UUID
+	PendingExpiresAt time.Time
+	ConfirmedAt      *time.Time
+	RetiredAt        *time.Time
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	UpdatedAt        time.Time
+}
+
 type AiUsage struct {
 	OrganizationID uuid.UUID
 	Day            pgtype.Date

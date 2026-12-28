@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -217,6 +219,7 @@ func (s *modelStub) calls() int {
 // fixture is the whole server on a database of its own, with a log that the test can read.
 type fixture struct {
 	handler    http.Handler
+	auth       *auth.Service
 	telemetry  telemetry.Telemetry
 	lifecycle  *httpserver.Lifecycle
 	log        *lockedBuffer
@@ -290,7 +293,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(pool.Close)
 
 	stub, err := oidcstub.New(oidcstub.Options{
-		ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{apiURL + auth.CallbackPath},
+		ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{appURL + auth.CallbackPath},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -350,9 +353,17 @@ func (f *fixture) build(allowed ...string) http.Handler {
 	if f.noApp {
 		app = nil
 	}
+	signIn, err := auth.New(auth.Options{
+		Pool: f.pool, Logger: f.logger, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", ProviderName: "Example",
+		AllowedEmails: allowed, AppURL: appURL, TOTPKey: bytes.Repeat([]byte{2}, 32), SessionTTL: time.Hour * 24 * 7, Now: f.clock.Now,
+	})
+	if err != nil {
+		panic(err)
+	}
+	f.auth = signIn
 	return httpserver.New(httpserver.Options{
 		Models:  f.models,
-		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
+		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, AppURL: appURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
 		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
 			mu.Lock()
@@ -360,13 +371,10 @@ func (f *fixture) build(allowed ...string) http.Handler {
 			n++
 			return "generated-" + strconv.Itoa(n)
 		},
-		Pool: f.pool,
-		Auth: auth.New(auth.Options{
-			Pool: f.pool, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", AllowedEmails: allowed,
-			PublicURL: apiURL, SessionTTL: time.Hour * 24 * 7, Now: f.clock.Now,
-		}),
+		Pool:       f.pool,
+		Auth:       signIn,
 		Heartbeats: f.heartbeats, Notify: f.notify, Events: f.bus, Now: f.clock.Now,
-		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
+		PublicURL: apiURL, AppURL: appURL, AllowedHosts: []string{"api.example.com", "app.example.com"},
 	})
 }
 
@@ -399,7 +407,7 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 	}
 	req := httptest.NewRequestWithContext(t.Context(), c.method, apiURL+c.path, body)
 	for key, values := range c.header {
-		req.Header[key] = values
+		req.Header[http.CanonicalHeaderKey(key)] = values
 	}
 	for _, cookie := range c.cookie {
 		req.AddCookie(cookie)
@@ -445,16 +453,73 @@ func atProvider(t *testing.T, target string) *url.URL {
 	return back
 }
 
-// start begins a sign-in and returns the callback path and the cookie of the browser.
-func (f *fixture) start(t *testing.T) (string, []*http.Cookie) {
-	t.Helper()
-	rec := f.do(t, http.MethodGet, "/v1/auth/login", nil)
-	if rec.Code != http.StatusFound {
-		t.Fatalf("login = %d: %s", rec.Code, rec.Body)
+// jar is the cookies of one browser.
+type jar map[string]*http.Cookie
+
+func (j jar) take(rec *httptest.ResponseRecorder) {
+	for _, c := range rec.Result().Cookies() {
+		if c.MaxAge < 0 {
+			delete(j, c.Name)
+		} else {
+			j[c.Name] = c
+		}
 	}
-	back := atProvider(t, rec.Header().Get("Location"))
-	return back.RequestURI(), rec.Result().Cookies()
 }
+
+func (j jar) list() []*http.Cookie { return slices.Collect(maps.Values(j)) }
+
+const csrfCookie = "__Host-alert-board_csrf"
+
+// post sends a request of the account pages.
+func (f *fixture) post(t *testing.T, j jar, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.browse(t, j, http.MethodPost, path, body)
+}
+
+func (f *fixture) browse(t *testing.T, j jar, method, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	header := http.Header{}
+	if c := j[csrfCookie]; c != nil {
+		header.Set(auth.CSRFHeader, c.Value)
+	}
+	if body != nil {
+		header.Set("Content-Type", "application/json")
+	}
+	rec := f.send(t, call{method: method, path: path, body: body, cookie: j.list(), origin: appURL, host: "app.example.com", header: header})
+	j.take(rec)
+	return rec
+}
+
+// started is a trip to the provider that the browser came back from, before the callback.
+type started struct {
+	callback string
+	attempt  uuid.UUID
+}
+
+// start begins a trip to the provider.
+func (f *fixture) start(t *testing.T, j jar, path string, body map[string]any) started {
+	t.Helper()
+	in := map[string]any{"provider": auth.ProviderID, "redirect": true}
+	maps.Copy(in, body)
+	got := decode[struct {
+		URL     string    `json:"authorization_url"`
+		Attempt uuid.UUID `json:"attempt_id"`
+	}](t, f.post(t, j, path, in), http.StatusOK)
+	return started{callback: atProvider(t, got.URL).RequestURI(), attempt: got.Attempt}
+}
+
+// finish follows the callback and fetches the outcome.
+func (f *fixture) finish(t *testing.T, j jar, s started) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := f.send(t, call{method: http.MethodGet, path: s.callback, cookie: j.list(), host: "app.example.com"})
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != appURL+auth.Landing {
+		t.Fatalf("callback = %d to %q", rec.Code, loc)
+	}
+	j.take(rec)
+	return f.post(t, j, "/v1/oidc/results", map[string]any{"attempt_id": s.attempt})
+}
+
+const loginStart = "/v1/sessions/oidc/start"
 
 func claims(email string) map[string]any {
 	return map[string]any{"sub": "sub-" + email, "email": email, "email_verified": true, "name": strings.Split(email, "@")[0]}
@@ -463,24 +528,24 @@ func claims(email string) map[string]any {
 // person is a signed-in person of a test.
 type person struct {
 	f       *fixture
+	jar     jar
 	cookies []*http.Cookie
 	org     uuid.UUID
 }
 
 func (f *fixture) signIn(t *testing.T, email string) *person {
 	t.Helper()
-	f.stub.SetClaims(claims(email))
-	callback, cookies := f.start(t)
-	rec := f.send(t, call{method: http.MethodGet, path: callback, cookie: cookies})
-	if loc := rec.Header().Get("Location"); rec.Code != http.StatusFound || loc != appURL+"/en-US" {
-		t.Fatalf("callback = %d to %q: %s", rec.Code, loc, f.log.String())
+	return f.signInWith(t, claims(email))
+}
+
+func (f *fixture) signInWith(t *testing.T, claims map[string]any) *person {
+	t.Helper()
+	f.stub.SetClaims(claims)
+	j := jar{}
+	if rec := f.finish(t, j, f.start(t, j, loginStart, nil)); rec.Code != http.StatusOK {
+		t.Fatalf("sign-in = %d %s: %s", rec.Code, rec.Body, f.log.String())
 	}
-	p := &person{f: f}
-	for _, c := range rec.Result().Cookies() {
-		if c.MaxAge > 0 {
-			p.cookies = append(p.cookies, c)
-		}
-	}
+	p := &person{f: f, jar: j, cookies: j.list()}
 	me := decode[gen.Me](t, p.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK)
 	p.org = me.Organizations[0].Id
 	if f.sorting {
@@ -498,7 +563,17 @@ func (f *fixture) signIn(t *testing.T, email string) *person {
 // send makes a request of the web app of a person.
 func (p *person) send(t *testing.T, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
-	return p.f.send(t, call{method: method, path: path, body: body, cookie: p.cookies, origin: appURL})
+	header := http.Header{auth.CSRFHeader: {p.csrf()}, "Content-Type": {"application/json"}}
+	return p.f.send(t, call{method: method, path: path, body: body, cookie: p.cookies, origin: appURL, header: header})
+}
+
+func (p *person) csrf() string {
+	for _, c := range p.cookies {
+		if c.Name == csrfCookie {
+			return c.Value
+		}
+	}
+	return ""
 }
 
 // path is a path below the organization of the person.

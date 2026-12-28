@@ -3,6 +3,7 @@
 package config_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"maps"
@@ -23,6 +24,7 @@ func complete() map[string]string {
 		"API_APP_URL": "https://app.example.com", "API_OIDC_ISSUER": "https://id.example.com/realms/x",
 		"API_OIDC_CLIENT_ID": "alert-board", "API_OIDC_CLIENT_SECRET": "s3cret",
 		"API_ALLOWED_EMAILS": " a@example.com, b@example.com ", "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"API_TOTP_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
 	}
 }
 
@@ -36,13 +38,13 @@ func TestLoadService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.PublicURL != "https://api.example.com" || got.InsecureCookies {
-		t.Errorf("public URL = %q, insecure %v", got.PublicURL, got.InsecureCookies)
+	if got.PublicURL != "https://api.example.com" || got.OIDCName != config.DefaultOIDCName || got.RelyingParty != "" {
+		t.Errorf("public URL = %q, provider %q, relying party %q", got.PublicURL, got.OIDCName, got.RelyingParty)
 	}
 	if diff := cmp.Diff([]string{"a@example.com", "b@example.com"}, got.AllowedEmails); diff != "" {
 		t.Errorf("emails:\n%s", diff)
 	}
-	if diff := cmp.Diff([]string{"api.example.com"}, got.AllowedHosts); diff != "" {
+	if diff := cmp.Diff([]string{"api.example.com", "app.example.com"}, got.AllowedHosts); diff != "" {
 		t.Errorf("hosts:\n%s", diff)
 	}
 	if printed := fmt.Sprintf("%v %+v", got, got.Database); strings.Contains(printed, "hunter2") || strings.Contains(printed, "s3cret") {
@@ -74,6 +76,9 @@ func TestLoadServiceRefuses(t *testing.T) {
 		"API_OIDC_ISSUER":            {"API_OIDC_ISSUER": "http://id.example.com"},
 		"API_ALLOWED_EMAILS":         {"API_ALLOWED_EMAILS": " , "},
 		"API_SECRETS_ENCRYPTION_KEY": {"API_SECRETS_ENCRYPTION_KEY": "c2hvcnQ="}, //nolint:gosec // Made up.
+		"API_TOTP_KEY":               {"API_TOTP_KEY": ""},
+		"needs a key of its own":     {"API_TOTP_KEY": complete()["API_SECRETS_ENCRYPTION_KEY"]},
+		"API_WEBAUTHN_RP_ID":         {"API_WEBAUTHN_RP_ID": "ample.com"},
 		"API_SESSION_TTL":            {"API_SESSION_TTL": "1s"},
 		"API_OIDC_CLIENT_SECRET":     {"API_OIDC_CLIENT_SECRET_FILE": "/does/not/matter"},
 	} {
@@ -87,7 +92,7 @@ func TestLoadServiceRefuses(t *testing.T) {
 	local := complete()
 	local["API_PUBLIC_URL"], local["API_APP_URL"] = "http://localhost:8080", "http://127.0.0.1:3000"
 	local["API_OIDC_ISSUER"] = "http://oidc-stub:8090"
-	if got, err := load(local); err != nil || !got.InsecureCookies {
+	if got, err := load(local); err != nil || got.AppURL != "http://127.0.0.1:3000" {
 		t.Errorf("loopback: %v", err)
 	}
 }

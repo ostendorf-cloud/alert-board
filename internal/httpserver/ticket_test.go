@@ -197,7 +197,7 @@ func TestAddRepository(t *testing.T) {
 	}
 
 	q := p.startAdd(t, "example/shop")
-	if q.Get("redirect_uri") != apiURL+"/v1/github/callback" || q.Get("code_challenge_method") != "S256" {
+	if q.Get("redirect_uri") != appURL+"/v1/github/callback" || q.Get("code_challenge_method") != "S256" {
 		t.Errorf("authorize = %v", q)
 	}
 	if got := p.comeBack(t, url.Values{"state": {q.Get("state")}, "code": {"code-ada"}}); got != issuesPage+"added=1" {

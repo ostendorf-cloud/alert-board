@@ -42,7 +42,9 @@ var (
 
 const (
 	program = "alert-board"
-	usage   = "usage: " + program + " <serve|migrate|healthcheck|version|--version>"
+	usage   = "usage: " + program + " <serve|migrate [" + activateFlag + "]|healthcheck|version|--version>"
+	// activateFlag moves the users of a version before the shared accounts, once.
+	activateFlag = "--activate-accounts"
 )
 
 // versionLine is what `version` and `--version` print.
@@ -56,7 +58,8 @@ func main() {
 }
 
 func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
+	activate := len(args) == 2 && args[0] == "migrate" && args[1] == activateFlag
+	if len(args) != 1 && !activate {
 		say(stderr, usage)
 		return 2
 	}
@@ -85,7 +88,7 @@ func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 	}()
 
 	logger := slog.New(slog.NewJSONHandler(stdout, nil))
-	if err := execute(ctx, command, getenv, stdout); err != nil {
+	if err := execute(ctx, command, activate, getenv, stdout); err != nil {
 		logger.ErrorContext(ctx, "command failed", "command", command, "error", err)
 		return 1
 	}
@@ -95,6 +98,9 @@ func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 // flushTimeout is how long the last export over OTLP may take. It fits into the time a pod has
 // left after the drain delay and the shutdown of the server.
 const flushTimeout = 3 * time.Second
+
+// accountInterval is how often expired sessions and accepted deletions are cleaned up.
+const accountInterval = time.Minute
 
 // healthcheckWait is how long `healthcheck` tries again, from API_HEALTHCHECK_WAIT, for example
 // 15s. A missing or invalid value means no wait.
@@ -107,7 +113,7 @@ func healthcheckWait(getenv config.Getenv) time.Duration {
 	return wait
 }
 
-func execute(ctx context.Context, command string, getenv config.Getenv, stdout io.Writer) error {
+func execute(ctx context.Context, command string, activate bool, getenv config.Getenv, stdout io.Writer) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
@@ -122,7 +128,7 @@ func execute(ctx context.Context, command string, getenv config.Getenv, stdout i
 		if err != nil {
 			return err
 		}
-		return db.Install(ctx, database.URL.Reveal(), database.RuntimeRole, logger, db.WithWait(dbwait.Default(database.Wait, logger)))
+		return db.Install(ctx, database.URL.Reveal(), database.RuntimeRole, activate, logger, db.WithWait(dbwait.Default(database.Wait, logger)))
 	}
 	service, err := config.LoadService(getenv)
 	if err != nil {
@@ -165,16 +171,22 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	if err := db.CheckRuntime(ctx, pool); err != nil {
 		return err
 	}
+	if err := db.CheckActivated(ctx, pool); err != nil {
+		return err
+	}
 	cipher, err := seal.New(service.EncryptionKey)
 	if err != nil {
 		return err
 	}
 
-	signIn := auth.New(auth.Options{
-		Pool: pool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		AllowedEmails: service.AllowedEmails, PublicURL: service.PublicURL, InsecureCookies: service.InsecureCookies,
-		SessionTTL: service.SessionTTL,
+	signIn, err := auth.New(auth.Options{
+		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
+		ProviderName: service.OIDCName, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL, RelyingParty: service.RelyingParty,
+		TOTPKey: service.TOTPKey, SessionTTL: service.SessionTTL, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
+	if err != nil {
+		return err
+	}
 	heartbeats := heartbeat.New(pool, nil)
 	messages := notify.New(notify.Options{Pool: pool, Cipher: cipher, AppURL: service.AppURL})
 	bus := events.NewBus(pool, logger)
@@ -182,7 +194,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	if service.GitHub.ClientID != "" {
 		app = github.New(github.Options{Settings: service.GitHub})
 	}
-	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, PublicURL: service.PublicURL, Logger: logger})
+	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, AppURL: service.AppURL, Logger: logger})
 	locks, err := db.Connect(ctx, service.Database.URL.Reveal(), db.WithWait(wait))
 	if err != nil {
 		return err
@@ -219,6 +231,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
+	jobs.Go(func() { signIn.Run(background, accountInterval) })
 	jobs.Go(func() {
 		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime, monitor)
 	})
