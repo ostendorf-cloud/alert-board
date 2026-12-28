@@ -17,6 +17,8 @@ const publicUrl = 'https://api.example.com'
 const cookie = 'mock_session'
 
 let state: State = seed(Date.now(), publicUrl)
+let model: { name: string; country: string; protocol: string; endpoint: string } | undefined
+let enabled = false
 let counter = 1000
 let unclear = false
 let issuesOff = false
@@ -57,7 +59,7 @@ createServer(async (request, response) => {
   response.setHeader('Access-Control-Allow-Credentials', 'true')
   response.setHeader('Vary', 'Origin')
   if (method === 'OPTIONS') {
-    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE')
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE')
     response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
     return send(response, 204)
   }
@@ -66,7 +68,11 @@ createServer(async (request, response) => {
   if (path === '/__mock/sent') return send(response, 200, sent)
   if (path.startsWith('/__mock/')) {
     const action = path.slice('/__mock/'.length)
-    if (action === 'reset') state = seed(Date.now(), publicUrl)
+    if (action === 'reset') {
+      state = seed(Date.now(), publicUrl)
+      model = undefined
+      enabled = false
+    }
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
     if (action === 'quiet') state.alerts = []
     if (action === 'reset') unclear = issuesOff = false
@@ -122,6 +128,37 @@ createServer(async (request, response) => {
   if (!path.startsWith(prefix)) return problem(response, 404, 'not_found')
   const [resource, item, action] = path.slice(prefix.length).split('/')
 
+  if (resource === 'model-settings') {
+    if (method === 'GET')
+      return send(response, 200, {
+        edit: true,
+        allow_own: true,
+        enabled,
+        shared_eligible: false,
+        own_saved: !!model,
+        has_key: !!model,
+        budget_limited: true,
+        source: model ? 'own' : 'none',
+        ...model,
+        ...(model ? { recipient: new URL(model.endpoint).host, selection: 'a'.repeat(64) } : {}),
+      })
+    if (item === 'test') return send(response, 200, { result: 'supported' })
+    if (item === 'activation') enabled = Boolean((await read(request))['enabled'])
+    else {
+      enabled = false
+      if (method === 'DELETE') model = undefined
+      else {
+        const data = await read(request)
+        model = {
+          name: String(data['name']),
+          country: String(data['country']),
+          endpoint: String(data['endpoint']),
+          protocol: String(data['protocol']),
+        }
+      }
+    }
+    return send(response, 204)
+  }
   if (resource === 'events') {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
     response.write(': connected\n\n')
