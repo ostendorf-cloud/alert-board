@@ -111,6 +111,7 @@
     "description": "Who operates this website, and how to reach the operator."
   },
   "privacy": {
+    "sharedModel": "The following details apply only to the shared model.",
     "transfer": "The provider may transfer model data outside the EU (possible destination: {destination}) and its terms specify {safeguard} where required.",
     "safeguard": "EU Standard Contractual Clauses",
     "title": "Privacy policy",

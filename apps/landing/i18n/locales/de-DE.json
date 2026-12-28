@@ -111,6 +111,7 @@
     "description": "Wer diese Website betreibt und wie du den Betreiber erreichst."
   },
   "privacy": {
+    "sharedModel": "Die folgenden Angaben gelten nur für das gemeinsame Modell.",
     "transfer": "Der Anbieter kann Daten für das Modell aus der EU übermitteln (mögliches Zielland: {destination}) und sieht in seinen Bedingungen, soweit erforderlich, {safeguard} vor.",
     "safeguard": "EU-Standardvertragsklauseln",
     "title": "Datenschutzerklärung",
