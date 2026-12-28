@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Breaking Changes
+
+- let organizations choose their alert sorting model ([#34](https://github.com/ostendorf-cloud/alert-board/pull/34))
+- **privacy:** disclose possible model transfers outside the EU ([#32](https://github.com/ostendorf-cloud/alert-board/pull/32))
+
+### Features
+
+- show the build version beside legal links ([#28](https://github.com/ostendorf-cloud/alert-board/pull/28))
+
+### Bug Fixes
+
+- **docs:** limit site generation to checks that read the export ([#33](https://github.com/ostendorf-cloud/alert-board/pull/33))
+- use Alert Board in public copy and simplify landing setup ([#31](https://github.com/ostendorf-cloud/alert-board/pull/31))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.3.0...v0.4.0) (2026-12-27)
 
 ### Features
