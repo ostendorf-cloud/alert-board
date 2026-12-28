@@ -115,6 +115,7 @@ Kubernetes: `>=1.30.0-0`
 | migrationDeadlineSeconds | int | `240` |  |
 | modelProvider.country | string | `""` | Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name. |
 | modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |
+| modelProvider.processingCountry | string | `""` | Where the shared model processes alerts (`API_AI_PROVIDER_COUNTRY`). Set `DE` for Germany or `local` for local processing. Empty leaves the shared model unavailable. |
 | modelProvider.transferCountry | string | `""` | One possible destination outside the EU as an uppercase ISO 3166-1 alpha-2 code. Leave all three transfer fields empty to omit the sentence. |
 | modelProvider.transferSafeguard | string | `""` | Set euScc for EU Standard Contractual Clauses. Requires name, transferCountry and transferTermsUrl. |
 | modelProvider.transferTermsUrl | string | `""` | HTTPS link to the provider terms that specify the safeguard. |

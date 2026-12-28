@@ -115,8 +115,9 @@ tests:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME }, any: true }
 
   - it: sets the model settings of claude
-    set: { aiProvider: claude, aiApiKeySecretName: ai }
+    set: { aiProvider: claude, aiApiKeySecretName: ai, modelProvider: { country: "DE" } }
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER_COUNTRY, value: "" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER, value: claude } }
       - contains:
           path: spec.template.spec.containers[0].env
@@ -135,9 +136,12 @@ tests:
       aiApiKeySecretName: ai
       aiApiKeySecretKey: token
       aiDailyTokenBudget: 0
+      modelProvider: { name: "Example", country: "US", processingCountry: "DE" }
       aiOwnDailyTokenBudget: 42
       summaryTime: "23:05"
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER_NAME, value: "Example" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER_COUNTRY, value: "DE" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_MODEL, value: claude-sonnet-5-6 } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_BASE_URL, value: "https://proxy.example.com" } }
       - contains:

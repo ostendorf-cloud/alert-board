@@ -115,6 +115,10 @@ spec:
             - name: API_AI_OWN_DAILY_TOKEN_BUDGET
               value: {{ int64 .Values.aiOwnDailyTokenBudget | quote }}
             {{- with .Values.aiProvider }}
+            - name: API_AI_PROVIDER_NAME
+              value: {{ $.Values.modelProvider.name | quote }}
+            - name: API_AI_PROVIDER_COUNTRY
+              value: {{ $.Values.modelProvider.processingCountry | quote }}
             - name: API_AI_PROVIDER
               value: {{ . | quote }}
             {{- if eq . "openai_compatible" }}
