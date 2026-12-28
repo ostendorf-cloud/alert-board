@@ -56,6 +56,7 @@ Kubernetes: `>=1.30.0-0`
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
 | appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
+| databaseRuntimeRole | string | `""` | Existing PostgreSQL login used by the API. The migration Job grants it access. |
 | databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required. |
 | docsBehindTlsProxy | bool | `true` | A proxy in front of the documentation ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
@@ -112,6 +113,8 @@ Kubernetes: `>=1.30.0-0`
 | landingResources | object | `{}` | Resources of the landing page container. |
 | landingServicePort | int | `8080` | Port of the Service of the landing page. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
+| migrationDatabaseUrlSecretKey | string | `"url"` | Key of the owner's URL in the migration Secret. |
+| migrationDatabaseUrlSecretName | string | `""` | Existing Secret with the database owner's URL. Only the migration Job reads it. |
 | migrationDeadlineSeconds | int | `240` |  |
 | modelProvider.country | string | `""` | Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name. |
 | modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |

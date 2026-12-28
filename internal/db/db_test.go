@@ -238,12 +238,15 @@ func TestModelSettingsUpgrade(t *testing.T) {
 
 func TestInstallRuntime(t *testing.T) {
 	ctx := t.Context()
-	url := dbtest.New(t)
+	url := dbtest.NewForRoles(t)
 	owner, err := db.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer owner.Close()
+	if err := db.CheckRuntime(ctx, owner); err == nil {
+		t.Fatal("owner accepted by serve")
+	}
 	install := func(role string) error { return db.Install(ctx, url, role, slog.New(slog.DiscardHandler)) }
 	exec := func(sql string) {
 		t.Helper()

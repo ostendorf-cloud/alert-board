@@ -44,7 +44,13 @@ spec:
           env:
             - name: API_LOG_LEVEL
               value: {{ .Values.logLevel | quote }}
-            {{- include "alert-board.databaseEnv" . | nindent 12 }}
+            - name: API_DATABASE_RUNTIME_ROLE
+              value: {{ required "set databaseRuntimeRole" .Values.databaseRuntimeRole | quote }}
+            - name: API_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set migrationDatabaseUrlSecretName" .Values.migrationDatabaseUrlSecretName | quote }}
+                  key: {{ .Values.migrationDatabaseUrlSecretKey | quote }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

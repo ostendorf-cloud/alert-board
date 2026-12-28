@@ -74,7 +74,8 @@ CURL_SOURCE = (
 CURL_IMAGE = "localhost/alert-board-ci-curl:local"
 # Made up values of the throwaway installation.
 SECRETS = {
-    "alert-board-database": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
+    "alert-board-database": "url=postgres://board_runtime:board_runtime@postgres:5432/alertboard?sslmode=disable",
+    "alert-board-owner": "url=postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable",
     "alert-board-oidc": "clientSecret=alert-board-local-secret",
     "alert-board-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 }
@@ -183,6 +184,8 @@ def install_arguments() -> list[str]:
         "oidcClientId": "alert-board-local",
         "allowedEmails[0]": "user@example.com",
         "databaseUrlSecretName": "alert-board-database",
+        "migrationDatabaseUrlSecretName": "alert-board-owner",
+        "databaseRuntimeRole": "board_runtime",
         "oidcClientSecretName": "alert-board-oidc",
         "encryptionKeySecretName": "alert-board-key",
     }
@@ -285,6 +288,11 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             "wait for the database and the stub",
             [*namespaced, "wait", "--for=condition=Ready", "pod/postgres", "pod/oidc-stub",
              "--timeout=180s"],
+        ),
+        Step(
+            "create the runtime login",
+            [*namespaced, "exec", "postgres", "--", "psql", "-U", "alertboard", "-c",
+             "CREATE ROLE board_runtime LOGIN PASSWORD 'board_runtime'"],
         ),
     ]  # fmt: skip
 

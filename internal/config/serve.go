@@ -33,7 +33,8 @@ const (
 
 // Database holds what the migration and the server need to reach PostgreSQL.
 type Database struct {
-	URL secret.String
+	RuntimeRole string // Read only by migrate.
+	URL         secret.String
 	// Wait is how long the start waits for the database.
 	Wait time.Duration
 }
@@ -243,6 +244,7 @@ func (r *reader) database() Database {
 func LoadDatabase(getenv Getenv) (Database, error) {
 	r := &reader{getenv: getenv}
 	d := r.database()
+	d.RuntimeRole = r.required("DATABASE_RUNTIME_ROLE")
 	return d, errors.Join(r.errs...)
 }
 

@@ -29,6 +29,12 @@ allowedEmails: []
 databaseUrlSecretName: ""
 # -- Key in that Secret.
 databaseUrlSecretKey: "url"
+# -- Existing Secret with the database owner's URL. Only the migration Job reads it.
+migrationDatabaseUrlSecretName: ""
+# -- Key of the owner's URL in the migration Secret.
+migrationDatabaseUrlSecretKey: "url"
+# -- Existing PostgreSQL login used by the API. The migration Job grants it access.
+databaseRuntimeRole: ""
 # -- Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required.
 oidcClientSecretName: ""
 # -- Key in that Secret.

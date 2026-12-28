@@ -364,7 +364,7 @@ tasks:
       API_LISTEN_ADDR: 127.0.0.1:8080
       API_METRICS_ADDR: 127.0.0.1:9090
       API_LOG_LEVEL: debug
-      API_DATABASE_URL: postgres://alertboard:alertboard@127.0.0.1:5432/alertboard?sslmode=disable
+      API_DATABASE_URL: postgres://board_runtime:board_runtime@127.0.0.1:5432/alertboard?sslmode=disable
       API_PUBLIC_URL: http://localhost:8080
       API_APP_URL: http://localhost:3000
       API_ALLOWED_HOSTS: 127.0.0.1
@@ -378,7 +378,7 @@ tasks:
       STUB_ISSUER: http://localhost:8090
     cmds:
       - "{{.COMPOSE}} up --detach --wait postgres oidc-stub"
-      - go run ./cmd/alert-board migrate
+      - API_DATABASE_RUNTIME_ROLE=board_runtime API_DATABASE_URL=postgres://alertboard:alertboard@127.0.0.1:5432/alertboard?sslmode=disable go run ./cmd/alert-board migrate
       - air
 
   up:

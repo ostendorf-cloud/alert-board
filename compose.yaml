@@ -15,7 +15,7 @@ x-api-build: &api-build
     REVISION: ${REVISION:-unknown}
 
 x-api-environment: &api-environment
-  API_DATABASE_URL: postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable
+  API_DATABASE_URL: postgres://board_runtime:board_runtime@postgres:5432/alertboard?sslmode=disable
   API_LISTEN_ADDR: ":8080"
   API_METRICS_ADDR: ":9090"
   API_LOG_LEVEL: info
@@ -63,6 +63,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
+      - ./build/postgres/runtime.sql:/docker-entrypoint-initdb.d/runtime.sql:ro,Z
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alertboard -d alertboard"]
       interval: 2s
@@ -74,7 +75,9 @@ services:
     image: alert-board-api:local
     build: *api-build
     command: ["migrate"]
-    environment: *api-environment
+    environment:
+      API_DATABASE_RUNTIME_ROLE: board_runtime
+      API_DATABASE_URL: postgres://alertboard:alertboard@postgres:5432/alertboard?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy

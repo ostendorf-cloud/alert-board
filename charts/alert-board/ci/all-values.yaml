@@ -7,6 +7,8 @@ oidcClientId: "alert-board"
 allowedEmails:
   - user@example.com
 databaseUrlSecretName: "alert-board-database"
+migrationDatabaseUrlSecretName: "alert-board-owner"
+databaseRuntimeRole: "board_runtime"
 oidcClientSecretName: "alert-board-oidc"
 encryptionKeySecretName: "alert-board-key"
 allowedHosts: [alert-board-api.example.com]

@@ -64,13 +64,21 @@ func migrateModels(ctx context.Context, url string) error {
 	return nil
 }
 
-func checkRole(ctx context.Context, tx pgx.Tx, role string) error {
+// CheckRuntime also rejects an owner URL supplied to serve by mistake.
+func CheckRuntime(ctx context.Context, pool *pgxpool.Pool) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return checkRole(ctx, tx, nil) })
+}
+
+func checkRole(ctx context.Context, tx pgx.Tx, role any) error {
 	var ok bool
 	err := tx.QueryRow(ctx, checkLogin, role).Scan(&ok)
 	if err != nil {
 		return fmt.Errorf("check runtime login: %w", err)
 	}
 	if !ok {
+		if role == nil {
+			return errors.New("serve requires a restricted database login")
+		}
 		return errors.New("API_DATABASE_RUNTIME_ROLE must name a separate restricted login")
 	}
 	return nil

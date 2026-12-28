@@ -114,6 +114,28 @@ func New(t *testing.T) string {
 	return inst.newDatabase(t, "")
 }
 
+// NewForRoles uses a disposable server because PostgreSQL roles are
+// cluster-wide. Never create them on a developer's external database.
+func NewForRoles(t *testing.T) string {
+	t.Helper()
+	if os.Getenv(urlVariable) == "" {
+		return New(t)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+	defer cancel()
+	inst, err := startWith(ctx, func(key string) string {
+		if key == "COMPOSE" {
+			return os.Getenv(key)
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("start disposable postgres: %v", err)
+	}
+	t.Cleanup(func() { inst.stop(t.Context()) })
+	return inst.newDatabase(t, "")
+}
+
 // NewMigrated returns the URL of a database with every migration applied. It
 // needs Run in TestMain.
 func NewMigrated(t *testing.T) string {
@@ -141,10 +163,14 @@ func chooseSource(getenv func(string) string, lookPath func(string) (string, err
 }
 
 func start(ctx context.Context) (*instance, error) {
-	from, compose := chooseSource(os.Getenv, exec.LookPath)
+	return startWith(ctx, os.Getenv)
+}
+
+func startWith(ctx context.Context, getenv func(string) string) (*instance, error) {
+	from, compose := chooseSource(getenv, exec.LookPath)
 	switch from {
 	case sourceOutside:
-		return startOutside(os.Getenv(urlVariable))
+		return startOutside(getenv(urlVariable))
 	case sourceCompose:
 		return startCompose(ctx, compose)
 	case sourcePrivate:

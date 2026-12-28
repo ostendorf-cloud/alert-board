@@ -123,7 +123,7 @@ func execute(ctx context.Context, command string, getenv config.Getenv, stdout i
 		if err != nil {
 			return err
 		}
-		return db.Migrate(ctx, database.URL.Reveal(), logger, db.WithWait(dbwait.Default(database.Wait, logger)))
+		return db.Install(ctx, database.URL.Reveal(), database.RuntimeRole, logger, db.WithWait(dbwait.Default(database.Wait, logger)))
 	}
 	service, err := config.LoadService(getenv)
 	if err != nil {
@@ -163,6 +163,9 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		return err
 	}
 	defer pool.Close()
+	if err := db.CheckRuntime(ctx, pool); err != nil {
+		return err
+	}
 	cipher, err := seal.New(service.EncryptionKey)
 	if err != nil {
 		return err
