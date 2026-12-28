@@ -22,7 +22,7 @@ type modelEditorKey struct{}
 func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsRequestObject) (gen.GetModelSettingsResponseObject, error) {
 	v, err := a.Models.Selection(ctx, r.OrganizationId)
 	if err != nil {
-		return gen.GetModelSettings503ApplicationProblemPlusJSONResponse(modelUnavailable()), nil
+		return gen.GetModelSettings503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "read model settings", err)), nil
 	}
 	edit, _ := ctx.Value(modelEditorKey{}).(bool)
 	out := gen.GetModelSettings200JSONResponse{Edit: edit, AllowOwn: a.Models.Config.AllowOwn, SharedEligible: v.SharedEligible, OwnSaved: v.OwnSaved, Enabled: v.Activation != uuid.Nil, Source: "none"}
@@ -51,7 +51,8 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 	return out, nil
 }
 
-func modelUnavailable() gen.ProblemApplicationProblemPlusJSONResponse {
+func modelUnavailable(ctx context.Context, org uuid.UUID, operation string, err error) gen.ProblemApplicationProblemPlusJSONResponse {
+	judge.Warn(ctx, loggerFrom(ctx), org, operation, err)
 	return gen.ProblemApplicationProblemPlusJSONResponse(problem(503, gen.Unavailable, "Model settings unavailable", "Try again later."))
 }
 
@@ -95,7 +96,7 @@ func (a *api) SaveOwnModel(ctx context.Context, r gen.SaveOwnModelRequestObject)
 		return gen.SaveOwnModel400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badModel)}, nil
 	}
 	if err != nil {
-		return gen.SaveOwnModel503ApplicationProblemPlusJSONResponse(modelUnavailable()), nil
+		return gen.SaveOwnModel503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "save organization model", err)), nil
 	}
 	return gen.SaveOwnModel204Response{}, nil
 }
@@ -106,7 +107,7 @@ func ownForbidden() gen.ProblemApplicationProblemPlusJSONResponse {
 
 func (a *api) RemoveOwnModel(ctx context.Context, r gen.RemoveOwnModelRequestObject) (gen.RemoveOwnModelResponseObject, error) {
 	if err := a.Models.RemoveOwn(ctx, r.OrganizationId); err != nil {
-		return gen.RemoveOwnModel503ApplicationProblemPlusJSONResponse(modelUnavailable()), nil
+		return gen.RemoveOwnModel503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "remove organization model", err)), nil
 	}
 	return gen.RemoveOwnModel204Response{}, nil
 }
@@ -124,7 +125,7 @@ func (a *api) ActivateModel(ctx context.Context, r gen.ActivateModelRequestObjec
 		return gen.ActivateModel409ApplicationProblemPlusJSONResponse(selectionChanged()), nil
 	}
 	if err != nil {
-		return gen.ActivateModel503ApplicationProblemPlusJSONResponse(modelUnavailable()), nil
+		return gen.ActivateModel503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "change model activation", err)), nil
 	}
 	return gen.ActivateModel204Response{}, nil
 }
@@ -138,7 +139,7 @@ func (a *api) TestModel(ctx context.Context, r gen.TestModelRequestObject) (gen.
 	}
 	v, err := a.Models.Selection(ctx, r.OrganizationId)
 	if err != nil {
-		return gen.TestModel503ApplicationProblemPlusJSONResponse(modelUnavailable()), nil
+		return gen.TestModel503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "select model for test", err)), nil
 	}
 	var d ai.Diagnostic
 	if draft != nil {

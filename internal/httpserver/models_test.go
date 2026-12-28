@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -177,5 +178,32 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	}
 	if tokens, calls := f.usage(t); tokens != 18200 || calls != 2 {
 		t.Fatalf("charged %d for %d calls", tokens, calls)
+	}
+}
+
+type unavailableStore struct{ ai.Store }
+
+func (unavailableStore) Read(context.Context, string) (*ai.Record, error) {
+	return nil, fmt.Errorf("private.example.com/%s: %w", modelKey, ai.ErrStorage)
+}
+
+func TestModelSettingsFailureLog(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p := f.signIn(t, ada)
+	f.models.Config.AllowOwn = true
+	f.models.Store = unavailableStore{f.models.Store}
+	response := p.send(t, http.MethodGet, p.path("model-settings"), nil)
+	want(t, response, http.StatusServiceUnavailable)
+	log := f.log.String()
+	for _, field := range []string{`"level":"WARN"`, p.org.String(), ai.ErrStorage.Error()} {
+		if !strings.Contains(log, field) {
+			t.Errorf("missing warning field %s", field)
+		}
+	}
+	for _, value := range []string{modelKey, "private.example.com"} {
+		if strings.Contains(log, value) || strings.Contains(response.Body.String(), value) {
+			t.Error("disclosed model details")
+		}
 	}
 }

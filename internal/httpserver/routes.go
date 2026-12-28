@@ -17,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/intake"
+	"github.com/ostendorf-cloud/alert-board/internal/judge"
 	"github.com/ostendorf-cloud/alert-board/internal/source"
 	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 )
@@ -156,6 +157,8 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 			// Sorting is optional. A failed eligibility check leaves delivery immediate.
 			if v, e := s.Models.Selection(r.Context(), from.OrganizationID); e == nil {
 				activation = v.Activation
+			} else {
+				judge.Warn(r.Context(), loggerFrom(r.Context()), from.OrganizationID, "select model at intake", e)
 			}
 		}
 		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now, activation)

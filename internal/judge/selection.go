@@ -144,7 +144,9 @@ func (s *Service) Active(ctx context.Context) ([]uuid.UUID, error) {
 		}
 		for _, org := range rows {
 			v, err := s.o.Models.Selection(ctx, org)
-			if err == nil && v.Activation != uuid.Nil {
+			if err != nil {
+				Warn(ctx, s.o.Logger, org, "select model for summary", err)
+			} else if v.Activation != uuid.Nil {
 				active = append(active, org)
 			}
 			after = org

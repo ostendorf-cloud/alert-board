@@ -140,11 +140,16 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	call, cancel := context.WithTimeout(ctx, min(s.o.CallTimeout, c.HoldUntil.Sub(s.now())-time.Second))
 	defer cancel()
 	selected, err := s.o.Models.Selection(call, c.OrganizationID)
-	if err != nil || selected.Activation != *c.ActivationID {
+	if err != nil {
+		Warn(ctx, s.o.Logger, c.OrganizationID, "select model for judgment", err)
+		return s.apply(ctx, c, "", nil)
+	}
+	if selected.Activation != *c.ActivationID {
 		return s.apply(ctx, c, "", nil)
 	}
 	user, ids, err := s.read(call, c)
 	if err != nil {
+		Warn(ctx, s.o.Logger, c.OrganizationID, "read alert for judgment", err)
 		return s.apply(ctx, c, "", nil)
 	}
 	// One paid attempt. Unknown usage stays reserved, even after a timeout.
@@ -168,6 +173,9 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 			verdict = &v
 		}
 	}
+	if callErr != nil && result != ResultBudgetExceeded {
+		Warn(ctx, s.o.Logger, c.OrganizationID, "request judgment", callErr)
+	}
 	s.o.Counter.Judgment(ctx, result)
 	input, output := tokens(resp.Usage.Input), tokens(resp.Usage.Output)
 	s.o.Counter.Tokens(ctx, input, output)
@@ -177,6 +185,9 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	}
 	return s.o.Models.WithLock(ctx, c.OrganizationID, func(l LockedModel) error {
 		current, err := l.selection(ctx, c.OrganizationID)
+		if err != nil {
+			Warn(ctx, s.o.Logger, c.OrganizationID, "recheck judgment activation", err)
+		}
 		if err != nil || current.Activation != *c.ActivationID || !s.now().Before(c.HoldUntil) {
 			verdict = nil
 		}

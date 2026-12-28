@@ -204,7 +204,14 @@ func TestSortingFailsOpen(t *testing.T) {
 			if !strings.Contains(log, `"result":"`+tc.result+`"`) {
 				t.Errorf("no result %s in the log", tc.result)
 			}
-			if strings.Contains(log, modelKey) || strings.Contains(log, "secret text") {
+			if name == "provider error" {
+				for _, field := range []string{`"level":"WARN"`, `"organization_id":"` + p.org.String() + `"`, `"error":"provider rejected request"`} {
+					if !strings.Contains(log, field) {
+						t.Errorf("missing warning field %s", field)
+					}
+				}
+			}
+			if strings.Contains(log, f.models.Config.Operator.Model.Endpoint) || strings.Contains(log, modelKey) || strings.Contains(log, "secret text") {
 				t.Errorf("the log holds the key or the alert: %s", log)
 			}
 		})
