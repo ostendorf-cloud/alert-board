@@ -6,9 +6,9 @@
 // their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
-    title: 'alert-board',
-    organization: { name: 'alert-board' },
-    logo: { alt: 'alert-board' },
+    title: 'Alert Board',
+    organization: { name: 'Alert Board' },
+    logo: { alt: 'Alert Board' },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },
     sources: [
