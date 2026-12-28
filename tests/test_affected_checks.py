@@ -61,6 +61,12 @@ class Affected(unittest.TestCase):
 
 
 class CheckJobs(unittest.TestCase):
+    def test_country_data_runs_script_tests(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        self.assertIn(
+            "scripts-test", affected_checks.affected(checks, ["charts/alert-board/countries.json"])
+        )
+
     def test_every_job_has_a_key_in_the_map(self):
         workflow = ROOT / ".github" / "workflows" / "check.yaml"
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]

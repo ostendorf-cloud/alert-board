@@ -37,6 +37,7 @@
   ],
   "scripts-test": [
     "**/*.py",
+    "charts/alert-board/countries.json",
     ".github/workflows/release.yaml"
   ],
   "spelling": [
