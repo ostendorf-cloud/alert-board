@@ -118,3 +118,33 @@ func (m Models) Activate(ctx context.Context, org uuid.UUID, id string) error {
 		return nil
 	})
 }
+
+func sameActivation(a, b *uuid.UUID) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// Active lists organizations still eligible for model sorting at summary time.
+func (s *Service) Active(ctx context.Context) ([]uuid.UUID, error) {
+	active := []uuid.UUID{}
+	if s == nil {
+		return active, nil
+	}
+	q := sqlcgen.New(s.o.Pool)
+	var after uuid.UUID
+	for {
+		rows, err := q.EnabledOrganizations(ctx, sqlcgen.EnabledOrganizationsParams{After: after, MaxRows: 100})
+		if err != nil {
+			return nil, fmt.Errorf("list enabled organizations: %w", err)
+		}
+		for _, org := range rows {
+			v, err := s.o.Models.Selection(ctx, org)
+			if err == nil && v.Activation != uuid.Nil {
+				active = append(active, org)
+			}
+			after = org
+		}
+		if len(rows) < 100 {
+			return active, nil
+		}
+	}
+}

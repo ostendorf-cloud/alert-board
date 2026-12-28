@@ -124,12 +124,12 @@ const heldBatch = 200
 
 // ReleaseHeld makes the messages due that only a judgment holds back. It runs while sorting is off,
 // when nothing judges these alerts anymore. A silence still holds its messages.
-func ReleaseHeld(ctx context.Context, pool *pgxpool.Pool, now time.Time) error {
+func ReleaseHeld(ctx context.Context, pool *pgxpool.Pool, now time.Time, active []uuid.UUID) error {
 	now = now.UTC().Truncate(time.Microsecond)
 	for {
 		var count int
 		err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
-			rows, err := q.LockHeldAlerts(ctx, heldBatch)
+			rows, err := q.LockHeldAlerts(ctx, sqlcgen.LockHeldAlertsParams{MaxRows: heldBatch, Active: active})
 			if err != nil {
 				return fmt.Errorf("find the held alerts: %w", err)
 			}

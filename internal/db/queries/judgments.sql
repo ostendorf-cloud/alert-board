@@ -36,6 +36,7 @@ SELECT sqlc.embed(a), e.id AS episode_id FROM alerts a
 JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
 LEFT JOIN sources s ON s.organization_id = a.organization_id AND s.id = a.source_id
 WHERE a.state = 'open' AND coalesce(s.notify, true)
+    AND NOT (a.organization_id = ANY(sqlc.arg(active)::uuid[]))
     AND EXISTS (
         SELECT 1 FROM notifications n
         WHERE n.organization_id = e.organization_id AND n.episode_id = e.id AND n.kind = 'opened' AND n.state = 'held' AND NOT n.silenced
@@ -134,22 +135,3 @@ LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE a.organization_id = @organization_id AND a.state = 'open' AND a.id <> @alert_id
 ORDER BY a.id DESC LIMIT @max_rows;
-
--- name: ReserveAIUsage :execrows
--- Books the most a call can use before it is sent, when the budget of the day has room for it. One
--- statement, so two calls cannot take the same rest. It changes no row when there is no room.
-INSERT INTO ai_usage (organization_id, day, input_tokens)
-SELECT @organization_id, @day, sqlc.arg(tokens)::bigint
-WHERE sqlc.arg(tokens)::bigint <= sqlc.arg(budget)::bigint
-ON CONFLICT (organization_id, day) DO UPDATE SET
-    input_tokens = ai_usage.input_tokens + excluded.input_tokens, updated_at = now()
-WHERE ai_usage.input_tokens + ai_usage.output_tokens + excluded.input_tokens <= sqlc.arg(budget)::bigint;
-
--- name: AddAIUsage :exec
--- input_tokens is negative when a call used less than was reserved for it.
-INSERT INTO ai_usage (organization_id, day, input_tokens, output_tokens, calls)
-VALUES (@organization_id, @day, @input_tokens, @output_tokens, @calls)
-ON CONFLICT (organization_id, day) DO UPDATE SET
-    input_tokens = ai_usage.input_tokens + excluded.input_tokens,
-    output_tokens = ai_usage.output_tokens + excluded.output_tokens,
-    calls = ai_usage.calls + excluded.calls, updated_at = now();

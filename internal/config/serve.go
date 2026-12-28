@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/github"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
@@ -58,8 +57,8 @@ type Service struct {
 	SessionTTL       time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
-	// AI are the settings of the model that sorts alerts. An empty provider means that sorting is off.
-	AI          ai.Settings
+	// AI configures the optional shared model.
+	AI          operatorSettings
 	ModelPolicy ModelPolicy
 	// OwnDailyTokenBudget includes paid tests of unsaved models.
 	OwnDailyTokenBudget int64
@@ -120,16 +119,27 @@ func (r *reader) optionalSecret(name string) secret.String {
 }
 
 // model reads the settings of the model. Without a provider the others are not read.
-func (r *reader) model() ai.Settings {
-	s := ai.Settings{Provider: r.value("AI_PROVIDER"), Model: r.value("AI_MODEL"), BaseURL: r.value("AI_BASE_URL")}
+const (
+	providerClaude           = "claude"
+	providerOpenAICompatible = "openai_compatible"
+)
+
+type operatorSettings struct {
+	Provider, Model, BaseURL string
+	Key                      secret.String
+	DailyTokenBudget         int64
+}
+
+func (r *reader) model() operatorSettings {
+	s := operatorSettings{Provider: r.value("AI_PROVIDER"), Model: r.value("AI_MODEL"), BaseURL: r.value("AI_BASE_URL")}
 	switch s.Provider {
 	case "":
-		return ai.Settings{}
-	case ai.ProviderClaude:
-		s.Model = cmp.Or(s.Model, ai.DefaultClaudeModel)
-		s.BaseURL = cmp.Or(s.BaseURL, ai.DefaultClaudeBaseURL)
+		return operatorSettings{}
+	case providerClaude:
+		s.Model = cmp.Or(s.Model, "claude-haiku-5-5")
+		s.BaseURL = cmp.Or(s.BaseURL, "https://api.anthropic.com")
 		s.Key = r.secret("AI_API_KEY")
-	case ai.ProviderOpenAICompatible:
+	case providerOpenAICompatible:
 		if s.Model == "" {
 			r.fail("AI_MODEL", "is required for %s", s.Provider)
 		}
@@ -138,8 +148,8 @@ func (r *reader) model() ai.Settings {
 		}
 		s.Key = r.optionalSecret("AI_API_KEY")
 	default:
-		r.fail("AI_PROVIDER", "want %s, %s or nothing, got %q", ai.ProviderClaude, ai.ProviderOpenAICompatible, s.Provider)
-		return ai.Settings{}
+		r.fail("AI_PROVIDER", "want %s, %s or nothing, got %q", providerClaude, providerOpenAICompatible, s.Provider)
+		return operatorSettings{}
 	}
 	// The address can hold a password, so no error repeats it.
 	if u, err := url.Parse(s.BaseURL); s.BaseURL != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "") {

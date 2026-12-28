@@ -3,7 +3,6 @@
 package judge
 
 import (
-	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -29,12 +28,7 @@ Answer with one JSON object and nothing else, without a code fence, with exactly
 - auto_resolvable (boolean): an automatic action, such as a restart or a cleanup, could likely solve it.
 - flapping (boolean): the history shows that it opens and ends again and again.
 - reason (string): why, in English, in one or two sentences and at most 300 characters.
-- related (array of integers): the numbers of the other open alerts that likely have the same cause. Empty when there is none.`
-
-var answerSchema = json.RawMessage(`{"type":"object","properties":{` +
-	`"relevant":{"type":"boolean"},"needs_person":{"type":"boolean"},"auto_resolvable":{"type":"boolean"},` +
-	`"flapping":{"type":"boolean"},"reason":{"type":"string"},"related":{"type":"array","items":{"type":"integer"}}},` +
-	`"required":["relevant","needs_person","auto_resolvable","flapping","reason","related"],"additionalProperties":false}`)
+- related (string containing a JSON array of integers, for example "[]" or "[1,2]"): the numbers of the other open alerts that likely have the same cause. Empty when there is none.`
 
 type inputSource struct {
 	Kind string `json:"kind"`
@@ -78,7 +72,7 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 		AutoResolvable *bool   `json:"auto_resolvable"`
 		Flapping       *bool   `json:"flapping"`
 		Reason         *string `json:"reason"`
-		Related        *[]int  `json:"related"`
+		Related        *string `json:"related"`
 	}
 	// Version 2 refuses a field that is given twice, a field in another spelling and a second object.
 	// Version 1 would take the last value.
@@ -95,7 +89,15 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 	if !ValidReason(v.Reason) {
 		return Verdict{}, errors.New("the reason is empty or too long")
 	}
-	for _, n := range *a.Related {
+	var related []*int
+	if err := jsonv2.Unmarshal([]byte(*a.Related), &related); err != nil || related == nil {
+		return Verdict{}, errors.New("invalid related array")
+	}
+	for _, value := range related {
+		if value == nil {
+			return Verdict{}, errors.New("invalid related number")
+		}
+		n := *value
 		// A number that is not in the list names no alert.
 		if n >= 1 && n <= len(ids) && len(v.Related) < MaxRelated && !slices.Contains(v.Related, ids[n-1]) {
 			v.Related = append(v.Related, ids[n-1])

@@ -6,8 +6,6 @@ import (
 	"strings"
 
 	ai "github.com/ostendorf-cloud/ai-go"
-
-	legacy "github.com/ostendorf-cloud/alert-board/internal/ai"
 )
 
 // OperatorModel maps the installation settings to ai-go. Only the operator
@@ -15,11 +13,11 @@ import (
 func (s Service) OperatorModel() ai.Config {
 	model := ai.Model{Name: s.AI.Model, Endpoint: strings.TrimRight(s.AI.BaseURL, "/")}
 	switch s.AI.Provider {
-	case legacy.ProviderClaude:
+	case providerClaude:
 		model.Provider = ai.Claude
 		// The installation supplies the root URL. ai-go appends /messages.
 		model.Endpoint += "/v1"
-	case legacy.ProviderOpenAICompatible:
+	case providerOpenAICompatible:
 		model.Provider = ai.OpenAI
 	default:
 		return ai.Config{}

@@ -11,6 +11,49 @@ import (
 	"github.com/google/uuid"
 )
 
+const enabledOrganizations = `-- name: EnabledOrganizations :many
+SELECT organization_id FROM organization_model_settings
+WHERE enabled AND organization_id > $1
+ORDER BY organization_id LIMIT $2
+`
+
+type EnabledOrganizationsParams struct {
+	After   uuid.UUID
+	MaxRows int32
+}
+
+func (q *Queries) EnabledOrganizations(ctx context.Context, arg EnabledOrganizationsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, enabledOrganizations, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var organization_id uuid.UUID
+		if err := rows.Scan(&organization_id); err != nil {
+			return nil, err
+		}
+		items = append(items, organization_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockActivation = `-- name: LockActivation :one
+SELECT activation_id FROM organization_model_settings
+WHERE organization_id = $1 FOR SHARE
+`
+
+func (q *Queries) LockActivation(ctx context.Context, organizationID uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActivation, organizationID)
+	var activation_id *uuid.UUID
+	err := row.Scan(&activation_id)
+	return activation_id, err
+}
+
 const lockModelSettings = `-- name: LockModelSettings :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 1))
 `

@@ -64,8 +64,8 @@ type Result struct {
 	Changed map[string]int
 }
 
-// Store writes the reports of one delivery of a source. judge says that sorting is on.
-func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Delivery, now time.Time, judge bool) (Result, error) {
+// Store writes the reports of one delivery of a source. A zero activation means immediate delivery.
+func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Delivery, now time.Time, activation uuid.UUID) (Result, error) {
 	var result Result
 	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
 		notify, err := q.LockSourceForDelivery(ctx, sqlcgen.LockSourceForDeliveryParams{
@@ -76,6 +76,16 @@ func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Deli
 		}
 		if err != nil {
 			return fmt.Errorf("lock the source: %w", err)
+		}
+		// Wait for the source before locking consent. The activation copied by
+		// the queue query must still be the one selected at intake.
+		judge := false
+		if activation != uuid.Nil {
+			current, err := q.LockActivation(ctx, source.OrganizationID)
+			if err != nil && !db.IsNoRows(err) {
+				return fmt.Errorf("check activation: %w", err)
+			}
+			judge = current != nil && *current == activation
 		}
 		recorder := alert.NewRecorder(q, source.OrganizationID, now)
 		for _, report := range delivery.Reports {

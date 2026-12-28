@@ -96,7 +96,7 @@ func TestSortingOffStillSendsTheOutstandingSummary(t *testing.T) {
 		t.Fatalf("summaries = %q", sent)
 	}
 	// Nothing is outstanding anymore.
-	if err := summary.Queue(t.Context(), f.pool, time.Now().Add(24*time.Hour), at, false); err != nil {
+	if err := summary.Queue(t.Context(), f.pool, time.Now().Add(24*time.Hour), at, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.summaryStates(t); got != "sent" {
@@ -148,7 +148,7 @@ func TestSortingOffQueuesNoSummaryForAnAlertItWouldLeaveOut(t *testing.T) {
 			queue := func() {
 				t.Helper()
 				now := f.clock.Now().Add(time.Second).Truncate(time.Second)
-				if err := summary.Queue(t.Context(), f.pool, now, timeOfDay(now), false); err != nil {
+				if err := summary.Queue(t.Context(), f.pool, now, timeOfDay(now), nil); err != nil {
 					t.Fatal(err)
 				}
 			}

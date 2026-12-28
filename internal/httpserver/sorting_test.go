@@ -144,7 +144,7 @@ func TestSortingSendsWhatNeedsAPerson(t *testing.T) {
 			t.Errorf("the log holds %q", secretText)
 		}
 	}
-	for _, field := range []string{`"model":"test-model"`, `"input_tokens":100`, `"result":"ok"`} {
+	for _, field := range []string{`"input_tokens":100`, `"result":"ok"`} {
 		if !strings.Contains(f.log.String(), field) {
 			t.Errorf("the log misses %s", field)
 		}
@@ -153,7 +153,7 @@ func TestSortingSendsWhatNeedsAPerson(t *testing.T) {
 
 func TestSortingFailsOpen(t *testing.T) {
 	t.Parallel()
-	valid := `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"r","related":[]}`
+	valid := `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"r","related":"[]"}`
 	for name, tc := range map[string]struct {
 		change func(*modelStub)
 		budget int64
@@ -183,7 +183,9 @@ func TestSortingFailsOpen(t *testing.T) {
 			f := newSortingFixture(t)
 			p, src := f.board(t)
 			f.model.set(tc.change)
-			f.budget = tc.budget
+			if tc.budget > 0 {
+				f.budget = tc.budget
+			}
 			want(t, f.deliver(t, src, named("harmless", "firing", "secret text", f.clock.Now())), http.StatusNoContent)
 			f.judgeDue(t)
 			f.sendDue(t)
@@ -268,7 +270,7 @@ func TestSortingJudgesAChangeAgain(t *testing.T) {
 
 	// The new content is judged again, and now it needs a person: the held message goes out.
 	f.model.set(func(m *modelStub) {
-		m.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"flapping":false,"reason":"worse","related":[]}`
+		m.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"flapping":false,"reason":"worse","related":"[]"}`
 	})
 	deliver("two")
 	f.sendDue(t)
@@ -508,7 +510,12 @@ func TestBudgetPerOrganizationAndDay(t *testing.T) {
 	if !judged(other, "harmless of another") {
 		t.Error("the budget counts per organization")
 	}
-	f.clock.Advance(24 * time.Hour)
+	// ai-go uses the real UTC clock. Move the populated rows to yesterday.
+	for _, query := range []string{"UPDATE ai_subject_totals SET day=day-1", "UPDATE ai_reservations SET day=day-1"} {
+		if _, err := f.pool.Exec(t.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fire(src, "harmless 3")
 	if !judged(p, "harmless 3") {
 		t.Error("a new day starts at 0")
@@ -518,7 +525,7 @@ func TestBudgetPerOrganizationAndDay(t *testing.T) {
 // usage is what is booked for all organizations and days.
 func (f *fixture) usage(t *testing.T) (tokens, calls int64) {
 	t.Helper()
-	err := f.pool.QueryRow(t.Context(), "SELECT coalesce(sum(input_tokens + output_tokens), 0)::bigint, coalesce(sum(calls), 0)::bigint FROM ai_usage").Scan(&tokens, &calls)
+	err := f.pool.QueryRow(t.Context(), "SELECT coalesce(sum(coalesce(input_tokens + output_tokens,estimate)), 0)::bigint, count(*) FROM ai_reservations").Scan(&tokens, &calls)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +575,7 @@ func TestBudgetOfCallsAtTheSameTime(t *testing.T) {
 	}
 }
 
-func TestBudgetIsFreedByAFailedCall(t *testing.T) {
+func TestBudgetKeepsUnknownUsage(t *testing.T) {
 	t.Parallel()
 	f := newSortingFixture(t)
 	_, src := f.board(t)
@@ -576,7 +583,42 @@ func TestBudgetIsFreedByAFailedCall(t *testing.T) {
 	f.model.set(func(m *modelStub) { m.status = http.StatusInternalServerError })
 	want(t, f.deliver(t, src, named("harmless", "firing", "", f.clock.Now())), http.StatusNoContent)
 	f.judgeDue(t)
-	if tokens, calls := f.usage(t); f.model.calls() != 1 || tokens != 0 || calls != 0 {
-		t.Errorf("sent = %d, booked = %d in %d calls, want nothing booked", f.model.calls(), tokens, calls)
+	if tokens, calls := f.usage(t); f.model.calls() != 1 || tokens <= 0 || calls != 1 {
+		t.Errorf("sent = %d, booked = %d in %d calls, want one pending charge", f.model.calls(), tokens, calls)
+	}
+}
+
+func TestSortingEndsWithActivation(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"before intake", "before dispatch", "during call"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			f := newSortingFixture(t)
+			p, src := f.board(t)
+			path := p.path("model-settings", "activation")
+			disable := func() { want(t, p.send(t, http.MethodPut, path, gen.ModelActivation{}), 204) }
+			if stage == "before intake" {
+				disable()
+			}
+			want(t, f.deliver(t, src, named("harmless", "firing", "", f.clock.Now())), 204)
+			calls := 0
+			switch stage {
+			case "before intake":
+				f.sendDue(t)
+			case "before dispatch":
+				disable()
+				v := decode[gen.ModelSettings](t, p.send(t, http.MethodGet, p.path("model-settings"), nil), 200)
+				want(t, p.send(t, http.MethodPut, path, gen.ModelActivation{Enabled: true, Selection: v.Selection}), 204)
+			case "during call":
+				calls = 1
+				f.model.set(func(m *modelStub) { m.during = disable })
+			}
+			f.judgeDue(t)
+			f.sendDue(t)
+			f.wantSent(t, "opened harmless")
+			if f.model.calls() != calls || len(p.alertNamed(t, "harmless").Judgments) != 0 {
+				t.Fatal("obsolete activation authorized a call or judgment")
+			}
+		})
 	}
 }

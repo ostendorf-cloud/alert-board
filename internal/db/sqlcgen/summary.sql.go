@@ -209,7 +209,7 @@ const listChannelsWithoutSummary = `-- name: ListChannelsWithoutSummary :many
 SELECT c.id, c.organization_id FROM channels c
 WHERE c.deleted_at IS NULL AND c.created_at < $1::timestamptz
     AND NOT EXISTS (SELECT 1 FROM summary_messages m WHERE m.channel_id = c.id AND m.period_end = $1::timestamptz)
-    AND ($2::boolean OR EXISTS (
+    AND (c.organization_id = ANY($2::uuid[]) OR EXISTS (
         SELECT 1 FROM notifications n
         JOIN alert_episodes e ON e.organization_id = n.organization_id AND e.id = n.episode_id
         JOIN alerts a ON a.organization_id = e.organization_id AND a.id = e.alert_id
@@ -226,7 +226,7 @@ ORDER BY c.id LIMIT $3
 
 type ListChannelsWithoutSummaryParams struct {
 	PeriodEnd time.Time
-	Sorting   bool
+	Active    []uuid.UUID
 	MaxRows   int32
 }
 
@@ -239,7 +239,7 @@ type ListChannelsWithoutSummaryRow struct {
 // only a channel with a held alert that no summary listed, and that CarryHeld would take and
 // ListUnsentEpisodes list, gets one.
 func (q *Queries) ListChannelsWithoutSummary(ctx context.Context, arg ListChannelsWithoutSummaryParams) ([]ListChannelsWithoutSummaryRow, error) {
-	rows, err := q.db.Query(ctx, listChannelsWithoutSummary, arg.PeriodEnd, arg.Sorting, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listChannelsWithoutSummary, arg.PeriodEnd, arg.Active, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

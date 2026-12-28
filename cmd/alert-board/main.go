@@ -14,10 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
+	ai "github.com/ostendorf-cloud/ai-go"
 	"go.opentelemetry.io/otel"
 
-	"github.com/ostendorf-cloud/alert-board/internal/ai"
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/config"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
@@ -184,22 +183,23 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		app = github.New(github.Options{Settings: service.GitHub})
 	}
 	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, PublicURL: service.PublicURL, Logger: logger})
-	var sorting *judge.Service
-	if service.AI.Provider != "" {
-		model := ai.New(ai.Options{
-			Pool: pool, Logger: logger,
-			Settings: func(context.Context, uuid.UUID) (ai.Settings, error) { return service.AI, nil },
-		})
-		sorting = judge.New(judge.Options{Pool: pool, Model: model, Counter: counters, Logger: logger})
-		logger.InfoContext(ctx, "alerts are sorted by a model", "provider", service.AI.Provider, "model", service.AI.Model)
+	locks, err := db.Connect(ctx, service.Database.URL.Reveal(), db.WithWait(wait))
+	if err != nil {
+		return err
 	}
+	defer locks.Close()
+	store := ai.Postgres{Pool: pool}
+	modelConfig := service.OperatorModel()
+	modelConfig.AllowOwn = service.ModelPolicy.AllowOwn
+	models := &judge.Models{Locks: locks, Pool: pool, Store: store, Config: modelConfig, Key: service.ModelPolicy.SealingKey, Policy: service.ModelPolicy, Admission: service.ModelAdmission(store)}
+	sorting := judge.New(judge.Options{Pool: pool, Models: models, Counter: counters, Logger: logger})
 
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{ //nolint:contextcheck // The router only registers counters with a context of its own when none is given.
 		Logger: logger, MeterProvider: tel.MeterProvider, Metrics: counters, Lifecycle: lifecycle,
 		Pool: pool, Auth: signIn, Heartbeats: heartbeats, Notify: messages, Events: bus, Tickets: tickets,
 		PublicURL: service.PublicURL, AppURL: service.AppURL, AllowedHosts: service.AllowedHosts,
-		TrustedProxyHeader: service.TrustedProxyHeader, Sorting: sorting != nil, Version: version,
+		TrustedProxyHeader: service.TrustedProxyHeader, Models: models, Version: version,
 	})
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, handler))

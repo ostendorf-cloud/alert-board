@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
@@ -149,7 +151,14 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 			loggerFrom(r.Context()).WarnContext(r.Context(), "Alertmanager left alerts out of a delivery",
 				"source_id", from.ID, "truncated", delivery.Truncated)
 		}
-		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now, s.Sorting)
+		var activation uuid.UUID
+		if s.Models != nil {
+			// Sorting is optional. A failed eligibility check leaves delivery immediate.
+			if v, e := s.Models.Selection(r.Context(), from.OrganizationID); e == nil {
+				activation = v.Activation
+			}
+		}
+		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now, activation)
 		if errors.Is(err, intake.ErrUnknownSource) {
 			writeUnauthenticated(w)
 			return

@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/summary"
@@ -26,7 +28,7 @@ func (f *fixture) nextDay() time.Duration {
 
 func (f *fixture) queueSummary(t *testing.T, at time.Duration) {
 	t.Helper()
-	if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.sorting); err != nil {
+	if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.active(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,7 +74,7 @@ func TestDailySummary(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
-			if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.sorting); err != nil {
+			if err := summary.Queue(t.Context(), f.pool, f.clock.Now(), at, f.active(t)); err != nil {
 				t.Error(err)
 			}
 		})
@@ -236,4 +238,13 @@ func TestSummaryPeriodAndPaging(t *testing.T) {
 	} {
 		want(t, p.send(t, http.MethodGet, p.path("summary")+query, nil), http.StatusBadRequest)
 	}
+}
+
+func (f *fixture) active(t *testing.T) []uuid.UUID {
+	t.Helper()
+	active, err := f.judge.Active(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return active
 }
