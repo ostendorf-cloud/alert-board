@@ -7,7 +7,6 @@ import { test } from 'node:test'
 const html = (path: string) =>
   readFileSync(new URL(`../.output/public/${path}index.html`, import.meta.url), 'utf8')
 const version = process.env.VERSION?.trim()
-const releases = 'https://github.com/ostendorf-cloud/alert-board/releases/tag/'
 
 for (const prefix of ['', 'de-DE/']) {
   test(`the ${prefix || 'en-US'} home redirect leads to a guide with the product version`, () => {
@@ -18,15 +17,15 @@ for (const prefix of ['', 'de-DE/']) {
     const footer = footers[0]!
     assert.ok(footer.includes('href="https://__ss_imprint_url__.invalid"'))
     assert.ok(footer.includes('href="https://__ss_privacy_url__.invalid"'))
+    const links = footer.match(/<a\b[^>]*>.*?<\/a>/gs) ?? []
     if (!version || version === 'dev') {
       assert.ok(footer.includes(prefix ? 'Entwicklungsversion' : 'Development build'))
       assert.ok(footer.includes('>dev</span>'))
-      assert.ok(!footer.includes(releases))
+      assert.ok(!links.some((link) => link.includes('>dev</span>')))
       return
     }
-    const link = footer
-      .match(/<a\b[^>]*>.*?<\/a>/gs)
-      ?.find((a) => a.includes(`href="${releases}v${version}"`))
+    const expected = `https://github.com/ostendorf-cloud/alert-board/releases/tag/v${version}`
+    const link = links.find((a) => a.match(/\shref="([^"]*)"/)?.[1] === expected)
     assert.ok(link)
     assert.ok(link.includes(`>v${version}</span>`))
     assert.ok(
