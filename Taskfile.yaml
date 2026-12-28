@@ -39,6 +39,7 @@ tasks:
       - check:image-run
 
       - check:docs-build
+      - check:docs-e2e
       - check:docs-i18n
       - check:docs-lint
       - check:docs-links
@@ -525,6 +526,13 @@ tasks:
     cmds:
       - task: build:docs
       - pnpm --filter @alert-board/docs exec node --test tests/*.build.ts
+
+  check:docs-e2e:
+    desc: Playwright tests of the language switch and of the redirects in the built documentation, in Chromium
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @alert-board/docs exec playwright install chromium
+      - pnpm --filter @alert-board/docs exec playwright test
 
   check:docs-i18n:
     desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
