@@ -32,3 +32,14 @@ class CountryTests(unittest.TestCase):
                     name = country[locale]
                     self.assertTrue(name.strip())
                     self.assertRegex(name, r"^[A-Za-z0-9 _.,:@/+()!?#~*-]{1,200}\Z")
+
+    def test_german_initial_umlauts(self) -> None:
+        countries = json.loads((CHART / "countries.json").read_text(encoding="utf-8"))
+        for code, name in {
+            "EG": "Aegypten",
+            "ET": "Aethiopien",
+            "GQ": "Aequatorialguinea",
+            "UM": "Amerikanische Ueberseeinseln",
+        }.items():
+            with self.subTest(code=code):
+                self.assertEqual(countries[code]["de-DE"], name)
