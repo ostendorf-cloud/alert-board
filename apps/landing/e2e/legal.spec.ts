@@ -168,6 +168,9 @@ for (const locale of locales) {
         ...section.paragraphs,
       ])
     }
+    await expect(page.locator('section#model')).toContainText(
+      locale === 'de-DE' ? 'eigenen Vertrag' : 'own contract',
+    )
     await expectDisclosure(page, locale, 'full')
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
