@@ -6,12 +6,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
-	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"os/exec"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -70,24 +75,12 @@ func TestHealthcheck(t *testing.T) {
 	}
 }
 
-// freeAddr returns an address on the loopback interface that nothing listens on.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	var lc net.ListenConfig
-	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	return addr
-}
-
 // client opens a new connection for every request. A kept connection that is still new for the
 // server would hold the shutdown back, which says nothing about the code under test.
-var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+var client = &http.Client{
+	Transport:     &http.Transport{DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
 
 func fetch(ctx context.Context, url string) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -102,86 +95,199 @@ func fetch(ctx context.Context, url string) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// TestServeAnswersAndStopsOnSIGTERM starts the whole server, calls it, sends SIGTERM to the test
-// process and expects exit code 0. It is not parallel: a signal reaches the whole process.
-func TestServeAnswersAndStopsOnSIGTERM(t *testing.T) {
-	serveAndStop(t, nil)
+const serveChild = "ALERT_BOARD_TEST_SERVE_CHILD"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(serveChild) == "1" {
+		os.Exit(run([]string{"serve"}, os.LookupEnv, os.Stdout, os.Stderr))
+	}
+	os.Exit(m.Run())
 }
 
-// TestServeStopsWhenNothingTakesTheMetrics does the same with an OTLP endpoint that nothing
-// listens on: the last export fails, and the exit code stays 0.
+func TestServeAnswersAndStopsOnSIGTERM(t *testing.T) {
+	t.Parallel()
+	if _, err := serveAndStop(t, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A rejected final export must leave the exit code at zero.
 func TestServeStopsWhenNothingTakesTheMetrics(t *testing.T) {
-	endpoint := "http://" + freeAddr(t)
-	// The SDK reads the endpoint from the environment of the process.
-	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
-	log := serveAndStop(t, map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": endpoint})
+	t.Parallel()
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(endpoint.Close)
+	log, err := serveAndStop(t, map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": endpoint.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(log, "telemetry flush failed") {
 		t.Errorf("the log %q does not name the failed flush", log)
 	}
 }
 
-// serveAndStop runs the server with the settings in extra, calls it, stops it and returns the log.
-func serveAndStop(t *testing.T, extra map[string]string) string {
+func TestServeReportsOccupiedAddress(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int64
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(other.Close)
+	addr := other.Listener.Addr().String()
+	_, err := serveAndStop(t, map[string]string{"API_LISTEN_ADDR": addr})
+	if err == nil {
+		t.Fatal("serve succeeded on an occupied address")
+	}
+	for _, want := range []string{"startup: server exited", "exit status 1", "listen on " + addr, "address already in use"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	if got := requests.Load(); got != 0 {
+		t.Errorf("unrelated server received %d probes, want 0", got)
+	}
+}
+
+func serveAndStop(t *testing.T, extra map[string]string) (string, error) {
 	t.Helper()
-	api, metrics := freeAddr(t), freeAddr(t)
-	database := dbtest.New(t)
+	// Config requires different strings. Both ports ask the kernel for a free port.
 	env := map[string]string{
-		"API_LISTEN_ADDR": api, "API_METRICS_ADDR": metrics, "API_SHUTDOWN_TIMEOUT": "5s",
-		"API_DATABASE_URL": database, "API_PUBLIC_URL": "http://" + api, "API_APP_URL": "http://127.0.0.1:3000",
+		"API_LISTEN_ADDR": "127.0.0.1:0", "API_METRICS_ADDR": "127.0.0.1:00", "API_SHUTDOWN_TIMEOUT": "5s",
+		"API_DATABASE_URL": dbtest.New(t), "API_PUBLIC_URL": "http://127.0.0.1:8080", "API_APP_URL": "http://127.0.0.1:3000",
 		"API_OIDC_ISSUER": "http://127.0.0.1:1", "API_OIDC_CLIENT_ID": "client", "API_OIDC_CLIENT_SECRET": "secret",
 		"API_ALLOWED_EMAILS": "ada@example.com", "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
 	maps.Copy(env, extra)
 	getenv := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
-
-	// The server does not migrate by itself.
 	if code := run([]string{"migrate"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("run(migrate) = %d", code)
 	}
 
-	var stdout bytes.Buffer
-	exit := make(chan int, 1)
-	go func() { exit <- run([]string{"serve"}, getenv, &lockedWriter{w: &stdout}, &bytes.Buffer{}) }()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), exe) //nolint:gosec // os.Executable supplies the running test binary.
+	cmd.Env = []string{serveChild + "=1"}
+	for key, value := range env {
+		cmd.Env = append(cmd.Env, key+"="+value)
+	}
+	stdout := &serverLog{listeners: make(chan string, 2)}
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = stdout, &stderr
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("start serve: %w", err)
+	}
 
-	for _, url := range []string{"http://" + api + "/healthz", "http://" + api + "/readyz", "http://" + metrics + "/metrics"} {
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			status, err := fetch(t.Context(), url)
-			if err == nil {
-				if status != http.StatusOK {
-					t.Errorf("GET %s = %d, want 200", url, status)
-				}
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("GET %s never answered: %v", url, err)
-			}
-			time.Sleep(20 * time.Millisecond)
+	// Wait drains both streams before publishing the exit and canceling any probe.
+	running, exited := context.WithCancel(t.Context())
+	var waitErr error
+	done := make(chan struct{})
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+		exited()
+	}()
+	stop := func() {
+		select {
+		case <-done:
+		default:
+			_ = cmd.Process.Kill()
+			<-done
 		}
 	}
+	t.Cleanup(stop)
 
-	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
-		t.Fatalf("send SIGTERM: %v", err)
-	}
-	select {
-	case code := <-exit:
-		if code != 0 {
-			t.Errorf("exit code = %d, want 0", code)
+	err = probeAndSignal(running, cmd.Process, stdout.listeners)
+	if err == nil {
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			err = fmt.Errorf("shutdown: still running 10s after SIGTERM")
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the server did not stop after SIGTERM")
 	}
-	return stdout.String()
+	stop()
+	log := stdout.buf.String() + stderr.String()
+	if err != nil {
+		return log, fmt.Errorf("%w (%s)\n%s", err, cmd.ProcessState, log)
+	}
+	if waitErr != nil {
+		return log, fmt.Errorf("shutdown: %w\n%s", waitErr, log)
+	}
+	if !stdout.shuttingDown {
+		return log, fmt.Errorf("shutdown: missing shutting down record (%s)\n%s", cmd.ProcessState, log)
+	}
+	return log, nil
 }
 
-// lockedWriter lets the test read what the server logs while it runs.
-type lockedWriter struct {
-	mu sync.Mutex
-	w  io.Writer
+// Only the stdout copier writes this log. The parent reads it after Wait.
+type serverLog struct {
+	buf          bytes.Buffer
+	offset       int
+	listeners    chan string
+	shuttingDown bool
 }
 
-func (l *lockedWriter) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.w.Write(p)
+func (l *serverLog) Write(p []byte) (int, error) {
+	n, err := l.buf.Write(p)
+	for {
+		line, _, ok := bytes.Cut(l.buf.Bytes()[l.offset:], []byte("\n"))
+		if !ok {
+			return n, err
+		}
+		l.offset += len(line) + 1
+		var record struct{ Msg, Addr string }
+		if json.Unmarshal(line, &record) != nil {
+			continue
+		}
+		switch record.Msg {
+		case "listening":
+			select {
+			case l.listeners <- record.Addr:
+			default: // Keep draining even if the test stopped reading.
+			}
+		case "shutting down":
+			l.shuttingDown = true
+		}
+	}
+}
+
+func probeAndSignal(ctx context.Context, child *os.Process, listeners <-chan string) error {
+	startup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	// httpserver.Run logs the API first and metrics second.
+	var addresses [2]string
+	for i := range addresses {
+		select {
+		case <-startup.Done():
+			if ctx.Err() != nil {
+				return fmt.Errorf("startup: server exited before listener %d", i+1)
+			}
+			return fmt.Errorf("startup: waiting for listener %d: %w", i+1, startup.Err())
+		case addr := <-listeners:
+			ap, err := netip.ParseAddrPort(addr)
+			if err != nil || !ap.Addr().IsLoopback() || ap.Port() == 0 || ap.String() == addresses[0] {
+				return fmt.Errorf("startup: invalid or duplicate listener %q", addr)
+			}
+			addresses[i] = ap.String()
+		}
+	}
+	api, metrics := "http://"+addresses[0], "http://"+addresses[1]
+	for _, url := range []string{api + "/healthz", api + "/readyz", metrics + "/metrics"} {
+		probe, cancelProbe := context.WithTimeout(ctx, 5*time.Second)
+		status, err := fetch(probe, url)
+		cancelProbe()
+		if err != nil {
+			return fmt.Errorf("probe %s: %w", url, err)
+		}
+		if status != http.StatusOK {
+			return fmt.Errorf("probe %s: got %d, want 200", url, status)
+		}
+	}
+	if err := child.Signal(syscall.SIGTERM); err != nil {
+		return fmt.Errorf("send SIGTERM: %w", err)
+	}
+	return nil
 }
