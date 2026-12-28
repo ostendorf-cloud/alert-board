@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0004-organization-model-consent.md
 date: 2026-12-24
 ---
 
