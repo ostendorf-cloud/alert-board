@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectVersion } from './version'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
@@ -138,6 +139,7 @@ for (const locale of locales) {
 
 test('a visit stores no language, and a choice is kept without a cookie', async ({ page, context }) => {
   await page.goto('/en-US/privacy/')
+  await expectVersion(page, 'en-US')
   await hydrated(page)
   expect(await context.cookies()).toEqual([])
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBeNull()
@@ -145,6 +147,7 @@ test('a visit stores no language, and a choice is kept without a cookie', async 
   await page.getByRole('button', { name: 'Language: English' }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await page.waitForURL(/\/de-DE\/privacy\/?$/)
+  await expectVersion(page, 'de-DE')
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
   expect(await context.cookies()).toEqual([])
 

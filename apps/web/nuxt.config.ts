@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 export default defineNuxtConfig({
+  vite: { define: { 'process.env.APP_VERSION': JSON.stringify(process.env.VERSION?.trim() || 'dev') } },
   compatibilityDate: '2026-12-01',
   ssr: false,
   devtools: { enabled: false },

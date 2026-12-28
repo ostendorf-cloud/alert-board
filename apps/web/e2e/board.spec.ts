@@ -2,14 +2,43 @@
 
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
+async function expectVersion(page: import('@playwright/test').Page, german = false) {
+  const row = page.getByRole('navigation', { name: german ? 'Rechtliches' : 'Legal' })
+  const version = process.env.VERSION?.trim()
+  if (!version || version === 'dev') {
+    await expect(row.getByText('dev', { exact: true })).toBeVisible()
+    await expect(
+      row.getByText(german ? 'Entwicklungsversion' : 'Development build', { exact: true }),
+    ).toBeAttached()
+    await expect(row.locator('a[href*="/releases/tag/"]')).toHaveCount(0)
+    return
+  }
+  const name = german ? `Versionshinweise für Version ${version}` : `Release notes for version ${version}`
+  const link = row.getByRole('link', { name, exact: true })
+  await expect(link.getByText(`v${version}`, { exact: true })).toBeVisible()
+  await expect(link).toHaveAttribute(
+    'href',
+    `https://github.com/ostendorf-cloud/alert-board/releases/tag/v${version}`,
+  )
+}
+
 test.describe('without a session', () => {
+  test('the version stays when both legal addresses are absent', async ({ page }) => {
+    await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+    await page.goto('/de-DE/sign-in')
+    await expectVersion(page, true)
+    await expect(page.getByRole('link', { name: /Impressum|Datenschutz/ })).toHaveCount(0)
+  })
+
   test('every page leads to the sign-in, and the sign-in to the board', async ({ page }) => {
     await page.goto('/en-US/sources')
     await expect(page).toHaveURL(/\/en-US\/sign-in$/)
     await expect(page.getByRole('link', { name: 'Imprint' })).toBeVisible()
+    await expectVersion(page)
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Sign in' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible()
+    await expectVersion(page)
   })
 
   test('a refused sign-in says why, in German', async ({ page }) => {

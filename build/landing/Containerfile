@@ -22,6 +22,7 @@ COPY packages/theme ./packages/theme
 # writes the real values into the files when the container starts (STATIC_SERVER_PUBLIC_URL and
 # the variables of build/landing/static-server.yaml). The file build/landing/build.env holds them,
 # and the task build:landing reads the same file.
+ARG VERSION=dev
 COPY build/landing/build.env /tmp/build.env
 # The result is in apps/landing/.output/public.
 RUN set -a && . /tmp/build.env && set +a && pnpm --filter @alert-board/landing exec nuxt generate

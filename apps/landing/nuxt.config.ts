@@ -6,6 +6,7 @@ import { defaultLocale, readSettings } from './shared/settings'
 const settings = readSettings(process.env)
 // The landing page. A static site: every page is rendered to HTML at build time.
 export default defineNuxtConfig({
+  vite: { define: { 'process.env.APP_VERSION': JSON.stringify(process.env.VERSION?.trim() || 'dev') } },
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
   telemetry: false,

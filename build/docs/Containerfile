@@ -27,6 +27,7 @@ COPY packages/theme ./packages/theme
 # build/docs/build.env holds them, and the task build:docs reads the same file.
 # The layer finds the root of the repository by a .git entry, and reads the pages and the contract
 # from there. The build reads no history, so an empty folder is enough.
+ARG VERSION=dev
 COPY build/docs/build.env /tmp/build.env
 # The result is in apps/docs/.output/public.
 # A module that logs an error line fails the build, as the exit code does not show it.

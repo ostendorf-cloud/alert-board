@@ -307,6 +307,16 @@ class Publish(unittest.TestCase):
         self.assertEqual(run.commands[0][:3], ["docker", "buildx", "build"])
         self.assertIn("linux/amd64,linux/arm64", run.commands[0])
 
+    def test_frontend_images_receive_the_unprefixed_release_version(self) -> None:
+        for name in ("landing", "docs", "web"):
+            with self.subTest(name=name):
+                run = Recorder()
+                release.release_image(run, name, "v1.2.3-rc.1", "Owner", REVISION, NOW)
+                (command,) = run.started("docker buildx build")
+                versions = [arg for arg in command if arg.startswith("VERSION=")]
+                self.assertEqual(versions, ["VERSION=1.2.3-rc.1"])
+                self.assertEqual(command[command.index(versions[0]) - 1], "--build-arg")
+
     def test_a_new_version_writes_the_digest_of_the_platform(self) -> None:
         recorder = Recorder()
         self.platform(metadata_writer(recorder))

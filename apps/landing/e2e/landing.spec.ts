@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectVersion } from './version'
 import { expectRunTabs } from './run-tabs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
@@ -86,6 +87,7 @@ for (const { locale, heading } of pages) {
 test('takes its links from the settings', async ({ page }) => {
   await page.goto('/de-DE')
   const footer = page.getByRole('contentinfo')
+  await expectVersion(page, 'de-DE')
   await expect(footer.getByRole('link', { name: /Impressum/ })).toHaveAttribute(
     'href',
     'https://example.com/imprint',

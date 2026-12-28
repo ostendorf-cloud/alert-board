@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { expectVersion } from './version'
 import { expectRunTabs } from './run-tabs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
@@ -35,8 +36,9 @@ for (const locale of locales) {
     await expect(buttons.nth(0)).toHaveAccessibleName(locale.buttons[0]!)
     await expect(buttons.nth(1)).toHaveAccessibleName(locale.buttons[1]!)
     await expectRunTabs(page, '')
+    await expectVersion(page, locale.code)
     expect(errors).toEqual([])
-    await expect(page.locator('[data-ss-any]')).toHaveCount(0)
+    await expect(page.locator('[data-ss-any]:not(a[href*="/releases/tag/"])')).toHaveCount(0)
   })
 }
 
@@ -66,7 +68,9 @@ for (const { path, title, missing } of legal) {
     await expect(page.getByRole('main')).toContainText(missing)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
     await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0)
-    await expect(page.locator('[data-ss-any], [data-ss-operator]')).toHaveCount(0)
+    await expect(
+      page.locator('[data-ss-any]:not(a[href*="/releases/tag/"]), [data-ss-operator]'),
+    ).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
@@ -80,3 +84,9 @@ for (const { path, title, missing } of legal) {
     expect(errors).toEqual([])
   })
 }
+
+test('the error page keeps the version', async ({ page }) => {
+  const response = await page.goto('/en-US/missing')
+  expect(response?.status()).toBe(404)
+  await expectVersion(page, 'en-US')
+})
