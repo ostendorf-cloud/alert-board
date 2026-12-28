@@ -1,12 +1,12 @@
-# Concept of alert-board
+# Concept of Alert Board
 
 ## Purpose
 
-Alerts arrive in several places: Alertmanager, Uptime Kuma and the scripts that report nothing when they stop. alert-board collects them in one place that a person can read at a glance and that an AI model can read through an API.
+Alerts arrive in several places: Alertmanager, Uptime Kuma and the scripts that report nothing when they stop. Alert Board collects them in one place that a person can read at a glance and that an AI model can read through an API.
 
 ## Users
 
-People who run their own systems and want one overview of what is wrong. Anyone can host alert-board. An allow list of e-mail addresses decides who signs in, and each account has an organization of its own.
+People who run their own systems and want one overview of what is wrong. Anyone can host Alert Board. An allow list of e-mail addresses decides who signs in, and each account has an organization of its own.
 
 ## What it does
 
@@ -31,7 +31,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - A model writes no message and no summary.
 - It has no status page. The board is for the people who run the systems, not for their users.
 - It has no open registration, because the allow list is how a host controls who gets in.
-- It does not notify while it is down. Another monitor has to watch it, and alert-board can call that monitor while its background jobs work.
+- It does not notify while it is down. Another monitor has to watch it, and Alert Board can call that monitor while its background jobs work.
 
 ## Basics
 
