@@ -112,7 +112,12 @@ tests:
   - it: sorts nothing by default
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_PROVIDER }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME, value: "08:00" } }
+
+  - it: schedules summaries with only organization models
+    set: { aiSealingKeySecretName: sealing, summaryTime: "06:30" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SUMMARY_TIME, value: "06:30" } }
 
   - it: sets the model settings of claude
     set: { aiProvider: claude, aiApiKeySecretName: ai, modelProvider: { country: "DE" } }

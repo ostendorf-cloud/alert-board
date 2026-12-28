@@ -81,7 +81,7 @@ githubAppSecretName: ""
 githubAppClientSecretKey: "clientSecret"
 # -- Key of the private key in PEM form (`API_GITHUB_APP_PRIVATE_KEY`) in that Secret.
 githubAppPrivateKeyKey: "privateKey"
-# -- Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Used with a provider.
+# -- Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Applies to shared and organization models.
 summaryTime: "08:00"
 # -- Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing.
 monitorUrlSecretName: ""

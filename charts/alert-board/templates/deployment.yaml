@@ -159,9 +159,9 @@ spec:
             {{- end }}
             - name: API_AI_DAILY_TOKEN_BUDGET
               value: {{ int64 $.Values.aiDailyTokenBudget | quote }}
-            - name: API_SUMMARY_TIME
-              value: {{ $.Values.summaryTime | quote }}
             {{- end }}
+            - name: API_SUMMARY_TIME
+              value: {{ .Values.summaryTime | quote }}
             {{- with .Values.monitorUrlSecretName }}
             - name: API_MONITOR_URL
               valueFrom:
