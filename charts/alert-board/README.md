@@ -46,13 +46,18 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | affinity | object | `{}` | Affinity of the pod. |
+| aiAllowOwn | bool | `true` | Permit organization models when a sealing key exists (`API_AI_ALLOW_OWN`). |
+| aiAllowedEmails | string | `nil` | Owner addresses for shared use (`API_AI_ALLOWED_EMAILS`). Omit to allow everyone. An empty list denies everyone. |
 | aiApiKeySecretKey | string | `"apiKey"` | Key in that Secret. |
 | aiApiKeySecretName | string | `""` | Name of the existing Secret that holds the API key of the provider (`API_AI_API_KEY`). Required with `claude`. Empty sends no key. |
 | aiBaseUrl | string | `""` | Address of the API of the provider (`API_AI_BASE_URL`), for example `http://ollama.example.com:11434/v1`. Empty means `https://api.anthropic.com` with `claude`. Required with `openai_compatible`. |
 | aiDailyTokenBudget | int | `1000000` | Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit. |
+| aiEgressRules | list | `[]` | Additional NetworkPolicy egress rules for PostgreSQL, private operator endpoints and integrations when organization models are available. |
 | aiModel | string | `""` | Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`. |
 | aiOwnDailyTokenBudget | int | `1000000` | Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit. |
 | aiProvider | string | `""` | Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert. |
+| aiSealingKeySecretKey | string | `"sealingKey"` | Key in that Secret. |
+| aiSealingKeySecretName | string | `""` | Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`). |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |
 | appUrl | string | `""` | Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. |
@@ -125,7 +130,7 @@ Kubernetes: `>=1.30.0-0`
 | monitorUrlSecretKey | string | `"url"` | Key in that Secret. |
 | monitorUrlSecretName | string | `""` | Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It limits ingress only. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy. It also limits API egress when organization models are available. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | nodeSelector | object | `{}` | Node selector of the pod. |

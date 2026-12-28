@@ -59,6 +59,16 @@ aiApiKeySecretName: ""
 aiApiKeySecretKey: "apiKey"
 # -- Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit.
 aiDailyTokenBudget: 1000000
+# -- Permit organization models when a sealing key exists (`API_AI_ALLOW_OWN`).
+aiAllowOwn: true
+# -- Existing Secret with a separate base64 encoded 32-byte installation key (`API_AI_SEALING_KEY`).
+aiSealingKeySecretName: ""
+# -- Key in that Secret.
+aiSealingKeySecretKey: "sealingKey"
+# -- Owner addresses for shared use (`API_AI_ALLOWED_EMAILS`). Omit to allow everyone. An empty list denies everyone.
+aiAllowedEmails: null
+# -- Additional NetworkPolicy egress rules for PostgreSQL, private operator endpoints and integrations when organization models are available.
+aiEgressRules: []
 # -- Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit.
 aiOwnDailyTokenBudget: 1000000
 # -- Name of the GitHub App in its address (`API_GITHUB_APP_SLUG`), which creates issues from alerts. Empty switches GitHub off.
@@ -160,7 +170,7 @@ httpRouteParentRefs: []
 # -- Annotations of the HTTPRoute.
 httpRouteAnnotations: {}
 
-# -- Create a NetworkPolicy. It limits ingress only.
+# -- Create a NetworkPolicy. It also limits API egress when organization models are available.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []

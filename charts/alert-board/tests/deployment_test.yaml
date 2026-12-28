@@ -187,3 +187,15 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: API_MONITOR_URL, valueFrom: { secretKeyRef: { name: monitor, key: push } } }
+
+  - it: keeps an empty allowlist separate from the sealing key
+    set: { aiAllowedEmails: [], aiSealingKeySecretName: installation }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_ALLOWED_EMAILS, value: "" } }
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: { name: API_AI_SEALING_KEY, valueFrom: { secretKeyRef: { name: installation, key: sealingKey } } }
+
+  - it: omits the shared allowlist by default
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_AI_ALLOWED_EMAILS }, any: true }
