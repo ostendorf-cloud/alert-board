@@ -1008,11 +1008,9 @@ type ModelSettingsSource string
 
 // ModelTest Provide either the displayed selection or an unsaved draft.
 //
-// Example: {"draft":{"country":"DE","endpoint":"https://model.example.org/v1","name":"example","protocol":"openai","retain":true}}
+// Example: {"selection":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 type ModelTest struct {
 	// Draft Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
-	//
-	// Example: {"country":"DE","endpoint":"https://model.example.org/v1","name":"example","protocol":"openai","retain":true}
 	Draft     *OwnModelInput `json:"draft,omitempty"`
 	Selection *string        `json:"selection,omitempty"`
 }
@@ -1041,18 +1039,23 @@ type OrganizationList struct {
 }
 
 // OwnModelInput Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
-//
-// Example: {"country":"DE","endpoint":"https://model.example.org/v1","name":"example","protocol":"openai","retain":true}
 type OwnModelInput struct {
-	Country  string                `json:"country"`
-	Endpoint string                `json:"endpoint"`
-	Key      *string               `json:"key,omitempty"`
-	Name     string                `json:"name"`
+	// Country Example: DE
+	Country string `json:"country"`
+
+	// Endpoint Example: https://model.example.org/v1
+	Endpoint string  `json:"endpoint"`
+	Key      *string `json:"key,omitempty"`
+	Name     string  `json:"name"`
+
+	// Protocol Example: openai
 	Protocol OwnModelInputProtocol `json:"protocol"`
-	Retain   bool                  `json:"retain"`
+
+	// Retain Example: true
+	Retain bool `json:"retain"`
 }
 
-// OwnModelInputProtocol defines model for OwnModelInput.Protocol.
+// OwnModelInputProtocol Example: openai
 type OwnModelInputProtocol string
 
 // Problem An error as in RFC 9457.

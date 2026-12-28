@@ -122,6 +122,8 @@ export interface paths {
         /**
          * Save an organization model
          * @description Only the owner can save. Saving ends consent and sends no model request.
+         *     For example, to keep a key at the same endpoint, send
+         *     `{"protocol":"openai","endpoint":"https://model.example.org/v1","name":"example","country":"DE","retain":true}`.
          */
         put: operations["saveOwnModel"];
         post?: never;
@@ -1023,22 +1025,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
-         * @example {
-         *       "protocol": "openai",
-         *       "endpoint": "https://model.example.org/v1",
-         *       "name": "example",
-         *       "country": "DE",
-         *       "retain": true
-         *     }
-         */
+        /** @description Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key. */
         OwnModelInput: {
-            /** @enum {string} */
+            /**
+             * @example openai
+             * @enum {string}
+             */
             protocol: "openai" | "claude";
+            /** @example https://model.example.org/v1 */
             endpoint: string;
             name: string;
+            /** @example DE */
             country: string;
+            /** @example true */
             retain: boolean;
             key?: string;
         };
@@ -1054,13 +1053,7 @@ export interface components {
         /**
          * @description Provide either the displayed selection or an unsaved draft.
          * @example {
-         *       "draft": {
-         *         "protocol": "openai",
-         *         "endpoint": "https://model.example.org/v1",
-         *         "name": "example",
-         *         "country": "DE",
-         *         "retain": true
-         *       }
+         *       "selection": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
          *     }
          */
         ModelTest: {

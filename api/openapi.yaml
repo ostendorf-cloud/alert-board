@@ -168,7 +168,10 @@ paths:
       operationId: saveOwnModel
       tags: [account]
       summary: Save an organization model
-      description: Only the owner can save. Saving ends consent and sends no model request.
+      description: |
+        Only the owner can save. Saving ends consent and sends no model request.
+        For example, to keep a key at the same endpoint, send
+        `{"protocol":"openai","endpoint":"https://model.example.org/v1","name":"example","country":"DE","retain":true}`.
       requestBody:
         required: true
         content:
@@ -1182,13 +1185,12 @@ components:
       required: [protocol, endpoint, name, country, retain]
       description: Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
       properties:
-        protocol: { type: string, enum: [openai, claude] }
-        endpoint: { type: string, minLength: 1, maxLength: 2048 }
+        protocol: { type: string, enum: [openai, claude], example: openai }
+        endpoint: { type: string, minLength: 1, maxLength: 2048, example: "https://model.example.org/v1" }
         name: { type: string, minLength: 1, maxLength: 256 }
-        country: { type: string, pattern: "^[A-Z]{2}$" }
-        retain: { type: boolean }
+        country: { type: string, pattern: "^[A-Z]{2}$", example: DE }
+        retain: { type: boolean, example: true }
         key: { type: string, minLength: 1, maxLength: 8192, writeOnly: true }
-      example: { protocol: openai, endpoint: "https://model.example.org/v1", name: example, country: DE, retain: true }
     ModelActivation:
       type: object
       additionalProperties: false
@@ -1204,7 +1206,7 @@ components:
       properties:
         selection: { type: string, minLength: 64, maxLength: 64 }
         draft: { $ref: "#/components/schemas/OwnModelInput" }
-      example: { draft: { protocol: openai, endpoint: "https://model.example.org/v1", name: example, country: DE, retain: true } }
+      example: { selection: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
     ModelDiagnostic:
       type: object
       required: [result]
