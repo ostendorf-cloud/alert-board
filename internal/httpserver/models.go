@@ -160,7 +160,11 @@ func (a *api) TestModel(ctx context.Context, r gen.TestModelRequestObject) (gen.
 	if errors.Is(err, ai.ErrInvalid) {
 		return gen.TestModel400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badModel)}, nil
 	}
-	return gen.TestModel200JSONResponse{Result: diagnostic(d, err)}, nil
+	result := diagnostic(d, err)
+	if err != nil && result != "budget_denied" {
+		judge.Warn(ctx, loggerFrom(ctx), r.OrganizationId, "test model", err)
+	}
+	return gen.TestModel200JSONResponse{Result: result}, nil
 }
 
 func diagnostic(d ai.Diagnostic, err error) gen.ModelDiagnosticResult {

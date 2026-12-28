@@ -155,7 +155,7 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 		var activation uuid.UUID
 		if s.Models != nil {
 			// Sorting is optional. A failed eligibility check leaves delivery immediate.
-			if v, e := s.Models.Selection(r.Context(), from.OrganizationID); e == nil {
+			if v, e := s.Models.SortingSelection(r.Context(), from.OrganizationID); e == nil {
 				activation = v.Activation
 			} else {
 				judge.Warn(r.Context(), loggerFrom(r.Context()), from.OrganizationID, "select model at intake", e)

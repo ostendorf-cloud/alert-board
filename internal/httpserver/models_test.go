@@ -134,6 +134,22 @@ func TestSharedKeylessCheck(t *testing.T) {
 	if d := decode[gen.ModelDiagnostic](t, p.send(t, http.MethodPost, path+"/test", request), 200); d.Result != "budget_denied" {
 		t.Fatalf("budget: %s", d.Result)
 	}
+	if strings.Contains(f.log.String(), `"level":"WARN"`) {
+		t.Error("budget denial caused a warning")
+	}
+	f.budget = 1000000
+	if _, err := f.pool.Exec(t.Context(), "DROP TABLE ai_reservations"); err != nil {
+		t.Fatal(err)
+	}
+	if d := decode[gen.ModelDiagnostic](t, p.send(t, http.MethodPost, path+"/test", request), 200); d.Result != "unclear" {
+		t.Fatalf("reservation failure: %s", d.Result)
+	}
+	for _, line := range f.logLines(t) {
+		if line["msg"] == "test model" && line["level"] == "WARN" && line["organization_id"] == p.org.String() && line["error"] == ai.ErrAccounting.Error() {
+			return
+		}
+	}
+	t.Error("missing accounting warning")
 }
 
 func TestSortingKeepsRecipientsSeparate(t *testing.T) {
@@ -204,6 +220,45 @@ func TestModelSettingsFailureLog(t *testing.T) {
 	for _, value := range []string{modelKey, "private.example.com"} {
 		if strings.Contains(log, value) || strings.Contains(response.Body.String(), value) {
 			t.Error("disclosed model details")
+		}
+	}
+}
+
+func TestSortingLostKeyWarnings(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	f.models.Config.AllowOwn = true
+	f.models.Key = ai.NewSecret(strings.Repeat("x", 32))
+	p, source := f.board(t)
+	path := p.path("model-settings")
+	draft := map[string]any{"country": "DE", "protocol": "openai", "endpoint": "https://model.example.org/v1", "name": "example", "retain": false, "key": "sample-private-value"}
+	want(t, p.send(t, http.MethodPut, path, draft), 204)
+	v := decode[gen.ModelSettings](t, p.send(t, http.MethodGet, path, nil), 200)
+	want(t, p.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: true, Selection: v.Selection}), 204)
+	send := func(title string) {
+		t.Helper()
+		want(t, f.deliver(t, source, named(title, "firing", "", f.clock.Now())), 204)
+	}
+	send("queued")
+	f.models.Key = ai.NewSecret(strings.Repeat("y", 32))
+	f.judgeDue(t)
+	send("new")
+	if active, err := f.judge.Active(t.Context()); err != nil || len(active) != 0 {
+		t.Fatal("expected no active organizations")
+	}
+	f.sendDue(t)
+	f.wantSent(t, "opened queued", "opened new")
+	want(t, p.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: false}), 204)
+	send("disabled")
+	for _, operation := range []string{"select model at intake", "select model for judgment", "select model for summary"} {
+		count := 0
+		for _, line := range f.logLines(t) {
+			if line["msg"] == operation && line["level"] == "WARN" && line["organization_id"] == p.org.String() && line["error"] == ai.ErrKey.Error() {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Errorf("%s: got %d key warnings, want one", operation, count)
 		}
 	}
 }

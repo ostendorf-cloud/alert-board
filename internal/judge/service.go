@@ -139,7 +139,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	}
 	call, cancel := context.WithTimeout(ctx, min(s.o.CallTimeout, c.HoldUntil.Sub(s.now())-time.Second))
 	defer cancel()
-	selected, err := s.o.Models.Selection(call, c.OrganizationID)
+	selected, err := s.o.Models.SortingSelection(call, c.OrganizationID)
 	if err != nil {
 		Warn(ctx, s.o.Logger, c.OrganizationID, "select model for judgment", err)
 		return s.apply(ctx, c, "", nil)
@@ -184,7 +184,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 		return s.apply(ctx, c, "", nil)
 	}
 	return s.o.Models.WithLock(ctx, c.OrganizationID, func(l LockedModel) error {
-		current, err := l.selection(ctx, c.OrganizationID)
+		current, err := forSorting(l.selection(ctx, c.OrganizationID))
 		if err != nil {
 			Warn(ctx, s.o.Logger, c.OrganizationID, "recheck judgment activation", err)
 		}

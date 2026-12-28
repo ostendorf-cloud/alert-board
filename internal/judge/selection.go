@@ -29,6 +29,7 @@ type Selection struct {
 	OwnSaved               bool
 	Activation             uuid.UUID
 	Service                *ai.Service
+	sortingErr             error
 }
 
 // Selection checks the owner separately from ai-go resolution. A test can
@@ -44,6 +45,18 @@ func (m Models) Selection(ctx context.Context, org uuid.UUID) (Selection, error)
 		return Selection{}, err
 	}
 	return result, nil
+}
+
+// SortingSelection also reports failures that leave settings editable.
+func (m Models) SortingSelection(ctx context.Context, org uuid.UUID) (Selection, error) {
+	return forSorting(m.Selection(ctx, org))
+}
+
+func forSorting(v Selection, err error) (Selection, error) {
+	if err != nil {
+		return Selection{}, err
+	}
+	return v, v.sortingErr
 }
 
 func (l LockedModel) selection(ctx context.Context, org uuid.UUID) (Selection, error) {
@@ -68,6 +81,9 @@ func (l LockedModel) selection(ctx context.Context, org uuid.UUID) (Selection, e
 		// Keep removal and replacement available after loss of a sealing key.
 		// Do not expose a selection that can be activated or tested.
 		result.OwnSaved = true
+		if row.Enabled {
+			result.sortingErr = ai.ErrKey
+		}
 		return result, nil
 	}
 	if errors.Is(err, ai.ErrNoModel) {
@@ -143,7 +159,7 @@ func (s *Service) Active(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, fmt.Errorf("list enabled organizations: %w", err)
 		}
 		for _, org := range rows {
-			v, err := s.o.Models.Selection(ctx, org)
+			v, err := s.o.Models.SortingSelection(ctx, org)
 			if err != nil {
 				Warn(ctx, s.o.Logger, org, "select model for summary", err)
 			} else if v.Activation != uuid.Nil {
