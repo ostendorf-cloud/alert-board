@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package judge
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+
+	"github.com/google/uuid"
+	ai "github.com/ostendorf-cloud/ai-go"
+
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+)
+
+// ErrSelection means the owner must review the current recipient again.
+var ErrSelection = errors.New("model selection unavailable or changed")
+
+// Selection contains the disclosed recipient and a service bound to it.
+// Only a matching, nonzero Activation authorizes sending alert data.
+type Selection struct {
+	Choice                 ai.Choice
+	Recipient, Country, ID string
+	SharedEligible         bool
+	OwnSaved               bool
+	Activation             uuid.UUID
+	Service                *ai.Service
+}
+
+// Selection checks the owner separately from ai-go resolution. A test can
+// use the service without consent only for the synthetic capability request.
+func (m Models) Selection(ctx context.Context, org uuid.UUID) (Selection, error) {
+	var result Selection
+	err := m.WithLock(ctx, org, func(l LockedModel) error {
+		var err error
+		result, err = l.selection(ctx, org)
+		return err
+	})
+	if err != nil {
+		return Selection{}, err
+	}
+	return result, nil
+}
+
+func (l LockedModel) selection(ctx context.Context, org uuid.UUID) (Selection, error) {
+	m := l.models
+	q := sqlcgen.New(m.Pool)
+	row, err := q.ModelSettings(ctx, org)
+	if err != nil && !db.IsNoRows(err) {
+		return Selection{}, fmt.Errorf("read consent: %w", err)
+	}
+	email, err := q.ModelOwnerEmail(ctx, org)
+	if err != nil && !db.IsNoRows(err) {
+		return Selection{}, fmt.Errorf("read model owner: %w", err)
+	}
+	eligible := err == nil && m.Config.Operator != nil && m.Policy.AllowsShared(email)
+	svc, err := l.Snapshot(ctx, eligible)
+	if err != nil {
+		return Selection{}, err
+	}
+	result := Selection{Service: svc, SharedEligible: eligible, OwnSaved: row.OwnCountry != nil}
+	choice, err := svc.Resolve(ctx, l.subject)
+	if errors.Is(err, ai.ErrNoModel) {
+		return result, nil
+	}
+	if err != nil {
+		return Selection{}, fmt.Errorf("resolve model: %w", err)
+	}
+	result.Choice = choice
+	if choice.Source == ai.Own {
+		result.OwnSaved = true
+		if row.OwnCountry == nil {
+			return result, nil
+		}
+		endpoint, err := url.Parse(choice.Model.Endpoint)
+		if err != nil {
+			return Selection{}, ai.ErrInvalid
+		}
+		result.Recipient, result.Country = endpoint.Host, *row.OwnCountry
+	} else {
+		result.Recipient, result.Country = m.Policy.ProviderName, m.Policy.ProviderCountry
+	}
+	// Bind even a private operator path without publishing it to the browser.
+	identity, err := json.Marshal([]string{org.String(), string(choice.Source), string(choice.Model.Provider), choice.Model.Endpoint, choice.Model.Name, result.Recipient, result.Country})
+	if err != nil {
+		return Selection{}, fmt.Errorf("encode model selection: %w", err)
+	}
+	result.ID = fmt.Sprintf("%x", sha256.Sum256(identity))
+	if row.Enabled && row.ConfirmedRecipient != nil && *row.ConfirmedRecipient == result.ID && row.ActivationID != nil {
+		result.Activation = *row.ActivationID
+	}
+	return result, nil
+}
+
+// Activate starts a new consent period for the disclosed selection. An
+// empty ID disables sorting without needing to read any stored credential.
+func (m Models) Activate(ctx context.Context, org uuid.UUID, id string) error {
+	return m.WithLock(ctx, org, func(l LockedModel) error {
+		args := sqlcgen.SetModelActivationParams{OrganizationID: org}
+		if id != "" {
+			selected, err := l.selection(ctx, org)
+			if err != nil {
+				return err
+			}
+			if selected.ID != id {
+				return ErrSelection
+			}
+			args.Enabled = true
+			args.ConfirmedRecipient = &id
+		}
+		if err := sqlcgen.New(m.Pool).SetModelActivation(ctx, args); err != nil {
+			return fmt.Errorf("change model consent: %w", err)
+		}
+		return nil
+	})
+}

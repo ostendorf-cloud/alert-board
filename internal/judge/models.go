@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	ai "github.com/ostendorf-cloud/ai-go"
 
+	"github.com/ostendorf-cloud/alert-board/internal/config"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
@@ -19,6 +20,7 @@ import (
 type Models struct {
 	Locks     *pgxpool.Pool
 	Pool      *pgxpool.Pool
+	Policy    config.ModelPolicy
 	Store     ai.Store
 	Config    ai.Config
 	Key       ai.Secret

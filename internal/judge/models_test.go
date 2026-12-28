@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	ai "github.com/ostendorf-cloud/ai-go"
 
+	"github.com/ostendorf-cloud/alert-board/internal/config"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
@@ -164,10 +165,35 @@ func TestOwnModelEdits(t *testing.T) {
 	if err := m.SaveOwn(ctx, org, draft, "DE"); err != nil {
 		t.Fatal(err)
 	}
-	consent := "original"
+	user, err := q.InsertUser(ctx, sqlcgen.InsertUserParams{ID: org, Issuer: "example", Subject: "person", Email: "owner@example.com", Name: "Owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := q.InsertMembership(ctx, sqlcgen.InsertMembershipParams{OrganizationID: org, UserID: user, Role: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	m.Policy = config.ModelPolicy{ProviderName: "Shared", ProviderCountry: "DE"}
+	m.Config.Operator = &ai.Credentials{Model: ai.Model{Provider: ai.OpenAI, Endpoint: "http://localhost/v1", Name: "shared"}}
+	m.Config.AllowLocalOperator = true
+	selection := func() judge.Selection {
+		t.Helper()
+		v, err := m.Selection(ctx, org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	initial := selection()
+	if initial.ID == "" || initial.Recipient != "first.example" || initial.Activation != uuid.Nil || !initial.SharedEligible {
+		t.Fatal("expected inactive own selection")
+	}
 	enable := func() {
 		t.Helper()
-		if err := q.SetModelActivation(ctx, sqlcgen.SetModelActivationParams{OrganizationID: org, Enabled: true, ConfirmedRecipient: &consent}); err != nil {
+		v := selection()
+		if v.ID == "" {
+			t.Fatal("no recipient")
+		}
+		if err := m.Activate(ctx, org, v.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -182,6 +208,18 @@ func TestOwnModelEdits(t *testing.T) {
 		}
 	}
 	enable()
+	first := selection().Activation
+	if first == uuid.Nil {
+		t.Fatal("missing activation")
+	}
+	if err := m.Activate(ctx, org, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "DE")
+	enable()
+	if second := selection().Activation; second == first || second == uuid.Nil {
+		t.Fatal("reused consent")
+	}
 	draft.Key = ai.Secret{}
 	changed := draft
 	changed.Model.Endpoint = "https://second.example/v1"
@@ -194,6 +232,9 @@ func TestOwnModelEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false, "FR")
+	if err := m.Activate(ctx, org, initial.ID); !errors.Is(err, judge.ErrSelection) {
+		t.Fatalf("stale confirmation: %v", err)
+	}
 	svc, err := ai.New(m.Config, m.Store, m.Key)
 	if err != nil {
 		t.Fatal(err)
@@ -204,10 +245,28 @@ func TestOwnModelEdits(t *testing.T) {
 	enable()
 	m.Config.AllowOwn = false
 	m.Key = ai.Secret{}
+	if v := selection(); v.Activation != uuid.Nil || v.Choice.Source != ai.Operator {
+		t.Fatal("shared model inherited own consent")
+	}
 	if err := m.RemoveOwn(ctx, org); err != nil {
 		t.Fatal(err)
 	}
 	check(false, "")
+	enable()
+	shared := selection()
+	if shared.Activation == uuid.Nil || shared.OwnSaved {
+		t.Fatal("shared activation failed")
+	}
+	m.Policy.ProviderCountry = "US"
+	if v := selection(); v.ID != "" || v.Activation != uuid.Nil || v.SharedEligible {
+		t.Fatal("ineligible shared model")
+	}
+	if err := m.Activate(ctx, org, shared.ID); !errors.Is(err, judge.ErrSelection) {
+		t.Fatalf("location change: %v", err)
+	}
+	if err := m.Activate(ctx, org, ""); err != nil {
+		t.Fatal(err)
+	}
 	if record, err := m.Store.Read(ctx, org.String()); err != nil || record != nil {
 		t.Fatalf("record remains after removal: %v", err)
 	}
