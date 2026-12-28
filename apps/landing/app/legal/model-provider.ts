@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Elastic-2.0
+// Content, all rights reserved. See NOTICE.
 
 // Each marker must survive the build as a single string for static-server.
 export const modelProviderPlaceholder = 'https://__ss_model_provider_name__.invalid'
