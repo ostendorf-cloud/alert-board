@@ -34,8 +34,17 @@ func (s Service) OperatorModel() ai.Config {
 // OperatorLimit returns the UTC daily allowance per organization.
 // The installation uses zero for unlimited and ai-go uses nil.
 func (s Service) OperatorLimit() *int64 {
-	if s.AI.DailyTokenBudget == 0 {
+	return dailyLimit(s.AI.DailyTokenBudget)
+}
+
+// ModelAdmission meters operator and own calls independently per organization.
+func (s Service) ModelAdmission(store ai.BudgetStore) ai.Admission {
+	return ai.Admission{Store: store, OperatorLimit: s.OperatorLimit(), OwnLimit: dailyLimit(s.OwnDailyTokenBudget)}
+}
+
+func dailyLimit(n int64) *int64 {
+	if n == 0 {
 		return nil
 	}
-	return &s.AI.DailyTokenBudget
+	return &n
 }

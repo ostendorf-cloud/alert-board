@@ -35,6 +35,7 @@ x-api-environment: &api-environment
   API_AI_BASE_URL: ${API_AI_BASE_URL:-}
   API_AI_API_KEY: ${API_AI_API_KEY:-}
   API_AI_DAILY_TOKEN_BUDGET: ${API_AI_DAILY_TOKEN_BUDGET:-}
+  API_AI_OWN_DAILY_TOKEN_BUDGET: ${API_AI_OWN_DAILY_TOKEN_BUDGET:-}
   API_SUMMARY_TIME: ${API_SUMMARY_TIME:-}
   # No monitor outside is called. Set its address in your shell to try it.
   API_MONITOR_URL: ${API_MONITOR_URL:-}

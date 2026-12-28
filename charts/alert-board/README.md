@@ -51,6 +51,7 @@ Kubernetes: `>=1.30.0-0`
 | aiBaseUrl | string | `""` | Address of the API of the provider (`API_AI_BASE_URL`), for example `http://ollama.example.com:11434/v1`. Empty means `https://api.anthropic.com` with `claude`. Required with `openai_compatible`. |
 | aiDailyTokenBudget | int | `1000000` | Input and output tokens that one organization may use in one UTC day (`API_AI_DAILY_TOKEN_BUDGET`). Above it, alerts are sent without a judgment. `0` sets no limit. |
 | aiModel | string | `""` | Name of the model (`API_AI_MODEL`). Empty means `claude-haiku-5-5` with `claude`. Required with `openai_compatible`. |
+| aiOwnDailyTokenBudget | int | `1000000` | Tokens per organization and UTC day for its own model, including paid draft tests (`API_AI_OWN_DAILY_TOKEN_BUDGET`). `0` sets no limit. |
 | aiProvider | string | `""` | Model that sorts the alerts (`API_AI_PROVIDER`): `claude`, `openai_compatible` or empty. With a provider, only alerts that need a person are sent at once, and titles, descriptions, labels, source names and times of alerts go to the provider. Empty sends every alert. |
 | allowedEmails | list | `[]` | E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required. |
 | allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`). |

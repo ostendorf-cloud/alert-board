@@ -67,6 +67,7 @@
     "aiApiKeySecretName": { "type": "string" },
     "aiApiKeySecretKey": { "type": "string" },
     "aiDailyTokenBudget": { "type": "integer", "minimum": 0 },
+    "aiOwnDailyTokenBudget": { "type": "integer", "minimum": 0 },
     "githubAppSlug": { "type": "string", "pattern": "^([a-z0-9][a-z0-9-]*)?$" },
     "githubAppClientId": { "type": "string" },
     "githubAppSecretName": { "type": "string" },
