@@ -24,3 +24,7 @@ VALUES (@organization_id, @enabled, sqlc.narg(confirmed_recipient), CASE WHEN @e
 ON CONFLICT (organization_id) DO UPDATE SET
     enabled = excluded.enabled, confirmed_recipient = excluded.confirmed_recipient,
     activation_id = excluded.activation_id, updated_at = now();
+
+-- name: LockModelSettings :exec
+-- Use a different namespace from ai-go's credential edits (seed zero).
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(organization_id)::uuid::text, 1));

@@ -11,6 +11,16 @@ import (
 	"github.com/google/uuid"
 )
 
+const lockModelSettings = `-- name: LockModelSettings :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 1))
+`
+
+// Use a different namespace from ai-go's credential edits (seed zero).
+func (q *Queries) LockModelSettings(ctx context.Context, organizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockModelSettings, organizationID)
+	return err
+}
+
 const modelOwnerEmail = `-- name: ModelOwnerEmail :one
 SELECT min(u.email)::text AS email
 FROM memberships m JOIN users u ON u.id = m.user_id
