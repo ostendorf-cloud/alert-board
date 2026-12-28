@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.3.0...v0.4.0) (2026-12-27)
+
+### Features
+
+- **landing:** show Docker and Podman Compose quick starts ([#25](https://github.com/ostendorf-cloud/alert-board/pull/25))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 ### Features
