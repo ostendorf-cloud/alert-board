@@ -128,7 +128,26 @@ const labels = computed<AiLabels>(() => ({
             :disabled="status?.result === 'pending'"
           />
         </div>
+        <!-- The API withholds the full endpoint from members. The editor requires it for validation. -->
+        <section
+          v-if="!view.edit && view.source === 'own'"
+          class="space-y-2 [overflow-wrap:anywhere]"
+          :aria-label="labels.title"
+        >
+          <h2>{{ labels.title }}</h2>
+          <p>{{ labels.organization }} · {{ name }}</p>
+          <p>{{ labels.viewer }}</p>
+          <p>{{ labels.own }} · {{ view.name }}</p>
+          <h3>{{ labels.current }}</h3>
+          <p v-if="view.recipient && view.country">
+            {{ t('model.destination', { recipient: view.recipient, country: view.country }) }}
+          </p>
+          <p v-else>{{ labels.waiting }}</p>
+          <p>{{ view.enabled ? labels.on : labels.off }}</p>
+          <p>{{ t('model.data') }}</p>
+        </section>
         <CustomAiSettings
+          v-else
           :settings="settings"
           :policy="{ edit: view.edit, allowOwn: view.allow_own, approve: () => true }"
           :labels="labels"

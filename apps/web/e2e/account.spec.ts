@@ -74,6 +74,34 @@ test.describe('organization model', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
     await expect(page.getByText('Sorting is off.')).toBeVisible()
   })
+  test('members see the active organization model without its private endpoint', async ({ page }) => {
+    await page.route('**/model-settings', (route) =>
+      route.fulfill({
+        json: {
+          edit: false,
+          source: 'own',
+          enabled: true,
+          allow_own: true,
+          has_key: true,
+          own_saved: true,
+          budget_limited: true,
+          shared_eligible: false,
+          name: 'sample',
+          protocol: 'openai',
+          recipient: 'model.example.org',
+          country: 'DE',
+          selection: 'a'.repeat(64),
+        },
+      }),
+    )
+    await page.goto('/en-US/settings')
+    const sorting = page.getByRole('region', { name: 'Alert sorting' })
+    await expect(sorting).toContainText('model.example.org · Processing country DE')
+    await expect(sorting).toContainText('Sorting is on.')
+    await expect(sorting).toContainText('Only the owner')
+    await expect(sorting.getByRole('button')).toHaveCount(0)
+    await expectAccessible(page)
+  })
   test('German model settings', async ({ page }) => {
     await page.goto('/de-DE/settings')
     await expect(page.getByRole('heading', { name: 'Alerts sortieren' })).toBeVisible()

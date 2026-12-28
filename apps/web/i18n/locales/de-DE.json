@@ -524,6 +524,7 @@
     "title": "Alerts sortieren",
     "person": "Person",
     "organization": "Organisation",
+    "destination": "{recipient} · Verarbeitungsland {country}",
     "viewer": "Nur der Eigentümer kann Modelle ändern oder testen.",
     "editor": "Als Eigentümer kannst du Modelle ändern und testen.",
     "operator": "Gemeinsames Modell",
@@ -583,6 +584,6 @@
     "country": "Land der Verarbeitung für dein Modell (zwei Buchstaben, etwa DE)",
     "synthetic": "Land der Verarbeitung {country}. Beim Test geht nur eine Beispielzahl an diese Adresse.",
     "precedence": "Dein Modell hat Vorrang. Speichern und Entfernen schalten die Sortierung aus. Ein Wechsel des Empfängers braucht deine Bestätigung.",
-    "data": "Wenn du die Sortierung einschaltest, erhält dieser Anbieter Titel, Beschreibung, Schweregrad, Labels, Art und Name der Quelle, Beginn und bis zu 10 frühere Verläufe mit Zeiten und Ausgang. Dazu kommen Titel, Schweregrad, Name der Quelle und Beginn von bis zu 50 weiteren offenen Alerts. Die Felder können personenbezogene Daten enthalten. Links zu den Alerts gehen nicht an den Anbieter."
+    "data": "Wenn die Sortierung eingeschaltet ist, erhält dieser Anbieter Titel, Beschreibung, Schweregrad, Labels, Art und Name der Quelle, Beginn und bis zu 10 frühere Verläufe mit Zeiten und Ausgang. Dazu kommen Titel, Schweregrad, Name der Quelle und Beginn von bis zu 50 weiteren offenen Alerts. Die Felder können personenbezogene Daten enthalten. Links zu den Alerts gehen nicht an den Anbieter."
   }
 }

@@ -524,6 +524,7 @@
     "title": "Alert sorting",
     "person": "Person",
     "organization": "Organization",
+    "destination": "{recipient} · Processing country {country}",
     "viewer": "Only the owner can change or test models.",
     "editor": "As owner you can change and test models.",
     "operator": "Shared model",
@@ -583,6 +584,6 @@
     "country": "Processing country of your model (two letters, e.g. DE)",
     "synthetic": "Processing country {country}. Only a sample number goes to this address in a test.",
     "precedence": "Your model takes priority. Saving or removing it turns sorting off. Switching recipients requires your confirmation.",
-    "data": "If you enable sorting, this provider receives the title, description, severity, labels, source kind and name, start time and up to 10 earlier episodes with times and outcomes. It also receives the title, severity, source name and start time of up to 50 other open alerts. These fields may contain personal data. Alert links are excluded."
+    "data": "When sorting is on, this provider receives the title, description, severity, labels, source kind and name, start time and up to 10 earlier episodes with times and outcomes. It also receives the title, severity, source name and start time of up to 50 other open alerts. These fields may contain personal data. Alert links are excluded."
   }
 }
