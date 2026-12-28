@@ -24,6 +24,57 @@ const test = base.extend({
 })
 
 const locales = ['en-US', 'de-DE'] as const
+type Locale = (typeof locales)[number]
+const disclosure = {
+  'en-US': {
+    provider: 'The provider of the model, and with that the recipient of this data: Example Model Provider.',
+    country: 'Country: Ireland.',
+    sentence:
+      'The provider may transfer model data outside the EU (possible destination: United States) and its terms specify EU Standard Contractual Clauses where required.',
+    safeguard: 'EU Standard Contractual Clauses',
+  },
+  'de-DE': {
+    provider: 'Anbieter des Modells und damit Empfänger dieser Daten: Example Model Provider.',
+    country: 'Land: Irland.',
+    sentence:
+      'Der Anbieter kann Daten für das Modell aus der EU übermitteln (mögliches Zielland: Vereinigte Staaten) und sieht in seinen Bedingungen, soweit erforderlich, EU-Standardvertragsklauseln vor.',
+    safeguard: 'EU-Standardvertragsklauseln',
+  },
+}
+
+async function expectDisclosure(page: Page, locale: Locale, mode: string) {
+  const words = disclosure[locale]
+  const model = page.locator('section#model')
+  const paragraphs = privacySections[locale].find((section) => section.id === 'model')!.paragraphs
+  const expected = [...paragraphs] as string[]
+  if (mode !== 'none') expected.push(mode === 'name' ? words.provider : words.provider + ' ' + words.country)
+  if (mode === 'full') expected.push(words.sentence)
+  await expect(model.locator('p')).toHaveText(expected)
+  const links = model.getByRole('link')
+  await expect(links).toHaveCount(mode === 'full' ? 1 : 0)
+  if (mode === 'full') {
+    await expect(links).toHaveText(words.safeguard)
+    await expect(links).toHaveAttribute('href', 'https://example.com/terms')
+  }
+  expect(await page.content()).not.toContain('__ss_')
+}
+
+for (const mode of ['full', 'country', 'name', 'none']) {
+  for (const javaScriptEnabled of [false, true]) {
+    test.describe(`provider ${mode}, JavaScript ${javaScriptEnabled}`, () => {
+      test.use({ javaScriptEnabled, extraHTTPHeaders: mode === 'full' ? {} : { 'x-test-provider': mode } })
+      test('shows the configured disclosure in both languages', async ({ page }) => {
+        for (const locale of locales) {
+          const response = await page.goto(`/${locale}/privacy/`)
+          expect(await response!.text()).not.toContain('__ss_')
+          if (javaScriptEnabled) await hydrated(page)
+          await expectDisclosure(page, locale, mode)
+        }
+      })
+    })
+  }
+}
+
 const titles = {
   'en-US': { imprint: 'Imprint', privacy: 'Privacy policy' },
   'de-DE': { imprint: 'Impressum', privacy: 'Datenschutzerklärung' },
@@ -113,11 +164,11 @@ for (const locale of locales) {
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
-      await expect(element.locator('p:not([data-model-provider])')).toHaveText([...section.paragraphs])
+      await expect(element.locator('p:not([data-model-provider], [data-model-transfer])')).toHaveText([
+        ...section.paragraphs,
+      ])
     }
-    const provider = page.locator('section#model [data-model-provider]')
-    await expect(provider).toContainText('Example Model Provider.')
-    await expect(provider).toContainText('Exampleland.')
+    await expectDisclosure(page, locale, 'full')
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
     }
@@ -150,6 +201,7 @@ test('a visit stores no language, and a choice is kept without a cookie', async 
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await page.waitForURL(/\/de-DE\/privacy\/?$/)
   await expectVersion(page, 'de-DE')
+  await expectDisclosure(page, 'de-DE', 'full')
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
   expect(await context.cookies()).toEqual([])
 

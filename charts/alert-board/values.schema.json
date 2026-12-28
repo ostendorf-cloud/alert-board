@@ -144,7 +144,10 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$" },
-        "country": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$" }
+        "country": { "type": "string" },
+        "transferCountry": { "type": "string" },
+        "transferSafeguard": { "type": "string" },
+        "transferTermsUrl": { "type": "string", "maxLength": 2048 }
       }
     }
   }

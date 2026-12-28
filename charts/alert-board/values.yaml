@@ -289,5 +289,11 @@ operator:
 modelProvider:
   # -- Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`.
   name: ""
-  # -- Country of the provider or of where it processes. Shown only with a name. ASCII only.
+  # -- Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name.
   country: ""
+  # -- One possible destination outside the EU as an uppercase ISO 3166-1 alpha-2 code. Leave all three transfer fields empty to omit the sentence.
+  transferCountry: ""
+  # -- Set euScc for EU Standard Contractual Clauses. Requires name, transferCountry and transferTermsUrl.
+  transferSafeguard: ""
+  # -- HTTPS link to the provider terms that specify the safeguard.
+  transferTermsUrl: ""

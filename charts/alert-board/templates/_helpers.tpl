@@ -224,10 +224,39 @@ also `false`, so a switch that is off gives no variable. `0` days of backups giv
   value: {{ . | quote }}
 {{- end }}
 {{- end }}
-{{- range $key, $value := .Values.modelProvider }}
-{{- with $value }}
-- name: STATIC_SERVER_VAR_MODEL_PROVIDER_{{ $key | upper }}
+{{- /* countries.json uses ISO 3166-1 alpha-2 (iso-codes), CLDR 48 region names in ASCII
+and EU membership from https://european-union.europa.eu/principles-countries-history/eu-countries_en */}}
+{{- $countries := .Files.Get "countries.json" | fromJson }}
+{{- $provider := .Values.modelProvider }}
+{{- with $provider.name }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME
   value: {{ . | quote }}
 {{- end }}
+{{- with $provider.country }}
+{{- $country := required "set modelProvider.country to an assigned uppercase ISO 3166-1 alpha-2 code such as IE" (get $countries .) }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US
+  value: {{ get $country "en-US" | quote }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE
+  value: {{ get $country "de-DE" | quote }}
+{{- end }}
+{{- if or $provider.transferCountry $provider.transferSafeguard $provider.transferTermsUrl }}
+{{- if not (trim (default "" $provider.name)) }}{{ fail "set modelProvider.name for a transfer" }}{{ end }}
+{{- $destination := required "set modelProvider.transferCountry to an assigned uppercase ISO 3166-1 alpha-2 code outside the EU" (get $countries (default "" $provider.transferCountry)) }}
+{{- if $destination.eu }}{{ fail "modelProvider.transferCountry must be outside the EU" }}{{ end }}
+{{- if ne $provider.transferSafeguard "euScc" }}{{ fail "set modelProvider.transferSafeguard to euScc" }}{{ end }}
+{{- /* Plain host labels, optional port and unescaped path or query accepted by static-server. */}}
+{{- $url := default "" $provider.transferTermsUrl }}
+{{- $label := "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?" }}
+{{- $pattern := printf "^https://%s([.]%s)*(:[0-9]{1,5})?([/?][A-Za-z0-9._~:/?@+()=*-]*)?$" $label $label }}
+{{- $port := regexFind ":[0-9]+$" (regexFind "^https://[^/?]+" $url) | trimPrefix ":" }}
+{{- if or (contains "__ss_" (lower $url)) (not (regexMatch $pattern $url)) (and $port (or (eq (atoi $port) 0) (gt (atoi $port) 65535))) }}
+{{- fail "set modelProvider.transferTermsUrl to a valid HTTPS URL for static-server" }}
+{{- end }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_EN_US
+  value: {{ get $destination "en-US" | quote }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_COUNTRY_DE_DE
+  value: {{ get $destination "de-DE" | quote }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_TRANSFER_TERMS_URL
+  value: {{ $url | quote }}
 {{- end }}
 {{- end }}

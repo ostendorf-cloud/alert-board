@@ -112,8 +112,11 @@ Kubernetes: `>=1.30.0-0`
 | landingServicePort | int | `8080` | Port of the Service of the landing page. |
 | logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`API_LOG_LEVEL`). |
 | migrationDeadlineSeconds | int | `240` |  |
-| modelProvider.country | string | `""` | Country of the provider or of where it processes. Shown only with a name. ASCII only. |
+| modelProvider.country | string | `""` | Optional provider country as an uppercase ISO 3166-1 alpha-2 code, such as IE. Shown only with a name. |
 | modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |
+| modelProvider.transferCountry | string | `""` | One possible destination outside the EU as an uppercase ISO 3166-1 alpha-2 code. Leave all three transfer fields empty to omit the sentence. |
+| modelProvider.transferSafeguard | string | `""` | Set euScc for EU Standard Contractual Clauses. Requires name, transferCountry and transferTermsUrl. |
+| modelProvider.transferTermsUrl | string | `""` | HTTPS link to the provider terms that specify the safeguard. |
 | monitorUrlSecretKey | string | `"url"` | Key in that Secret. |
 | monitorUrlSecretName | string | `""` | Name of the existing Secret that holds an address outside, such as a push monitor of Uptime Kuma (`API_MONITOR_URL`). Each pod calls it every minute while its background jobs work. Empty calls nothing. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
