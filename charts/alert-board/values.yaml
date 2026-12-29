@@ -11,7 +11,7 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# The settings of the server. The addresses, the sign-in and the four Secrets are required.
+# The settings of the server. The addresses, the sign-in and the five Secrets are required.
 
 # -- Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`.
 publicUrl: ""
@@ -28,7 +28,7 @@ oidcName: ""
 # -- Set keycloak for a Keycloak realm. Leave empty for automatic detection.
 oidcIcon: ""
 
-# -- SMTP relay hostname. Leave empty to delete after fresh sign-in. For a private relay add its address and port to aiEgressRules when egress is restricted.
+# -- SMTP relay hostname. Leave empty to delete after fresh proof and confirmation of the affected organizations without an email link. For a private relay add its address and port to aiEgressRules when egress is restricted.
 smtpHost: ""
 # -- TCP port of the SMTP relay.
 smtpPort: 587
@@ -50,7 +50,7 @@ allowedEmails: []
 databaseUrlSecretName: ""
 # -- Key in that Secret.
 databaseUrlSecretKey: "url"
-# -- Existing Secret with the database owner's URL. Only the migration Job reads it.
+# -- Required Secret with the database owner's URL. Only the migration Job reads it.
 migrationDatabaseUrlSecretName: ""
 # -- Key of the owner's URL in the migration Secret.
 migrationDatabaseUrlSecretKey: "url"

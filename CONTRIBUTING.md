@@ -69,5 +69,5 @@ The sites are a pnpm workspace with exact versions, installed by `task install:w
 - A change to what a user sees or sets changes `docs/` and `docs/de/`. The checks `docs-i18n` and `docs-links` fail on a missing page or a broken link.
 - Colors are tokens in `packages/theme/tokens.css`, which the web app, the landing page and the documentation import. Components name a role and never a color.
 - `task fmt:web` formats the workspace. The check `web-format` fails on a file that it would change.
-- The API address of the web app is set at run time: `STATIC_SERVER_VAR_API_URL` in the container, `apps/web/public/config.json` in development.
-- Browser tests, screenshots and pictures for link previews are not part of this repository yet.
+- The browser calls `/v1/` on the web app’s origin. In development Nuxt forwards these requests to `http://127.0.0.1:8080` and preserves the Host header. `STATIC_SERVER_VAR_API_URL` names the public API address for sources, token clients and MCP. The web app reads the public address from `/config.json` (`apps/web/public/config.json` in development).
+- Playwright tests live in `apps/web/e2e/`, `apps/landing/e2e/` and `apps/docs/tests/e2e/`. Run them with `task check:web-e2e`, `task check:landing-e2e` and `task check:docs-e2e`.
