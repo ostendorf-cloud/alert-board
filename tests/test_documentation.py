@@ -74,6 +74,36 @@ class DocumentationTest(unittest.TestCase):
         self.assertTrue(routes)
         self.assertSetEqual(routes, documented)
 
+    def test_rate_limits(self) -> None:
+        auth = read(ROOT / "internal/auth/auth.go")
+        access = read(ROOT / "internal/httpserver/access.go")
+        limits = dict(
+            re.findall(r"(\w+):\s+(?:auth\.)?NewLimiter\((\d+), time.Minute,", auth + access)
+        )
+        labels = {
+            "attempts": ("Sign-in attempts", "Anmeldeversuche"),
+            "providerCalls": ("OIDC requests", "OIDC-Anfragen"),
+            "unknownPing": ("Pings to unknown addresses", "Pings an unbekannte Adressen"),
+            "badToken": ("Invalid tokens", "Ungültige Tokens"),
+            "test": ("Test messages", "Testnachrichten"),
+            "testModel": ("Model tests", "Modelltests"),
+            "addTarget": (
+                "Requests to add a repository",
+                "Anfragen zum Hinzufügen eines Repositorys",
+            ),
+            "finishTarget": ("GitHub callbacks", "Rückmeldungen von GitHub"),
+            "createTicket": ("New issues", "Neue Issues"),
+            "manageWrite": ("Writes", "Schreibanfragen"),
+        }
+        self.assertEqual(limits.keys(), labels.keys())
+        for language, root in enumerate(LOCALES):
+            with self.subTest(locale=root):
+                page = read(next(root.glob("04.*/1.*.md")))
+                rows = re.findall(r"^\| ([^|\n]+) \| [^|\n]+ \| (\d+) \|$", page, re.M)
+                self.assertCountEqual(
+                    rows, [(names[language], limits[key]) for key, names in labels.items()]
+                )
+
     def test_manage_example(self) -> None:
         access = read(ROOT / "internal/httpserver/access.go")
         writes = re.findall(r"manageWrite:\s+auth.NewLimiter\((\d+), time.Minute,", access)
@@ -84,7 +114,6 @@ class DocumentationTest(unittest.TestCase):
             with self.subTest(locale=root):
                 guide = read(next(root.glob("02.*/10.*.md")))
                 self.assertIn(writes[0], guide)
-                self.assertIn(writes[0], read(next(root.glob("04.*/1.*.md"))))
                 problem = json.loads(guide.split("```json\n", 1)[1].split("```", 1)[0])
                 self.assertIn(f"            - {problem['code']}\n", spec)
                 status = HTTPStatus(problem["status"]).name.title().replace("_", "")
