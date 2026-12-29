@@ -83,7 +83,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Zugriff mit API-Token',
       paragraphs: [
-        'Wer einen API-Token Ihrer Organisation hat, kann ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Mit einem Token mit dem Scope „judge“ kann er auch Einschätzungen schreiben. Geben Sie einen Token deshalb nur an Personen und Programme weiter, die diese Daten sehen dürfen.', // spelling-ok: German text
+        'Wer einen API-Token Ihrer Organisation hat, kann damit tun, was der Scope des Tokens erlaubt. Mit dem Scope „read“ kann er ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Mit dem Scope „judge“ kann er auch Einschätzungen schreiben. Mit dem Scope „manage“ kann er Quellen, Heartbeats und Telegram-Kanäle samt Chat-ID lesen, anlegen, ändern und löschen und so auch Nachrichten in einen anderen Chat umleiten, aber keine Alerts lesen. Geben Sie einen Token deshalb nur an Personen und Programme weiter, die diese Daten sehen und ändern dürfen.', // spelling-ok: German text
       ],
     },
     {
@@ -91,7 +91,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'IP-Adresse und Protokolle',
       paragraphs: [
         'Um Aufrufe zu begrenzen, zählt der Server sie je IP-Adresse, bei IPv6 je /64-Netz. Die Adresse steht dafür nur im Arbeitsspeicher und nicht in der Datenbank.',
-        'Im Protokoll des Servers stehen je Anfrage Methode, Muster des Pfads, Statuscode, Größe, Dauer und eine Anfrage-Kennung. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch und an einem störungsfreien Betrieb nach Art. 6 Abs. 1 lit. f DSGVO.',
+        'Im Protokoll des Servers stehen je Anfrage Methode, Muster des Pfads, Statuscode, Größe, Dauer und eine Anfrage-Kennung. Wird eine Quelle, ein Heartbeat oder ein Kanal angelegt, geändert oder gelöscht, stehen dort auch die Kennungen des Eintrags und der Organisation und wer es getan hat: die Kennung der angemeldeten Person oder Name und Kennung des API-Tokens. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch und an einem störungsfreien Betrieb nach Art. 6 Abs. 1 lit. f DSGVO.', // spelling-ok: German text
       ],
     },
     {
@@ -174,7 +174,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Access with API tokens',
       paragraphs: [
-        'Whoever has an API token of your organization can read its alerts, Heartbeats and summary, also through the MCP interface. With a token of the scope "judge" they can also write judgments. So give a token only to people and programs that may see this data.',
+        'Whoever has an API token of your organization can do what the scope of the token allows. With the scope "read" they can read its alerts, Heartbeats and summary, also through the MCP interface. With the scope "judge" they can also write judgments. With the scope "manage" they can read, create, change and delete sources, Heartbeats and Telegram channels with their chat ID, and so also send messages to another chat, but read no alerts. So give a token only to people and programs that may see and change this data.',
       ],
     },
     {
@@ -182,7 +182,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'IP address and logs',
       paragraphs: [
         'To limit requests, the server counts them per IP address, for IPv6 per /64 network. For this the address is only in the working memory and not in the database.',
-        'The log of the server holds method, path pattern, status code, size, duration and a request ID of each request. The basis is our legitimate interest in protection against abuse and in operation without faults under Art. 6(1)(f) GDPR.',
+        'The log of the server holds method, path pattern, status code, size, duration and a request ID of each request. When a source, a Heartbeat or a channel is created, changed or deleted, it also holds the IDs of the entry and the organization and who did it: the ID of the signed-in person, or the name and ID of the API token. The basis is our legitimate interest in protection against abuse and in operation without faults under Art. 6(1)(f) GDPR.',
       ],
     },
     {
