@@ -8,13 +8,20 @@
 // the alerts and `POST /__mock/alert` reports a new one.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { id, me, orgId, seed, type State } from './data.ts'
+import {
+  accounts,
+  appAccount,
+  control,
+  csrfValue,
+  displayName,
+  lastDeletion,
+  sessionCookie,
+} from './mock-accounts.ts'
 
 const port = Number(process.env.E2E_API_PORT ?? 8791)
-const appOrigin = process.env.E2E_APP_ORIGIN ?? 'http://127.0.0.1:4191'
 const self = `http://127.0.0.1:${port}`
 // The address of the API in the ready configurations.
 const publicUrl = 'https://api.example.com'
-const cookie = 'mock_session'
 
 let state: State = seed(Date.now(), publicUrl)
 let model: { name: string; country: string; protocol: string; endpoint: string } | undefined
@@ -55,19 +62,12 @@ createServer(async (request, response) => {
   const path = url.pathname
   const method = request.method ?? 'GET'
 
-  response.setHeader('Access-Control-Allow-Origin', appOrigin)
-  response.setHeader('Access-Control-Allow-Credentials', 'true')
-  response.setHeader('Vary', 'Origin')
-  if (method === 'OPTIONS') {
-    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE')
-    response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-    return send(response, 204)
-  }
-
   if (path === '/health') return send(response, 200, {})
   if (path === '/__mock/sent') return send(response, 200, sent)
+  if (path === '/__mock/deletion') return send(response, 200, lastDeletion())
   if (path.startsWith('/__mock/')) {
     const action = path.slice('/__mock/'.length)
+    control(action)
     if (action === 'reset') {
       state = seed(Date.now(), publicUrl)
       model = undefined
@@ -108,21 +108,16 @@ createServer(async (request, response) => {
     return send(response, 204)
   }
 
-  if (path === '/v1/auth/login') {
-    response.writeHead(302, {
-      'Set-Cookie': `${cookie}=1; Path=/; HttpOnly; SameSite=Lax`,
-      Location: `${appOrigin}/${url.searchParams.get('locale') ?? 'en-US'}`,
-    })
-    return response.end()
-  }
+  if (await accounts(request, response, url, self)) return
 
-  if (!request.headers.cookie?.includes(`${cookie}=1`)) return problem(response, 401, 'unauthenticated')
+  if (!request.headers.cookie?.includes(`${sessionCookie}=1`))
+    return problem(response, 401, 'unauthenticated')
+  if (method !== 'GET' && request.headers['x-csrf-token'] !== csrfValue)
+    return problem(response, 403, 'forbidden')
 
-  if (path === '/v1/auth/logout') {
-    response.setHeader('Set-Cookie', `${cookie}=; Path=/; Max-Age=0`)
-    return send(response, 204)
-  }
-  if (path === '/v1/me') return send(response, 200, me)
+  if (path === '/v1/me') return send(response, 200, { ...me, name: displayName() ?? undefined })
+  const about = appAccount(path)
+  if (about) return send(response, 200, about)
 
   const prefix = `/v1/organizations/${orgId}/`
   if (!path.startsWith(prefix)) return problem(response, 404, 'not_found')
@@ -324,7 +319,7 @@ createServer(async (request, response) => {
       }
       // Stands in for the way through GitHub and back.
       state.targets.push({ id: id(counter++), kind: 'github', repository, created_at: now() })
-      return send(response, 200, { authorize_url: `${appOrigin}/${locale}/issues?added=1` })
+      return send(response, 200, { authorize_url: `${request.headers.origin}/${locale}/issues?added=1` })
     }
     state.targets = state.targets.filter((t) => t.id !== item)
     return send(response, 204)

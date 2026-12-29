@@ -16,7 +16,7 @@ const retryAfter = 10_000
  * stream has no replay.
  */
 export function useLiveEvents() {
-  const { $api, $settings } = useNuxtApp()
+  const { $api } = useNuxtApp()
   const session = useSessionStore()
   const cache = useQueryCache()
   let stream: EventSource | null = null
@@ -35,7 +35,7 @@ export function useLiveEvents() {
 
   function open(id: string) {
     close()
-    stream = new EventSource(`${$settings.api_url}/v1/organizations/${id}/events`, { withCredentials: true })
+    stream = new EventSource(`/v1/organizations/${id}/events`)
     stream.addEventListener('alerts', () => refresh(staleRoots.alerts))
     stream.addEventListener('heartbeats', () => refresh(staleRoots.heartbeats))
     stream.onopen = () => {

@@ -8,6 +8,8 @@ type Schemas = components['schemas']
 
 export const id = (n: number) => `0192f0a0-0000-7000-8000-${String(n).padStart(12, '0')}`
 export const orgId = id(1)
+/** An organization that the person shares with another owner. */
+export const sharedOrgId = '0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d55'
 
 export const me: Schemas['Me'] = {
   id: id(2),

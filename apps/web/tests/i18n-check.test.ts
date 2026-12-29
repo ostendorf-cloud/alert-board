@@ -231,7 +231,7 @@ describe('public copy', () => {
         'file',
         {
           value:
-            'Alert Board promise tasks __Host-alert-board_session __Host-alert-board_login_… alert-board_locale https://alert-board.dev `alert-board serve`',
+            'Alert Board promise tasks __Host-alert-board_account __Host-alert-board_csrf alert-board_locale https://alert-board.dev `alert-board serve`',
         },
         true,
       ),
