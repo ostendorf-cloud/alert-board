@@ -3,7 +3,10 @@
 
 import subprocess
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
@@ -59,10 +62,85 @@ class RunCommandTest(unittest.TestCase):
         self.assertIn(f"API_DATABASE_URL={image_run.SETTINGS['API_DATABASE_URL']}", serve)
         self.assertNotIn(f"API_DATABASE_URL={image_run.SETTINGS['API_DATABASE_URL']}", command)
 
-    def test_the_database_is_the_one_of_compose(self) -> None:
-        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.assertIn(image_run.DATABASE_IMAGE, compose)
-        self.assertEqual(image_run.database_command("podman")[-1], image_run.DATABASE_IMAGE)
+    def test_compose_pin_reaches_the_database_commands(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(image_run, "ROOT", Path(directory)),
+        ):
+            compose = Path(directory) / "compose.yaml"
+            for engine in ("docker", "podman"):
+                for name, prefix, tag, digit in (
+                    ("postgres", "docker.io/library/", "17", "a"),
+                    ("postgres", "docker.io/library/", "17", "b"),
+                    ("postgres", "docker.io/library/", "18", "b"),
+                    ("team/postgres", "docker.io/", "18", "b"),
+                    ("registry.test:5000/team/postgres", "", "18", "b"),
+                ):
+                    pin = f"{name}:{tag}@sha256:{digit * 64}"
+                    compose.write_text(
+                        f"services:\n  postgres:\n    image: {pin}\n", encoding="utf-8"
+                    )
+                    source = prefix + pin
+                    with (
+                        self.subTest(engine=engine, pin=pin),
+                        redirect_stdout(StringIO()),
+                        patch("image_run.run") as run,
+                        patch("image_run.inspect_json", return_value={"Config": GOOD_CONFIG}),
+                        patch("image_run.wait_healthy"),
+                        patch("image_run.container_findings", return_value=[]),
+                        patch("image_run.check_published", return_value=[]),
+                        patch("image_run.stop_and_check_exit", return_value=[]),
+                        patch("image_run.check_compose"),
+                    ):
+                        run.side_effect = lambda command, **kwargs: Mock(
+                            returncode=int("/bin/sh" in command), stdout="0"
+                        )
+                        self.assertEqual(image_run.main([engine + " compose"]), 0)
+                        run.assert_any_call(
+                            [
+                                engine,
+                                "run",
+                                "--detach",
+                                "--name",
+                                image_run.DATABASE,
+                                "--network",
+                                image_run.NETWORK,
+                                "--env",
+                                "POSTGRES_USER=alertboard",
+                                "--env",
+                                "POSTGRES_PASSWORD=alertboard",
+                                "--env",
+                                "POSTGRES_DB=alertboard",
+                                source,
+                            ]
+                        )
+
+    def test_invalid_compose_stops_before_any_command(self) -> None:
+        mapping = "services:\n  postgres:\n    image: "
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(image_run, "ROOT", Path(directory)),
+            patch.object(image_run.subprocess, "run") as run,
+        ):
+            compose = Path(directory) / "compose.yaml"
+            for content, diagnostic in (
+                (None, "services.postgres.image"),
+                ("services:\n  other:\n    image: private", ":1: missing postgres"),
+                ("services:\n  postgres:\n    build:\n      image: private", ":2: missing image"),
+                (mapping + "private@sha256:" + "a" * 64, ":3: expected image name, tag"),
+                (mapping + "private:17@sha256:" + "a" * 63, ":3: expected image name, tag"),
+                (mapping + "private:17@sha256:" + "A" * 64, ":3: expected image name, tag"),
+            ):
+                if content is not None:
+                    compose.write_text(content, encoding="utf-8")
+                error = StringIO()
+                with self.subTest(content=content), redirect_stderr(error):
+                    self.assertEqual(image_run.main(["docker compose"]), 1)
+                    self.assertIn(str(compose), error.getvalue())
+                    self.assertIn(diagnostic, error.getvalue())
+                    self.assertNotIn("private", error.getvalue())
+                    self.assertEqual(len(error.getvalue().splitlines()), 1)
+                    run.assert_not_called()
 
 
 class ImageFindingsTest(unittest.TestCase):

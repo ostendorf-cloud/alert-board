@@ -34,6 +34,8 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from compose_images import postgres_image
+
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "alert-board"
 IMAGE = f"localhost/{PROGRAM}-api:check"
@@ -49,11 +51,6 @@ REQUIRED_LABELS = (
 HEALTH_WAIT_SECONDS = 20
 NETWORK = f"{PROGRAM}-check"
 DATABASE = f"{PROGRAM}-check-postgres"
-# The image of compose.yaml.
-DATABASE_IMAGE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
-)
 # The settings the server needs to start. The values are made up: the check signs nobody in.
 SETTINGS = {
     "API_DATABASE_URL": f"postgres://board_runtime:board_runtime@{DATABASE}:5432/alertboard?sslmode=disable",
@@ -107,11 +104,11 @@ def hardened_run_command(
     return [*command, image, *arguments]
 
 
-def database_command(engine: str) -> list[str]:
+def database_command(engine: str, database_image: str) -> list[str]:
     return [
         engine, "run", "--detach", "--name", DATABASE, "--network", NETWORK,
         "--env", "POSTGRES_USER=alertboard", "--env", "POSTGRES_PASSWORD=alertboard",
-        "--env", "POSTGRES_DB=alertboard", DATABASE_IMAGE,
+        "--env", "POSTGRES_DB=alertboard", database_image,
     ]  # fmt: skip
 
 
@@ -240,7 +237,7 @@ def check_published(engine: str, container: str) -> list[str]:
     )
 
 
-def check_image(engine: str, image: str) -> list[str]:
+def check_image(engine: str, image: str, database_image: str) -> list[str]:
     """Runs the image against a database of its own."""
     findings = image_findings(_config(inspect_json(engine, "image", image)))
     shell = run(
@@ -258,7 +255,7 @@ def check_image(engine: str, image: str) -> list[str]:
         run(command, check=False)
     try:
         run([engine, "network", "create", NETWORK])
-        run(database_command(engine))
+        run(database_command(engine, database_image))
         deadline = time.monotonic() + HEALTH_WAIT_SECONDS
         while run(
             [engine, "exec", DATABASE, "pg_isready", "-h", "127.0.0.1", "-U", "alertboard"],
@@ -435,8 +432,13 @@ def main(argv: Sequence[str]) -> int:
         print("usage: image_run.py <compose command>", file=sys.stderr)
         return 2
     engine = engine_of(argv[0])
+    try:
+        postgres_source = postgres_image(ROOT / "compose.yaml")
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
     run(build_command(engine))
-    findings = check_image(engine, IMAGE)
+    findings = check_image(engine, IMAGE, postgres_source)
     for finding in findings:
         print(f"image run: {finding}", file=sys.stderr)
     try:
