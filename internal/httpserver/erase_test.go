@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver_test
+
+import (
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	ai "github.com/ostendorf-cloud/ai-go"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
+)
+
+// withoutOrganization are the tables that hold nothing of an organization. A new table belongs here
+// or in the deletion.
+var withoutOrganization = []string{
+	"account_activations", "account_deletion_confirmations", "ai_go_version", "ai_operator_totals",
+	"checker_state", "goose_db_version", "login_attempts", "users", "web_sessions",
+}
+
+// organizationTables returns each table that holds rows of an organization, with the column of its ID.
+func (f *fixture) organizationTables(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), `SELECT t.table_name, coalesce(min(c.column_name), '')
+		FROM information_schema.tables t
+		LEFT JOIN information_schema.columns c ON c.table_schema = t.table_schema AND c.table_name = t.table_name
+			AND (c.column_name IN ('organization_id', 'subject_id') OR (t.table_name = 'organizations' AND c.column_name = 'id'))
+		WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE' GROUP BY t.table_name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables := map[string]string{}
+	var table, column string
+	if _, err := pgx.ForEachRow(rows, []any{&table, &column}, func() error {
+		switch {
+		case column != "":
+			tables[table] = column
+		case !slices.Contains(withoutOrganization, table):
+			t.Errorf("does the table %s hold data of an organization?", table)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return tables
+}
+
+// contents returns the rows of an organization by table.
+func (f *fixture) contents(t *testing.T, tables map[string]string, org uuid.UUID) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for table, column := range tables {
+		rows, err := f.pool.Query(t.Context(), "SELECT x::text FROM "+table+" x WHERE "+column+"::text = $1 ORDER BY 1", org.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out[table], err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+// fillOrganization leaves a row in every table that an organization can have rows in.
+func (p *person) fillOrganization(t *testing.T) {
+	t.Helper()
+	f := p.f
+	p.channel(t)
+	p.heartbeat(t, "Backup")
+	p.token(t, "read")
+	src := p.source(t, "alertmanager", true)
+	// The second judgment names the first alert as related.
+	for _, title := range []string{"harmless 1", "harmless 2"} {
+		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
+	}
+	f.judgeDue(t)
+	if got := p.add(t, "example/shop", "ada"); got != issuesPage+"added=1" {
+		t.Fatalf("adding a repository led to %q", got)
+	}
+	want(t, p.createIssue(t, p.alertNamed(t, "harmless 1").Id, p.targets(t)[0].Id), http.StatusCreated)
+	// Only versions before the shared token counts wrote this table.
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO ai_usage (organization_id, day, calls) VALUES ($1, current_date, 1)", p.org); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A table that the deletion forgets, a wrong order or a missing right of the restricted login would
+// leave an accepted deletion pending forever.
+func TestDeletionErasesEveryTable(t *testing.T) {
+	t.Parallel()
+	database, role := dbtest.NewForRoles(t), "runtime_"+strings.ReplaceAll(uuid.NewString(), "-", "")
+	owner, err := pgxpool.New(t.Context(), database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(owner.Close)
+	if _, err := owner.Exec(t.Context(), "CREATE ROLE "+role+" LOGIN PASSWORD 'runtime_test'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Install(t.Context(), database, role, false, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+
+	f := newSortingFixtureOn(t, database)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	people := []*person{p, other}
+	for _, who := range people {
+		who.fillOrganization(t)
+	}
+	before := f.clock.Now()
+	f.queueSummary(t, f.nextDay())
+	// The provider uses the real time, and the deletion needs a fresh sign-in there.
+	f.clock.Advance(-f.clock.Now().Sub(before).Round(time.Hour))
+	for _, who := range people {
+		// This one waits for its judgment.
+		src := who.source(t, "uptime_kuma", true)
+		want(t, f.deliver(t, src, kuma(0, f.clock.Now())), http.StatusNoContent)
+	}
+	f.models.Config.AllowOwn, f.models.Key = true, ai.NewSecret(strings.Repeat("x", 32))
+	for _, who := range people {
+		want(t, who.send(t, http.MethodPut, who.path("model-settings"), map[string]any{
+			"country": "DE", "protocol": "openai", "endpoint": "https://model.example.org/v1", "name": "example", "retain": false, "key": "sample",
+		}), http.StatusNoContent)
+	}
+
+	tables := f.organizationTables(t)
+	for _, who := range people {
+		for table, rows := range f.contents(t, tables, who.org) {
+			if len(rows) == 0 {
+				t.Errorf("fillOrganization leaves %s empty", table)
+			}
+		}
+	}
+	kept := f.contents(t, tables, other.org)
+
+	// From here on the server has the rights of an installation.
+	u, err := url.Parse(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "runtime_test")
+	superuser := f.pool
+	if f.pool, err = pgxpool.New(t.Context(), u.String()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.pool.Close)
+	f.handler = f.build(ada, grace)
+	f.stub.SetClaims(claims(ada))
+	proof := p.proof(t, deletionStart, nil)
+	want(t, f.post(t, p.jar, deletionPath, map[string]any{"challenge": proof, "organization_ids": []uuid.UUID{p.org}}), http.StatusAccepted)
+	if err := f.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	f.pool = superuser
+	for table, rows := range f.contents(t, tables, p.org) {
+		if len(rows) != 0 {
+			t.Errorf("%s still has %d rows of the deleted organization", table, len(rows))
+		}
+	}
+	if diff := cmp.Diff(kept, f.contents(t, tables, other.org)); diff != "" {
+		t.Errorf("the other organization changed: %s", diff)
+	}
+	if n := f.count(t, "SELECT count(*) FROM accounts_go.account_deletions WHERE completed_at IS NULL"); n != 0 {
+		t.Errorf("%d deletions are still pending", n)
+	}
+	want(t, other.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK)
+	decode[gen.AlertList](t, other.send(t, http.MethodGet, other.path("alerts"), nil), http.StatusOK)
+}

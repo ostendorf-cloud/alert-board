@@ -252,7 +252,12 @@ const modelKey = "sk-very-secret-model-key"
 // newSortingFixture is a server whose alerts a fake model sorts.
 func newSortingFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := newFixture(t)
+	return newSortingFixtureOn(t, dbtest.NewMigrated(t))
+}
+
+func newSortingFixtureOn(t *testing.T, database string) *fixture {
+	t.Helper()
+	f := newFixtureOn(t, database)
 	f.model = &modelStub{tokens: 100}
 	server := httptest.NewServer(f.model)
 	t.Cleanup(server.Close)
@@ -286,7 +291,13 @@ func (f *fixture) judgeDue(t *testing.T) {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	pool, err := pgxpool.New(t.Context(), dbtest.NewMigrated(t))
+	return newFixtureOn(t, dbtest.NewMigrated(t))
+}
+
+// newFixtureOn builds the server on a migrated database.
+func newFixtureOn(t *testing.T, database string) *fixture {
+	t.Helper()
+	pool, err := pgxpool.New(t.Context(), database)
 	if err != nil {
 		t.Fatal(err)
 	}
