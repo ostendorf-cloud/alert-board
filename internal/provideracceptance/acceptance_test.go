@@ -39,7 +39,6 @@ import (
 const (
 	root          = "../.."
 	providerDir   = root + "/terraform-provider-alertboard"
-	appURL        = "http://127.0.0.1:3000"
 	clientID      = "client"
 	clientSecret  = "secret"
 	email         = "ada@example.com"
@@ -48,9 +47,10 @@ const (
 
 func TestProvider(t *testing.T) {
 	address := freeAddress(t)
+	// The web app and the API have one address, as behind the proxy of an installation.
 	api := "http://" + address
 	issuer := startIssuer(t, api)
-	startServer(t, address, map[string]string{"API_PUBLIC_URL": api, "API_OIDC_ISSUER": issuer})
+	startServer(t, address, map[string]string{"API_PUBLIC_URL": api, "API_APP_URL": api, "API_OIDC_ISSUER": issuer})
 	p := signIn(t, api)
 	p.createDuplicates(t)
 	run(t, api, p.organization, p.token(t))
@@ -71,7 +71,7 @@ func freeAddress(t *testing.T) string {
 func startIssuer(t *testing.T, api string) string {
 	t.Helper()
 	stub, err := oidcstub.New(oidcstub.Options{
-		ClientID: clientID, ClientSecret: clientSecret, RedirectURLs: []string{api + "/v1/auth/callback"},
+		ClientID: clientID, ClientSecret: clientSecret, RedirectURLs: []string{api + auth.CallbackPath},
 		Claims: map[string]any{"sub": "ada", "email": email, "email_verified": true, "name": "Ada"},
 	})
 	if err != nil {
@@ -96,9 +96,10 @@ func startServer(t *testing.T, address string, extra map[string]string) {
 	database := dbtest.NewForRoles(t)
 	env := map[string]string{
 		"API_LISTEN_ADDR": address, "API_METRICS_ADDR": "127.0.0.1:0", "API_SHUTDOWN_TIMEOUT": "5s",
-		"API_DATABASE_URL": database, "API_APP_URL": appURL,
+		"API_DATABASE_URL":   database,
 		"API_OIDC_CLIENT_ID": clientID, "API_OIDC_CLIENT_SECRET": clientSecret,
 		"API_ALLOWED_EMAILS": email, "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"API_TOTP_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
 	}
 	maps.Copy(env, extra)
 
@@ -209,14 +210,20 @@ func signIn(t *testing.T, api string) *person {
 	p := &person{api: api, client: &http.Client{
 		Jar: jar, Timeout: 30 * time.Second,
 		CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-			// The sign-in ends with a redirect to the web app, which does not run here.
-			if strings.HasPrefix(r.URL.String(), appURL) {
+			// The provider part ends at a page of the web app, which does not run here.
+			if r.URL.String() == api+auth.Landing {
 				return http.ErrUseLastResponse
 			}
 			return nil
 		},
 	}}
-	p.send(t, http.MethodGet, "/v1/auth/login", nil, http.StatusFound, nil)
+	var started struct {
+		URL     string    `json:"authorization_url"`
+		Attempt uuid.UUID `json:"attempt_id"`
+	}
+	p.send(t, http.MethodPost, "/v1/sessions/oidc/start", map[string]any{"provider": auth.ProviderID, "redirect": true}, http.StatusOK, &started)
+	p.visit(t, started.URL, api+auth.Landing)
+	p.send(t, http.MethodPost, "/v1/oidc/results", map[string]any{"attempt_id": started.Attempt}, http.StatusOK, nil)
 	var me gen.Me
 	p.send(t, http.MethodGet, "/v1/me", nil, http.StatusOK, &me)
 	if len(me.Organizations) == 0 {
@@ -224,6 +231,38 @@ func signIn(t *testing.T, api string) *person {
 	}
 	p.organization = me.Organizations[0].Id
 	return p
+}
+
+// visit opens the page of the provider, which sends the browser back to the API and then to landing.
+func (p *person) visit(t *testing.T, page, landing string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, page, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if got := resp.Header.Get("Location"); resp.StatusCode != http.StatusSeeOther || got != landing {
+		t.Fatalf("back from the provider = %d to %q, want %q", resp.StatusCode, got, landing)
+	}
+}
+
+// csrf is the value of the cookie that every change repeats in a header.
+func (p *person) csrf(t *testing.T) string {
+	t.Helper()
+	u, err := url.Parse(p.api)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range p.client.Jar.Cookies(u) {
+		if c.Name == "alert-board_csrf" {
+			return c.Value
+		}
+	}
+	return ""
 }
 
 func (p *person) send(t *testing.T, method, path string, body any, status int, out any) {
@@ -236,7 +275,8 @@ func (p *person) send(t *testing.T, method, path string, body any, status int, o
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Origin", appURL)
+	req.Header.Set("Origin", p.api)
+	req.Header.Set(auth.CSRFHeader, p.csrf(t))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.client.Do(req)
 	if err != nil {
