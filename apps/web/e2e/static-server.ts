@@ -58,11 +58,15 @@ function policy(html: string): string {
 }
 
 createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
+  if (!request.url?.startsWith('/') || request.url.startsWith('//')) {
+    response.writeHead(400).end()
+    return
+  }
+  const url = new URL(request.url, `http://127.0.0.1:${port}`)
   if (url.pathname.startsWith('/v1/')) {
     const upstream = forward(
-      new URL(request.url!, apiUrl),
-      { method: request.method, headers: request.headers },
+      apiUrl,
+      { path: url.pathname + url.search, method: request.method, headers: request.headers },
       (answer) => {
         response.writeHead(answer.statusCode!, answer.headers)
         answer.pipe(response)

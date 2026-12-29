@@ -11,6 +11,7 @@ export const csrfCookie = 'alert-board_csrf'
 export const csrfValue = 'example-csrf'
 const attemptId = '0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d99'
 const pictureVersion = '0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d77'
+const appOrigin = `http://127.0.0.1:${Number(process.env.E2E_APP_PORT ?? 4191)}`
 const current = '/v1/accounts/current'
 
 interface Accounts {
@@ -103,7 +104,7 @@ export async function accounts(
   // The page of the provider. It sends the browser back at once.
   if (path === '/authorize') {
     response.writeHead(302, {
-      Location: `${url.searchParams.get('back')}/v1/oidc/sso/callback?state=x&code=y`,
+      Location: `${appOrigin}/v1/oidc/sso/callback?state=x&code=y`,
     })
     response.end()
     return true
@@ -149,7 +150,7 @@ export async function accounts(
     state.attempt = { kind, operation: input['operation'], answer: state.provider }
     return json(response, 200, {
       attempt_id: attemptId,
-      authorization_url: `${self}/authorize?back=${encodeURIComponent(origin!)}`,
+      authorization_url: `${self}/authorize`,
     })
   }
   /** Whether the request proves who sends it: a fresh session, the password or a challenge. */
