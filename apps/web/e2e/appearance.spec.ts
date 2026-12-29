@@ -30,7 +30,22 @@ test('the account menu keeps the open tab when switching language', async ({ con
   await page.reload()
   await page.getByRole('link', { name: 'Allgemein', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Darstellung' })).toHaveCount(1)
+  await expect(page.getByText('Example Login:', { exact: false }).first()).toBeVisible()
   await page.getByRole('button', { name: /Farbschema/ }).click()
   await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
+})
+
+test('General keeps light and system preferences after reload', async ({ context, page }) => {
+  await signIn(context)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/en-US/settings?tab=general')
+  for (const mode of ['Light', 'System']) {
+    await expect(page.getByText('Example Login:', { exact: false }).first()).toBeVisible()
+    await page.getByRole('main').getByRole('button', { name: /Theme/ }).click()
+    await page.getByRole('menuitemradio', { name: mode }).click()
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme-preference', mode.toLowerCase())
+    await expect(page.locator('html')).toHaveClass(mode === 'System' ? /dark/ : /^((?!dark).)*$/)
+  }
 })

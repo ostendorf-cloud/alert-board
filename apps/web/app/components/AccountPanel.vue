@@ -7,7 +7,8 @@ import { useAccounts, type Command, type ProviderReturn } from '#ui/accounts'
 const props = defineProps<{ mode: 'sign-in' | 'settings' | 'return'; handoff?: ProviderReturn }>()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
-const labels = useAccountLabels()
+const mailDeletion = ref(false)
+const labels = useAccountLabels(mailDeletion)
 const session = useSessionStore()
 const { $accounts } = useNuxtApp()
 
@@ -17,11 +18,11 @@ const address = computed(() => impact.data.value?.address_confirmation_required 
 const organizations = computed(() => impact.data.value?.organizations ?? [])
 const names = (items: typeof organizations.value) =>
   new Intl.ListFormat(locale.value).format(items.map((o) => o.name))
+const owners = computed(() => organizations.value.filter((o) => o.blocking))
 const blocked = computed(() => {
   if (impact.error.value) return t(errorMessageKey(impact.error.value))
   if (!impact.data.value) return labels.value.pending
-  const owners = organizations.value.filter((o) => o.blocking)
-  if (owners.length) return t('accounts.delete.blocked', { names: names(owners) })
+  if (owners.value.length) return t('accounts.delete.blocked', { names: names(owners.value) })
   if (address.value) return t('accounts.delete.address')
   return undefined
 })
@@ -53,6 +54,10 @@ const state = useAccounts(
   () => locale.value,
 )
 const deleting = computed(() => state.selected?.action === 'deletion')
+watchEffect(() => {
+  mailDeletion.value = deleting.value && !!state.snapshot?.deletion?.email_confirmation_required
+  if (deleting.value && blocked.value && !state.pending && props.mode === 'settings') state.dismiss()
+})
 watch(
   () => state.snapshot?.account,
   (account) => {
@@ -182,7 +187,14 @@ function keepValue(event: Event) {
       @choose="choose"
     />
     <div
-      v-if="mode === 'return' && state.returning && !state.selected && !state.pending && !secret && !codes"
+      v-if="
+        mode === 'return' &&
+        state.returning &&
+        (!state.selected || (deleting && blocked)) &&
+        !state.pending &&
+        !secret &&
+        !codes
+      "
     >
       <UiButton class="max-md:h-11" @click="state.dismiss">{{ t('accounts.back') }}</UiButton>
     </div>
@@ -258,7 +270,7 @@ function keepValue(event: Event) {
           <template #export><AccountExport /></template>
         </CustomAccountDeletion>
         <CustomAccountActions
-          v-if="address && confirmation.length"
+          v-if="address && !owners.length && !state.returning && confirmation.length"
           :commands="confirmation"
           :labels="labels"
           :pending="state.pending"

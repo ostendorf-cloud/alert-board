@@ -319,3 +319,17 @@ test('a refused mail queue asks for another link', async ({ page, context, reque
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
   await expect(dialog(page)).toContainText('both deletion links may be invalid')
 })
+
+test('a sign-in rate limit does not mention account deletion', async ({ page }) => {
+  await page.route('**/v1/sign-in-methods', (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      json: { status: 429, code: 'limited', detail: 'Later' },
+    }),
+  )
+  await page.goto('/en-US/sign-in')
+  await expect(
+    page.getByText('Too many attempts. Wait a few minutes, then try again.', { exact: true }),
+  ).toBeVisible()
+})

@@ -3,7 +3,7 @@
 import { accountDeletionLabels, type AccountLabels } from '#ui/accounts'
 
 /** The texts of the account components of the UI library. */
-export function useAccountLabels() {
+export function useAccountLabels(mailDeletion?: Ref<boolean>) {
   const { t, locale } = useI18n()
   return computed<AccountLabels & { accountDeletion: (typeof accountDeletionLabels)['en-US'] }>(() => ({
     accountDeletion: accountDeletionLabels[locale.value],
@@ -94,7 +94,7 @@ export function useAccountLabels() {
       conflict: t('accounts.problems.conflict'),
       large: t('accounts.problems.large'),
       media: t('accounts.problems.media'),
-      limited: t('accounts.problems.limited'),
+      limited: mailDeletion?.value ? t('accounts.delete.limited') : t('accounts.problems.limited'),
       internal: t('accounts.problems.internal'),
       oidc_stale: t('accounts.problems.stale'),
       oidc_failed: t('accounts.problems.failed'),
