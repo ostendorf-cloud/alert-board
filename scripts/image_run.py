@@ -52,7 +52,7 @@ DATABASE = f"{PROGRAM}-check-postgres"
 # The image of compose.yaml.
 DATABASE_IMAGE = (
     "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+    "8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
 )
 # The settings the server needs to start. The values are made up: the check signs nobody in.
 SETTINGS = {

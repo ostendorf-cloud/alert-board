@@ -65,7 +65,7 @@ IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
     "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+    "8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
 )
 POSTGRES_IMAGE = "localhost/alert-board-ci-postgres:local"
 CURL_SOURCE = (
