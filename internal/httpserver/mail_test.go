@@ -6,13 +6,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
-
 	"github.com/google/uuid"
 	accounts "github.com/ostendorf-cloud/accounts-go"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 )
 
 const (
@@ -121,6 +122,11 @@ func TestMailDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.link(t, accounts.DeletionCompleted)
+	for _, message := range m.messages {
+		if message.Token != "" && strings.Contains(f.log.String(), message.Token) {
+			t.Error("mail proof in logs")
+		}
+	}
 }
 
 func TestMailFailure(t *testing.T) {
@@ -195,6 +201,9 @@ func TestNewMemberBeforeCleanup(t *testing.T) {
 		}
 	}
 	want(t, other.send(t, http.MethodGet, p.path("alerts"), nil), 200)
+	if !strings.Contains(f.log.String(), "without an owner") || !strings.Contains(f.log.String(), p.org.String()) {
+		t.Error("missing warning for the remaining organization")
+	}
 }
 
 func TestMailRouteAdmission(t *testing.T) {

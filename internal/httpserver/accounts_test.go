@@ -476,6 +476,7 @@ func TestOwnersLeaveAtOnce(t *testing.T) {
 	}
 	codes := make([]int, 2)
 	var all sync.WaitGroup
+	consent := make([][]uuid.UUID, len(people))
 	for i, p := range people {
 		// Each confirms only what was shown: the shared organization stays with the other owner.
 		ids := []uuid.UUID{}
@@ -484,8 +485,11 @@ func TestOwnersLeaveAtOnce(t *testing.T) {
 				ids = append(ids, o.Id)
 			}
 		}
+		consent[i] = ids
+	}
+	for i, p := range people {
 		all.Go(func() {
-			codes[i] = f.post(t, p.jar, deletionPath, map[string]any{"challenge": proofs[i], "organization_ids": ids}).Code
+			codes[i] = f.post(t, p.jar, deletionPath, map[string]any{"challenge": proofs[i], "organization_ids": consent[i]}).Code
 		})
 	}
 	all.Wait()

@@ -121,3 +121,22 @@ func TestDelivery(t *testing.T) {
 		})
 	}
 }
+
+func TestMailPolicy(t *testing.T) {
+	t.Parallel()
+	relay := New(config.SMTP{Host: "relay.example.org"}, "https://app.example.org", slog.New(slog.DiscardHandler))
+	if err := relay.Send(t.Context(), accounts.Message{Purpose: accounts.NewSignIn}); err != nil {
+		t.Error(err)
+	}
+	if err := relay.Send(t.Context(), accounts.Message{Purpose: accounts.PasswordReset}); err == nil {
+		t.Error("unexpected mail purpose accepted")
+	}
+	for range cap(relay.jobs) {
+		if !relay.submit(func(context.Context) {}) {
+			t.Fatal("queue full too early")
+		}
+	}
+	if relay.submit(func(context.Context) {}) {
+		t.Fatal("overfilled queue")
+	}
+}
