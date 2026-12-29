@@ -459,6 +459,16 @@ func (q *Queries) PruneEnrollments(ctx context.Context, now time.Time) error {
 	return err
 }
 
+const pruneReturns = `-- name: PruneReturns :exec
+DELETE FROM accounts_go.oidc_returns WHERE expires_at <= $1
+`
+
+// The outcome of a sign-in that nobody fetched holds an email address.
+func (q *Queries) PruneReturns(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, pruneReturns, now)
+	return err
+}
+
 const pruneThrottles = `-- name: PruneThrottles :exec
 DELETE FROM accounts_go.credential_authorizations a USING accounts_go.sessions s
 WHERE a.session_id = s.id AND s.expires_at <= $1::timestamptz

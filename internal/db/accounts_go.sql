@@ -83,5 +83,6 @@ CREATE TABLE accounts_go.totp_enrollments (
     updated_at timestamptz NOT NULL
 );
 CREATE TABLE accounts_go.oidc_attempts (state_hash bytea PRIMARY KEY, session_id uuid, expires_at timestamptz NOT NULL);
+CREATE TABLE accounts_go.oidc_returns (id uuid PRIMARY KEY, expires_at timestamptz NOT NULL);
 CREATE TABLE accounts_go.passkey_ceremonies (browser_hash bytea PRIMARY KEY, session_id uuid, expires_at timestamptz NOT NULL);
 CREATE TABLE accounts_go.deletion_challenges (challenge_hash bytea PRIMARY KEY, session_id uuid NOT NULL, expires_at timestamptz NOT NULL);

@@ -512,3 +512,27 @@ func TestOutcomeIsGivenOnce(t *testing.T) {
 		t.Errorf("too late = %d", rec.Code)
 	}
 }
+
+// A person who closes the tab at the provider leaves an outcome with the email address behind.
+func TestOutcomeThatNobodyFetchesIsRemoved(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.stub.SetClaims(claims(ada))
+	j := jar{}
+	s := f.start(t, j, loginStart, nil)
+	want(t, f.send(t, call{method: http.MethodGet, path: s.callback, cookie: j.list(), host: "app.example.com"}), http.StatusSeeOther)
+	left := func() int {
+		t.Helper()
+		if err := f.auth.Clean(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return f.count(t, "SELECT count(*) FROM accounts_go.oidc_returns WHERE email = $1", ada)
+	}
+	if n := left(); n != 1 {
+		t.Fatalf("%d outcomes before the end, want 1", n)
+	}
+	f.clock.Advance(6 * time.Minute)
+	if n := left(); n != 0 {
+		t.Errorf("%d outcomes after the end, want 0", n)
+	}
+}

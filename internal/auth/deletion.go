@@ -102,8 +102,8 @@ func (s *Service) Clean(ctx context.Context) error {
 	now := s.o.Now()
 	expired := db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
 		for _, step := range []func(context.Context, time.Time) error{
-			q.PruneAuthorizations, q.PruneThrottles, q.PruneAttempts, q.PruneCeremonies, q.PruneDeletionChallenges,
-			q.PruneEnrollments, q.DeleteExpiredSessions,
+			q.PruneAuthorizations, q.PruneThrottles, q.PruneAttempts, q.PruneReturns, q.PruneCeremonies,
+			q.PruneDeletionChallenges, q.PruneEnrollments, q.DeleteExpiredSessions,
 		} {
 			if err := step(ctx, now); err != nil {
 				return fmt.Errorf("remove expired sessions: %w", err)

@@ -111,6 +111,10 @@ WHERE a.session_id = s.id AND s.expires_at <= sqlc.arg(now)::timestamptz
 -- name: PruneAttempts :exec
 DELETE FROM accounts_go.oidc_attempts WHERE expires_at <= @now;
 
+-- name: PruneReturns :exec
+-- The outcome of a sign-in that nobody fetched holds an email address.
+DELETE FROM accounts_go.oidc_returns WHERE expires_at <= @now;
+
 -- name: PruneCeremonies :exec
 DELETE FROM accounts_go.passkey_ceremonies WHERE expires_at <= @now;
 

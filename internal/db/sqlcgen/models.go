@@ -104,6 +104,11 @@ type AccountsGoOidcIdentityEmail struct {
 	UpdatedAt time.Time
 }
 
+type AccountsGoOidcReturn struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
 type AccountsGoPasskeyCeremony struct {
 	BrowserHash []byte
 	SessionID   *uuid.UUID
