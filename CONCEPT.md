@@ -14,7 +14,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - Keeps one alert per problem of a source, with the history of each time it lasted.
 - Watches services through Heartbeats: a service calls an address, and an alert opens when the calls stop.
 - Sends a Telegram message when an alert opens and when it is resolved.
-- When the owner confirms the recipient and turns on sorting, holds the alerts that need no person now and lists them in a daily summary. The rules are in [decision 0004](decisions/0004-organization-model-consent.md).
+- When the owner confirms the recipient and turns on sorting, holds source alerts that the model says need no person now for a daily summary. Heartbeats and alerts without a timely judgment still send messages. The rules are in [decision 0004](decisions/0004-organization-model-consent.md).
 - Shows the open alerts on a board in English and German, and resolves an alert by hand.
 - Lets a person acknowledge an open alert and silence an alert until a time, which holds back its messages. Both stay on the board, and only a person sets them.
 - With a GitHub App set up, lets a signed-in person create a GitHub issue from an alert, after they edited its text. The alert links to the issue. No token and no model can create one. The reasons are in [decision 0003](decisions/0003-create-issues-through-a-github-app.md).

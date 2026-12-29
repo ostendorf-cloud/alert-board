@@ -12,21 +12,45 @@ The chart installs the API server and the web app, each as a Deployment with a S
 
 The landing page has an imprint and a privacy page, which name the values of `operator`. The privacy text describes the installation of the project. If you run your own installation, set `imprintUrl` and `privacyUrl` to your own pages and leave `operator` empty.
 
-Create the three Secrets first. The values name them, and the chart never holds their content:
+Use a new private directory outside the checkout. Save the database owner URL for migrations in `owner.url`, the restricted `board_runtime` login URL in `runtime.url` and the OIDC client secret in `oidc.secret`. Each file holds just the value without a trailing newline. The owner needs permission to create schemas. Give the API login no memberships, ownership, special privileges or permission to create schemas or tables in `public`. Generate independent keys for Telegram and authenticator apps and back up both for a restore.
 
 ```sh
-kubectl --namespace my-namespace create secret generic alert-board-database \
-  --from-literal=url='postgres://alertboard:PASSWORD@db.example.com:5432/alertboard?sslmode=verify-full'
-kubectl --namespace my-namespace create secret generic alert-board-oidc --from-literal=clientSecret=CLIENT_SECRET
-kubectl --namespace my-namespace create secret generic alert-board-key --from-literal=key="$(openssl rand -base64 32)"
+umask 077
+openssl rand -base64 32 > telegram.key
+openssl rand -base64 32 > totp.key
+kubectl create namespace alert-board
+kubectl -n alert-board create secret generic alert-board-database --from-file=url=runtime.url
+kubectl -n alert-board create secret generic alert-board-owner --from-file=url=owner.url
+kubectl -n alert-board create secret generic alert-board-oidc --from-file=clientSecret=oidc.secret
+kubectl -n alert-board create secret generic alert-board-key --from-file=key=telegram.key
+kubectl -n alert-board create secret generic alert-board-totp --from-file=key=totp.key
 ```
+
+Register `https://app.example.com/v1/oidc/sso/callback` with the provider. Adapt `values.yaml` to your installation.
+
+```yaml
+publicUrl: "https://api.example.com"
+appUrl: "https://app.example.com"
+oidcIssuer: "https://id.example.com"
+oidcClientId: "alert-board"
+allowedEmails:
+  - user@example.com
+databaseUrlSecretName: "alert-board-database"
+migrationDatabaseUrlSecretName: "alert-board-owner"
+databaseRuntimeRole: "board_runtime"
+oidcClientSecretName: "alert-board-oidc"
+encryptionKeySecretName: "alert-board-key"
+totpKeySecretName: "alert-board-totp"
+```
+
+Both `ingressEnabled` and `httpRouteEnabled` default to false. Configure HTTPS at your proxy. Forward `api.example.com` and the `/v1/` path of `app.example.com` to the Service `alert-board:8080`. Send the rest of `app.example.com` to `alert-board-web:8080`. Preserve the Host header.
 
 Install it from the OCI registry. `<version>` is the number of a [release](https://github.com/ostendorf-cloud/alert-board/releases) without the `v`:
 
 ```sh
-helm install my-release oci://ghcr.io/ostendorf-cloud/charts/alert-board --version <version> \
-  --namespace my-namespace --values my-values.yaml
-helm test my-release --namespace my-namespace
+helm install alert-board oci://ghcr.io/ostendorf-cloud/charts/alert-board --version <version> \
+  --namespace alert-board --values values.yaml
+helm test alert-board --namespace alert-board
 ```
 
 The file `ci/minimal-values.yaml` shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.

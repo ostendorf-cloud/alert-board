@@ -26,15 +26,15 @@ A feature changes every component it touches.
 - Docs: `docs/` in English and `docs/de/` in German.
 - Landing page, privacy text: `apps/landing`.
 - Colors: `packages/theme`.
-- Tests: Go tests beside the code, web tests in `apps/*/tests`, script tests in `tests/`.
+- Tests: Go tests beside the code, web tests in `apps/*/tests`, Playwright in `apps/{web,landing}/e2e` and `apps/docs/tests/e2e`, script tests in `tests/`.
 
 ## Constraints
 
-- The repository comes from the variant `go-service` of the template `scaffold`. `.scaffold.json` records its managed files, `python scripts/sync_template.py` shows what a newer tag changes.
+- Template: `scaffold`, variant `go-service`. `.scaffold.json` records its managed files, `python scripts/sync_template.py` shows what a newer tag changes.
 - Scripts: Python, standard library only, tested in `tests/`.
 - A new check is a task, a CI job and an entry in `.github/affected-checks.json`.
 - The ping address holds a secret. No log line, metric or error text may hold it, so log the route pattern, never the path. Error texts of Telegram requests hold the bot token.
-- Go tests start a private PostgreSQL from the `PATH`, without a container. `go test -race` needs `gcc`.
+- Go tests start private PostgreSQL from `PATH`. `go test -race` needs `gcc`.
 - `chart-install`, `image-build` and `image-run` need a container engine.
 - The publish steps of `scripts/release.py` run only in the workflow `release`. A new image needs an entry in `IMAGES` and in both matrices of that workflow.
 
