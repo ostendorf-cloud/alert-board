@@ -7,7 +7,11 @@ import { browserStorage, privacySections } from '../app/legal/text'
 // paragraphs with the same names of cookies and of what the browser stores.
 const names = (paragraphs: readonly string[]) =>
   paragraphs.map((text) =>
-    [...text.matchAll(/[„"]((?:__Host-|alert-board_|sidebar_|duxt|nuxt|content_|ui-)[A-Za-z0-9_:…-]*)[“"]/g)]
+    [
+      ...text.matchAll(
+        /[„"]((?:__Host-|alert-board_|accounts:|sidebar_|duxt|nuxt|content_|ui-)[A-Za-z0-9_:…-]*)[“"]/g,
+      ),
+    ]
       .map((match) => match[1])
       .sort(),
   )
@@ -22,6 +26,7 @@ describe('the own text of the privacy page', () => {
       'setup',
       'alerts',
       'retention',
+      'export',
       'telegram',
       'model',
       'github',
@@ -39,15 +44,13 @@ describe('the own text of the privacy page', () => {
     }
   })
 
-  it('promises the deletion of expired sessions only at the next sign-in', () => {
-    const account = (sections: typeof german) =>
-      sections.find((section) => section.id === 'account')!.paragraphs.join(' ')
-    expect(account(german)).toContain(
-      'Eine abgelaufene Sitzung, die niemand mehr benutzt, löscht er bei der nächsten Anmeldung',
-    )
-    expect(account(english)).toContain(
-      'An expired session that no one uses any more is deleted at the next sign-in',
-    )
+  it('says what a deletion of the account removes and what stays', () => {
+    const retention = (sections: typeof german) =>
+      sections.find((section) => section.id === 'retention')!.paragraphs.join(' ')
+    expect(retention(german)).toContain('jede Organisation, die keinen anderen Eigentümer hat') // spelling-ok: German text
+    expect(retention(german)).toContain('Sicherungskopien enthalten gelöschte Daten noch')
+    expect(retention(english)).toContain('each organization that has no other owner')
+    expect(retention(english)).toContain('Backups still hold deleted data')
   })
 
   const text = (sections: typeof german, id: string) =>
@@ -80,8 +83,13 @@ describe('the own text of the privacy page', () => {
     const all = [...german.flatMap((section) => section.paragraphs), ...browserStorage['de-DE']]
     expect(new Set(names(all).flat())).toEqual(
       new Set([
-        '__Host-alert-board_session',
-        '__Host-alert-board_login_…',
+        '__Host-alert-board_account',
+        '__Host-alert-board_csrf',
+        '__Host-alert-board_oidc',
+        '__Host-alert-board_name',
+        '__Host-alert-board_passkey',
+        'accounts:provider:',
+        'alert-board_language',
         'alert-board_locale',
         'sidebar_state',
         'duxt_locale',
