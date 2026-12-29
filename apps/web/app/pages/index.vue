@@ -108,7 +108,7 @@ const sourceOptions = computed(() => [
             :key="item.id"
             class="flex flex-wrap justify-between gap-2 p-3"
           >
-            <span class="font-medium break-words">{{ item.name }}</span>
+            <span class="min-w-0 font-medium wrap-anywhere">{{ item.name }}</span>
             <span class="text-muted-foreground">
               <template v-if="item.last_delivery_at">
                 {{ t('board.empty.lastDelivery') }}
@@ -154,7 +154,7 @@ const sourceOptions = computed(() => [
       </p>
       <section v-for="group in groups" :key="group.source.id" :aria-labelledby="`group-${group.source.id}`">
         <h2 :id="`group-${group.source.id}`" class="mb-2 flex flex-wrap items-baseline gap-x-2 font-semibold">
-          <span class="break-words">{{ group.source.name }}</span>
+          <span class="min-w-0 wrap-anywhere">{{ group.source.name }}</span>
           <span class="text-sm font-normal text-muted-foreground">
             {{ t(`sourceKind.${group.source.kind}`) }}
           </span>

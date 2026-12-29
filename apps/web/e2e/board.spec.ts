@@ -1,6 +1,26 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { id, orgId, type State } from './data.ts'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+
+const longName = 'W'.repeat(80)
+
+async function phoneWithLongSource(page: import('@playwright/test').Page) {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route(
+    (url) =>
+      ['sources', 'alerts'].some((resource) => url.pathname === `/v1/organizations/${orgId}/${resource}`),
+    async (route) => {
+      const response = await route.fetch()
+      const json: { items: State['sources'] | State['alerts'] } = await response.json()
+      for (const item of json.items) {
+        const source = 'source' in item ? item.source : item
+        if (source.id === id(10)) source.name = longName
+      }
+      await route.fulfill({ response, json })
+    },
+  )
+}
 
 async function expectVersion(page: import('@playwright/test').Page, german = false) {
   const row = page.getByRole('navigation', { name: german ? 'Rechtliches' : 'Legal' })
@@ -102,6 +122,7 @@ test.describe('board', () => {
   })
 
   test('says when each source last delivered while nothing is open', async ({ page, request }) => {
+    await phoneWithLongSource(page)
     await page.goto('/en-US')
     await request.post(`${apiOrigin}/__mock/quiet`)
     await page.reload()
@@ -109,6 +130,8 @@ test.describe('board', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Websites' })).toContainText(
       /Last delivery\s+18 minutes ago/,
     )
+    await expect(page.getByRole('listitem').filter({ hasText: longName })).toContainText('Last delivery')
+    await expectNoSidewaysScroll(page)
     await expectAccessible(page)
   })
 
@@ -228,9 +251,10 @@ test.describe('board', () => {
   })
 
   test('fits a phone', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 })
+    await phoneWithLongSource(page)
     await page.goto('/en-US')
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: `${longName} Alertmanager` })).toBeVisible()
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
     await expect(page.getByRole('link', { name: 'Heartbeats' })).toBeVisible()
