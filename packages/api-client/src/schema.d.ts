@@ -591,6 +591,9 @@ export interface paths {
         /**
          * Create a source
          * @description The answer holds the token of the source. It is shown only this once.
+         *     A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+         *     this collection already has the name. A signed-in person may use a name twice.
+         *     A `token` that is in use elsewhere gets a `conflict` without an `existing_id`.
          */
         post: operations["createSource"];
         delete?: never;
@@ -617,7 +620,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a source
+         * @description The same fields as in the list, without the token. The ID stays the same when the source is
+         *     changed or its token is replaced. `last_delivery_at` is set by deliveries, every other field
+         *     by requests.
+         */
+        get: operations["getSource"];
         put?: never;
         post?: never;
         /**
@@ -656,7 +665,9 @@ export interface paths {
         put?: never;
         /**
          * Replace the token of a source
-         * @description The old token stops working at once. The new one is shown only this once.
+         * @description The old token stops working at once. The new one is shown only this once. Without a body
+         *     the server generates it. A `token` that is the current one or that is in use elsewhere gets
+         *     a `conflict`.
          */
         post: operations["replaceSourceToken"];
         delete?: never;
@@ -687,6 +698,9 @@ export interface paths {
         /**
          * Create a Heartbeat
          * @description The answer holds the ping address. It is shown only this once.
+         *     A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+         *     this collection already has the name. A signed-in person may use a name twice.
+         *     A `token` that is in use elsewhere gets a `conflict` without an `existing_id`.
          */
         post: operations["createHeartbeat"];
         delete?: never;
@@ -713,7 +727,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a Heartbeat
+         * @description The same fields as in the list, without the ping address. The ID stays the same when the
+         *     Heartbeat is changed or its address is replaced. `state`, `last_ping_at` and `deadline_at`
+         *     also change with pings and time.
+         */
+        get: operations["getHeartbeat"];
         put?: never;
         post?: never;
         /**
@@ -753,7 +773,9 @@ export interface paths {
         put?: never;
         /**
          * Replace the ping address
-         * @description The old address stops working at once. The new one is shown only this once.
+         * @description The old address stops working at once. The new one is shown only this once. Without a body
+         *     the server generates it. A `token` that is the current one or that is in use elsewhere gets
+         *     a `conflict`.
          */
         post: operations["replaceHeartbeatToken"];
         delete?: never;
@@ -784,6 +806,8 @@ export interface paths {
         /**
          * Create a Telegram channel
          * @description The bot token is stored encrypted and never returned.
+         *     A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+         *     this collection already has the name. A signed-in person may use a name twice.
          */
         post: operations["createChannel"];
         delete?: never;
@@ -810,7 +834,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a channel
+         * @description The same fields as in the list, without the bot token. The ID stays the same when the channel
+         *     is changed. `last_error` and `last_error_at` come from sent messages.
+         */
+        get: operations["getChannel"];
         put?: never;
         post?: never;
         /**
@@ -879,8 +908,9 @@ export interface paths {
         put?: never;
         /**
          * Create an API token
-         * @description The answer holds the token. It is shown only this once. The scope is `read` unless `judge`
-         *     is asked for, and it cannot be changed later.
+         * @description The answer holds the token. It is shown only this once. The scope is `read` unless the body
+         *     names another one, and it cannot be changed later. A token with the scope `manage` can send
+         *     the messages of the organization to another chat. Only a signed-in person creates a token.
          */
         post: operations["createToken"];
         delete?: never;
@@ -1117,6 +1147,14 @@ export interface components {
             code: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "too_large" | "rate_limited" | "channel_failed" | "target_failed" | "unavailable" | "internal";
             /** @example The interval is at least 30 seconds. */
             detail?: string;
+            /**
+             * Format: uuid
+             * @description The entry that already has the name. It is set with the code `conflict` only, when a
+             *     token of the scope `manage` creates a source, a Heartbeat or a channel. An equal name
+             *     does not prove that it is the same entry, so read it before you use the ID.
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            existing_id?: string;
             /**
              * @description Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
              *     With `unclear` the issue may exist, with every other value there is none.
@@ -1615,6 +1653,17 @@ export interface components {
              */
             last_delivery_at?: string;
             /**
+             * @description Whether a token is stored. Its value is never returned here.
+             * @example true
+             */
+            secret_set: boolean;
+            /**
+             * Format: date-time
+             * @description When the token was last replaced. Absent when no replacement is known.
+             * @example 2026-01-01T10:00:00Z
+             */
+            secret_renewed_at?: string;
+            /**
              * Format: date-time
              * @example 2026-01-01T10:00:00Z
              */
@@ -1642,6 +1691,22 @@ export interface components {
              * @example 24
              */
             stale_after_hours: number;
+            /**
+             * @description The token of the source. Generate it with a secure random generator.
+             *     After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+             *     ones. The server generates one when the field is absent.
+             * @example abs_example-only-not-a-real-token-0123456789abcdefghij
+             */
+            token?: string;
+        };
+        SourceTokenReplace: {
+            /**
+             * @description The new token of the source. Generate it with a secure random generator.
+             *     After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+             *     ones. The server generates one when the field is absent.
+             * @example abs_example-only-not-a-real-token-0123456789abcdefghij
+             */
+            token?: string;
         };
         SourceUpdate: {
             /** @example Production cluster */
@@ -1694,6 +1759,17 @@ export interface components {
              */
             deadline_at?: string;
             /**
+             * @description Whether a ping address is stored. Its value is never returned here.
+             * @example true
+             */
+            secret_set: boolean;
+            /**
+             * Format: date-time
+             * @description When the ping address was last replaced. Absent when no replacement is known.
+             * @example 2026-01-01T10:00:00Z
+             */
+            secret_renewed_at?: string;
+            /**
              * Format: date-time
              * @example 2026-01-01T10:00:00Z
              */
@@ -1714,6 +1790,22 @@ export interface components {
             interval_seconds: number;
             /** @example 60 */
             grace_seconds: number;
+            /**
+             * @description The secret at the end of the ping address. Generate it with a secure random generator.
+             *     After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+             *     ones. The server generates one when the field is absent.
+             * @example abp_example-only-not-a-real-token-0123456789abcdefghij
+             */
+            token?: string;
+        };
+        HeartbeatTokenReplace: {
+            /**
+             * @description The new secret at the end of the ping address. Generate it with a secure random generator.
+             *     After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+             *     ones. The server generates one when the field is absent.
+             * @example abp_example-only-not-a-real-token-0123456789abcdefghij
+             */
+            token?: string;
         };
         HeartbeatUpdate: {
             /** @example Production cluster */
@@ -1763,6 +1855,17 @@ export interface components {
              */
             last_error_at?: string;
             /**
+             * @description Whether a bot token is stored. Its value is never returned.
+             * @example true
+             */
+            secret_set: boolean;
+            /**
+             * Format: date-time
+             * @description When a request last sent a new bot token. Absent when no replacement is known.
+             * @example 2026-01-01T10:00:00Z
+             */
+            secret_renewed_at?: string;
+            /**
              * Format: date-time
              * @example 2026-01-01T10:00:00Z
              */
@@ -1793,10 +1896,12 @@ export interface components {
         };
         /**
          * @description `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+         *     `manage` reads, creates, changes and deletes sources, Heartbeats and channels and replaces
+         *     their secrets. It reads no alert and no summary.
          * @example read
          * @enum {string}
          */
-        TokenScope: "read" | "judge";
+        TokenScope: "read" | "judge" | "manage";
         Token: {
             /**
              * Format: uuid
@@ -1838,7 +1943,7 @@ export interface components {
              * @example read
              * @enum {string}
              */
-            scope: "read" | "judge";
+            scope: "read" | "judge" | "manage";
         };
         TokenList: {
             items: components["schemas"]["Token"][];
@@ -1858,6 +1963,17 @@ export interface components {
         };
         /** @description Too many wrong tokens came from this client address. Only a request with a wrong token gets this answer; a valid token always passes. */
         TooManyWrongTokens: {
+            headers: {
+                /** @description The seconds until the limit starts again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too many wrong tokens came from this client address, or this token of the scope `manage` wrote more than 120 times within a minute. */
+        TooManyTokenWrites: {
             headers: {
                 /** @description The seconds until the limit starts again. */
                 "Retry-After"?: number;
@@ -2784,7 +2900,9 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     createSource: {
@@ -2825,6 +2943,44 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
+        };
+    };
+    getSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The source.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                source_id: components["parameters"]["source_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     deleteSource: {
@@ -2857,6 +3013,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     updateSource: {
@@ -2901,6 +3058,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     replaceSourceToken: {
@@ -2921,7 +3079,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "abs_example-only-not-a-real-token-0123456789abcdefghij"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SourceTokenReplace"];
+            };
+        };
         responses: {
             /** @description The source with its new token. */
             200: {
@@ -2932,9 +3099,12 @@ export interface operations {
                     "application/json": components["schemas"]["SourceSecret"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     listHeartbeats: {
@@ -2968,6 +3138,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             429: components["responses"]["TooManyWrongTokens"];
         };
@@ -3011,6 +3182,44 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
+        };
+    };
+    getHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The Heartbeat.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                heartbeat_id: components["parameters"]["heartbeat_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Heartbeat. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Heartbeat"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     deleteHeartbeat: {
@@ -3043,6 +3252,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     updateHeartbeat: {
@@ -3087,6 +3297,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     replaceHeartbeatToken: {
@@ -3107,7 +3318,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "abp_example-only-not-a-real-token-0123456789abcdefghij"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HeartbeatTokenReplace"];
+            };
+        };
         responses: {
             /** @description The Heartbeat with its new ping address. */
             200: {
@@ -3118,9 +3338,12 @@ export interface operations {
                     "application/json": components["schemas"]["HeartbeatSecret"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     listChannels: {
@@ -3154,7 +3377,9 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     createChannel: {
@@ -3197,6 +3422,44 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
+        };
+    };
+    getChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+                /**
+                 * @description The channel.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                channel_id: components["parameters"]["channel_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
         };
     };
     deleteChannel: {
@@ -3229,6 +3492,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     updateChannel: {
@@ -3273,6 +3537,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyTokenWrites"];
         };
     };
     testChannel: {

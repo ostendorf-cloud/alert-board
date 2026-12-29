@@ -52,6 +52,10 @@ RETURNING nonce_hash, cookie_hash, locale, expires_at;
 -- name: DeleteExpiredLoginAttempts :exec
 DELETE FROM login_attempts WHERE expires_at < @now;
 
+-- name: LockOrganization :one
+-- Lets the creates of tokens take turns. Rows that only refer to the organization do not wait.
+SELECT id FROM organizations WHERE id = @id FOR NO KEY UPDATE;
+
 -- name: InsertAPIToken :one
 INSERT INTO api_tokens (id, organization_id, name, token_hash, scope)
 VALUES (@id, @organization_id, @name, @token_hash, @scope)

@@ -400,14 +400,14 @@
   },
   "tokens": {
     "title": "API-Tokens",
-    "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation lesen. Darf es auch Einschätzungen schreiben, kann es damit erreichen, dass ein Alert sofort gemeldet wird. Sonst kann es nichts ändern.",
+    "text": "Mit einem Token kann ein Skript oder ein Modell die Alerts und Heartbeats deiner Organisation lesen, oder ein Werkzeug richtet damit Quellen, Heartbeats und Kanäle ein. Welchen Zugriff das Token hat, legst du beim Anlegen fest.",
     "created": "Angelegt {time}",
     "lastUsed": "Zuletzt benutzt {time}",
     "neverUsed": "Noch nie benutzt",
     "revoked": "Widerrufen {time}",
     "empty": {
       "title": "Noch keine API-Tokens",
-      "text": "Lege ein Token an, um das Board mit curl oder mit einem Modell zu lesen."
+      "text": "Lege ein Token an, um das Board mit einem Modell zu lesen oder Quellen mit einem Werkzeug einzurichten."
     },
     "create": {
       "action": "Token anlegen",
@@ -419,7 +419,8 @@
       "title": "Token {name}",
       "once": "Das Token siehst du nur dieses eine Mal, kopiere es also gleich.",
       "value": "Token",
-      "example": "Offene Alerts lesen"
+      "example": "Offene Alerts lesen",
+      "manageExample": "Quellen auflisten"
     },
     "revoke": {
       "action": "Widerrufen",
@@ -431,7 +432,8 @@
       "label": "Zugriff",
       "read": "Lesen",
       "judge": "Lesen und Einschätzungen schreiben",
-      "hint": "Wähle, was das Token darf. Schreibt ein Modell damit Einschätzungen, kann es erreichen, dass ein zurückgehaltener Alert sofort gemeldet wird. Den Zugriff kannst du später nicht ändern."
+      "manage": "Quellen, Heartbeats und Kanäle verwalten",
+      "hint": "Wähle, was das Token darf. Schreibt ein Modell damit Einschätzungen, kann es erreichen, dass ein zurückgehaltener Alert sofort gemeldet wird. Mit einem Token zum Verwalten lassen sich keine Alerts lesen, aber wer es hat, kann deine Nachrichten in einen anderen Chat umleiten. Den Zugriff kannst du später nicht ändern."
     }
   },
   "settings": {

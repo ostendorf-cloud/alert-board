@@ -40,14 +40,34 @@ const judgmentRoute = "POST /v1/organizations/{organization_id}/alerts/{alert_id
 // a token opens it.
 const mcpRoute = "POST /mcp"
 
-// tokenRoutes are what an API token may call, with the scope each needs.
-var tokenRoutes = map[string]string{
-	"GET /v1/organizations/{organization_id}/alerts":            auth.ScopeRead,
-	"GET /v1/organizations/{organization_id}/alerts/{alert_id}": auth.ScopeRead,
-	"GET /v1/organizations/{organization_id}/heartbeats":        auth.ScopeRead,
-	"GET /v1/organizations/{organization_id}/summary":           auth.ScopeRead,
-	judgmentRoute: auth.ScopeJudge,
-	mcpRoute:      auth.ScopeRead,
+// tokenRoutes are what an API token may call, with the scopes that may. A route that is not listed
+// refuses every token.
+var tokenRoutes = map[string][]string{
+	"GET /v1/organizations/{organization_id}/alerts":            {auth.ScopeRead},
+	"GET /v1/organizations/{organization_id}/alerts/{alert_id}": {auth.ScopeRead},
+	"GET /v1/organizations/{organization_id}/summary":           {auth.ScopeRead},
+	judgmentRoute: {auth.ScopeJudge},
+	mcpRoute:      {auth.ScopeRead},
+
+	"GET /v1/organizations/{organization_id}/sources":                    {auth.ScopeManage},
+	"POST /v1/organizations/{organization_id}/sources":                   {auth.ScopeManage},
+	"GET /v1/organizations/{organization_id}/sources/{source_id}":        {auth.ScopeManage},
+	"PATCH /v1/organizations/{organization_id}/sources/{source_id}":      {auth.ScopeManage},
+	"DELETE /v1/organizations/{organization_id}/sources/{source_id}":     {auth.ScopeManage},
+	"POST /v1/organizations/{organization_id}/sources/{source_id}/token": {auth.ScopeManage},
+
+	"GET /v1/organizations/{organization_id}/heartbeats":                       {auth.ScopeRead, auth.ScopeManage},
+	"POST /v1/organizations/{organization_id}/heartbeats":                      {auth.ScopeManage},
+	"GET /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}":        {auth.ScopeRead, auth.ScopeManage},
+	"PATCH /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}":      {auth.ScopeManage},
+	"DELETE /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}":     {auth.ScopeManage},
+	"POST /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}/token": {auth.ScopeManage},
+
+	"GET /v1/organizations/{organization_id}/channels":                 {auth.ScopeManage},
+	"POST /v1/organizations/{organization_id}/channels":                {auth.ScopeManage},
+	"GET /v1/organizations/{organization_id}/channels/{channel_id}":    {auth.ScopeManage},
+	"PATCH /v1/organizations/{organization_id}/channels/{channel_id}":  {auth.ScopeManage},
+	"DELETE /v1/organizations/{organization_id}/channels/{channel_id}": {auth.ScopeManage},
 }
 
 // guardedMux registers every route behind the check of who calls.
@@ -187,14 +207,20 @@ func (s *server) withToken(w http.ResponseWriter, r *http.Request, pattern, valu
 		writeInternal(w, r, "checking the token failed", err)
 		return
 	}
-	scope := tokenRoutes[pattern]
-	if scope == "" || !auth.Allows(token.Scope, scope) {
+	// Whether another organization exists is not said.
+	if r.PathValue("organization_id") != "" && token.OrganizationID != organizationID {
+		writeNotFound(w)
+		return
+	}
+	if !slices.ContainsFunc(tokenRoutes[pattern], func(needs string) bool { return auth.Allows(token.Scope, needs) }) {
 		writeForbidden(w, "An API token of this scope may not do this.")
 		return
 	}
-	if pattern != mcpRoute && token.OrganizationID != organizationID {
-		writeNotFound(w)
-		return
+	if token.Scope == auth.ScopeManage && writing(r.Method) {
+		if ok, retry := s.limits.manageWrite.Allow(token.ID.String()); !ok {
+			writeRateLimited(w, retry)
+			return
+		}
 	}
 	next(w, r.WithContext(context.WithValue(r.Context(), tokenKey{}, token)))
 }
@@ -218,6 +244,8 @@ func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 type limits struct {
 	signIn, unknownPing, badToken, test, testModel *auth.Limiter
 	addTarget, finishTarget, createTicket          *auth.Limiter
+	// manageWrite counts per token what the scope manage writes.
+	manageWrite *auth.Limiter
 }
 
 func newLimits(now func() time.Time) limits {
@@ -231,6 +259,7 @@ func newLimits(now func() time.Time) limits {
 		addTarget:    auth.NewLimiter(10, time.Minute, now),
 		finishTarget: auth.NewLimiter(10, time.Minute, now),
 		createTicket: auth.NewLimiter(10, time.Minute, now),
+		manageWrite:  auth.NewLimiter(120, time.Minute, now),
 	}
 }
 

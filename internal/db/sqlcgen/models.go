@@ -74,17 +74,18 @@ type ApiToken struct {
 }
 
 type Channel struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	Kind           string
-	Name           string
-	ChatID         string
-	Language       string
-	BotToken       []byte
-	KeyID          string
-	DeletedAt      *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID              uuid.UUID
+	OrganizationID  uuid.UUID
+	Kind            string
+	Name            string
+	ChatID          string
+	Language        string
+	BotToken        []byte
+	KeyID           string
+	DeletedAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	SecretRenewedAt *time.Time
 }
 
 type CheckerState struct {
@@ -107,6 +108,7 @@ type Heartbeat struct {
 	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	SecretRenewedAt *time.Time
 }
 
 type Judgment struct {
@@ -214,6 +216,7 @@ type Source struct {
 	DeletedAt       *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	SecretRenewedAt *time.Time
 }
 
 type SummaryMessage struct {

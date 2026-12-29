@@ -19,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/page"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
+	"github.com/ostendorf-cloud/alert-board/internal/setup"
 )
 
 // ErrNotFound says that the organization has no such channel.
@@ -33,6 +34,10 @@ type Channel struct {
 	CreatedAt   time.Time
 	LastError   string
 	LastErrorAt *time.Time
+	// SecretSet says whether a bot token is stored.
+	SecretSet bool
+	// SecretRenewedAt is when an update last brought a bot token, nil when that is not known.
+	SecretRenewedAt *time.Time
 }
 
 // Options are the inputs of a Service.
@@ -76,23 +81,71 @@ func New(o Options) *Service {
 }
 
 func channelOf(c sqlcgen.Channel) Channel {
-	return Channel{ID: c.ID, Name: c.Name, ChatID: c.ChatID, Language: c.Language, CreatedAt: c.CreatedAt}
+	return Channel{ID: c.ID, Name: c.Name, ChatID: c.ChatID, Language: c.Language, CreatedAt: c.CreatedAt, SecretSet: len(c.BotToken) > 0, SecretRenewedAt: c.SecretRenewedAt}
 }
 
-// Create adds a channel. The bot token is stored encrypted.
-func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, name, chatID, language string, token secret.String) (Channel, error) {
+func listed(r sqlcgen.ListChannelsRow) Channel {
+	c := channelOf(r.Channel)
+	// A failed message always says why, so an empty text means that none failed.
+	if r.LastError != "" {
+		c.LastError, c.LastErrorAt = r.LastError, &r.LastErrorAt
+	}
+	return c
+}
+
+// Input is a new channel.
+type Input struct {
+	Name     string
+	ChatID   string
+	Language string
+	// Token is the bot token, which is stored encrypted.
+	Token secret.String
+	// FreeName refuses a name that a live channel has.
+	FreeName bool
+}
+
+// Create adds a channel.
+func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, in Input) (Channel, error) {
 	id := uuid.Must(uuid.NewV7())
-	sealed, keyID, err := s.cipher.Seal(token, id.String())
+	sealed, keyID, err := s.cipher.Seal(in.Token, id.String())
 	if err != nil {
 		return Channel{}, err
 	}
-	row, err := sqlcgen.New(s.pool).InsertChannel(ctx, sqlcgen.InsertChannelParams{
-		ID: id, OrganizationID: organizationID, Name: name, ChatID: chatID, Language: language, BotToken: sealed, KeyID: keyID,
+	var row sqlcgen.Channel
+	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		if in.FreeName {
+			if err := setup.RequireFreeName(ctx, q, organizationID, func() (uuid.UUID, error) {
+				return q.FindChannelByName(ctx, sqlcgen.FindChannelByNameParams{OrganizationID: organizationID, Name: in.Name})
+			}); err != nil {
+				return err
+			}
+		}
+		var err error
+		row, err = q.InsertChannel(ctx, sqlcgen.InsertChannelParams{
+			ID: id, OrganizationID: organizationID, Name: in.Name, ChatID: in.ChatID, Language: in.Language, BotToken: sealed, KeyID: keyID,
+		})
+		if err != nil {
+			return fmt.Errorf("insert the channel: %w", err)
+		}
+		return nil
 	})
+	return channelOf(row), err
+}
+
+// Get returns one channel with its last failure.
+func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (Channel, error) {
+	return get(ctx, sqlcgen.New(s.pool), organizationID, id)
+}
+
+func get(ctx context.Context, q *sqlcgen.Queries, organizationID, id uuid.UUID) (Channel, error) {
+	rows, err := q.ListChannels(ctx, sqlcgen.ListChannelsParams{OrganizationID: organizationID, ID: &id, MaxRows: 1})
 	if err != nil {
-		return Channel{}, fmt.Errorf("insert the channel: %w", err)
+		return Channel{}, fmt.Errorf("find the channel: %w", err)
 	}
-	return channelOf(row), nil
+	if len(rows) == 0 {
+		return Channel{}, ErrNotFound
+	}
+	return listed(rows[0]), nil
 }
 
 // List returns one page of the channels.
@@ -103,11 +156,7 @@ func (s *Service) List(ctx context.Context, organizationID uuid.UUID, p page.Req
 	}
 	out := make([]Channel, len(rows))
 	for i, r := range rows {
-		out[i] = channelOf(r.Channel)
-		// A failed message always says why, so an empty text means that none failed.
-		if r.LastError != "" {
-			out[i].LastError, out[i].LastErrorAt = r.LastError, &r.LastErrorAt
-		}
+		out[i] = listed(r)
 	}
 	out, next := page.Cut(p, out, func(c Channel) uuid.UUID { return c.ID })
 	return out, next, nil
@@ -123,7 +172,7 @@ type Change struct {
 
 // Update changes a channel.
 func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Change) (Channel, error) {
-	params := sqlcgen.UpdateChannelParams{OrganizationID: organizationID, ID: id, Name: c.Name, ChatID: c.ChatID, Language: c.Language}
+	params := sqlcgen.UpdateChannelParams{Now: s.now(), OrganizationID: organizationID, ID: id, Name: c.Name, ChatID: c.ChatID, Language: c.Language}
 	if c.Token != nil {
 		sealed, keyID, err := s.cipher.Seal(*c.Token, id.String())
 		if err != nil {
@@ -131,14 +180,19 @@ func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Ch
 		}
 		params.BotToken, params.KeyID = sealed, &keyID
 	}
-	row, err := sqlcgen.New(s.pool).UpdateChannel(ctx, params)
-	if db.IsNoRows(err) {
-		return Channel{}, ErrNotFound
-	}
-	if err != nil {
-		return Channel{}, fmt.Errorf("update the channel: %w", err)
-	}
-	return channelOf(row), nil
+	var out Channel
+	err := db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		_, err := q.UpdateChannel(ctx, params)
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("update the channel: %w", err)
+		}
+		out, err = get(ctx, q, organizationID, id)
+		return err
+	})
+	return out, err
 }
 
 // Delete switches a channel off for good and erases its bot token.

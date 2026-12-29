@@ -18,6 +18,8 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/intake"
 	"github.com/ostendorf-cloud/alert-board/internal/page"
+	"github.com/ostendorf-cloud/alert-board/internal/secret"
+	"github.com/ostendorf-cloud/alert-board/internal/setup"
 	"github.com/ostendorf-cloud/alert-board/internal/token"
 )
 
@@ -27,22 +29,52 @@ var ErrNotFound = errors.New("no such source")
 // Source is a system that pushes alerts.
 type Source = sqlcgen.InsertSourceRow
 
-// Create adds a source and returns its token, which is not stored.
-func Create(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, kind, name string, notify bool, staleAfterHours int32) (Source, string, error) {
-	value := token.New(token.PrefixSource)
+// Input is a new source.
+type Input struct {
+	Kind            string
+	Name            string
+	Notify          bool
+	StaleAfterHours int32
+	// Token is stored as a hash only.
+	Token secret.String
+	// FreeName refuses a name that a live source has.
+	FreeName bool
+}
+
+// Create adds a source.
+func Create(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, in Input) (Source, error) {
 	var row Source
 	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
+		if in.FreeName {
+			if err := setup.RequireFreeName(ctx, q, organizationID, func() (uuid.UUID, error) {
+				return q.FindSourceByName(ctx, sqlcgen.FindSourceByNameParams{OrganizationID: organizationID, Name: in.Name})
+			}); err != nil {
+				return err
+			}
+		}
 		var err error
 		row, err = q.InsertSource(ctx, sqlcgen.InsertSourceParams{
-			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Kind: kind, Name: name,
-			TokenHash: token.Hash(value), Notify: notify, StaleAfterHours: staleAfterHours,
+			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Kind: in.Kind, Name: in.Name,
+			TokenHash: token.Hash(in.Token.Reveal()), Notify: in.Notify, StaleAfterHours: in.StaleAfterHours,
 		})
 		if err != nil {
-			return fmt.Errorf("insert the source: %w", err)
+			return fmt.Errorf("insert the source: %w", setup.SecretError(err))
 		}
 		return events.Publish(ctx, q, organizationID, events.Heartbeats)
 	})
-	return row, value, err
+	return row, err
+}
+
+// Get returns one source.
+func Get(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID) (Source, error) {
+	row, err := sqlcgen.New(pool).GetSource(ctx, sqlcgen.GetSourceParams{OrganizationID: organizationID, ID: id})
+	if db.IsNoRows(err) {
+		return Source{}, ErrNotFound
+	}
+	if err != nil {
+		return Source{}, fmt.Errorf("find the source: %w", err)
+	}
+	return Source(row), nil
 }
 
 // List returns one page of the sources.
@@ -80,19 +112,22 @@ func Update(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUI
 	return Source(row), nil
 }
 
-// ReplaceToken makes a new token and ends the old one.
-func ReplaceToken(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID) (Source, string, error) {
-	value := token.New(token.PrefixSource)
+// ReplaceToken stores a new token and ends the old one.
+func ReplaceToken(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, value secret.String, now time.Time) (Source, error) {
 	row, err := sqlcgen.New(pool).ReplaceSourceToken(ctx, sqlcgen.ReplaceSourceTokenParams{
-		OrganizationID: organizationID, ID: id, TokenHash: token.Hash(value),
+		OrganizationID: organizationID, ID: id, TokenHash: token.Hash(value.Reveal()), Now: &now,
 	})
 	if db.IsNoRows(err) {
-		return Source{}, "", ErrNotFound
+		// No row changed: there is no such source, or it has this token already.
+		if _, err := Get(ctx, pool, organizationID, id); err != nil {
+			return Source{}, err
+		}
+		return Source{}, setup.ErrSecretUsed
 	}
 	if err != nil {
-		return Source{}, "", fmt.Errorf("replace the token: %w", err)
+		return Source{}, fmt.Errorf("replace the token: %w", setup.SecretError(err))
 	}
-	return Source(row), value, nil
+	return Source(row), nil
 }
 
 // Delete ends the token and the open alerts of a source. Its history stays. The number is the ended

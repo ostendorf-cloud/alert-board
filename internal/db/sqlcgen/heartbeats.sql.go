@@ -13,7 +13,7 @@ import (
 )
 
 const deleteHeartbeat = `-- name: DeleteHeartbeat :execrows
-UPDATE heartbeats SET deleted_at = $1, updated_at = now()
+UPDATE heartbeats SET deleted_at = $1, token_hash = convert_to('deleted:' || id::text, 'UTF8'), updated_at = now()
 WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
 `
 
@@ -23,12 +23,63 @@ type DeleteHeartbeatParams struct {
 	ID             uuid.UUID
 }
 
+// The marker is no hash of a secret, so the secret can be used again.
 func (q *Queries) DeleteHeartbeat(ctx context.Context, arg DeleteHeartbeatParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteHeartbeat, arg.Now, arg.OrganizationID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const findHeartbeatByName = `-- name: FindHeartbeatByName :one
+SELECT id FROM heartbeats
+WHERE organization_id = $1 AND name = $2 AND deleted_at IS NULL
+ORDER BY id LIMIT 1
+`
+
+type FindHeartbeatByNameParams struct {
+	OrganizationID uuid.UUID
+	Name           string
+}
+
+// Several may have the name, because a person may use one twice. The first one answers.
+func (q *Queries) FindHeartbeatByName(ctx context.Context, arg FindHeartbeatByNameParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findHeartbeatByName, arg.OrganizationID, arg.Name)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getHeartbeat = `-- name: GetHeartbeat :one
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
+WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type GetHeartbeatParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) GetHeartbeat(ctx context.Context, arg GetHeartbeatParams) (Heartbeat, error) {
+	row := q.db.QueryRow(ctx, getHeartbeat, arg.OrganizationID, arg.ID)
+	var i Heartbeat
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.IntervalSeconds,
+		&i.GraceSeconds,
+		&i.TokenHash,
+		&i.State,
+		&i.LastPingAt,
+		&i.DeadlineAt,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SecretRenewedAt,
+	)
+	return i, err
 }
 
 const getLastCheck = `-- name: GetLastCheck :one
@@ -46,7 +97,7 @@ const insertHeartbeat = `-- name: InsertHeartbeat :one
 
 INSERT INTO heartbeats (id, organization_id, name, interval_seconds, grace_seconds, token_hash)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at
 `
 
 type InsertHeartbeatParams struct {
@@ -82,6 +133,7 @@ func (q *Queries) InsertHeartbeat(ctx context.Context, arg InsertHeartbeatParams
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
@@ -97,7 +149,7 @@ func (q *Queries) LimitLockWait(ctx context.Context, timeout string) error {
 }
 
 const listHeartbeats = `-- name: ListHeartbeats :many
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE organization_id = $1 AND deleted_at IS NULL AND id > $2
 ORDER BY id LIMIT $3
 `
@@ -130,6 +182,7 @@ func (q *Queries) ListHeartbeats(ctx context.Context, arg ListHeartbeatsParams) 
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SecretRenewedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -142,7 +195,7 @@ func (q *Queries) ListHeartbeats(ctx context.Context, arg ListHeartbeatsParams) 
 }
 
 const lockHeartbeat = `-- name: LockHeartbeat :one
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
 FOR UPDATE
 `
@@ -168,12 +221,13 @@ func (q *Queries) LockHeartbeat(ctx context.Context, arg LockHeartbeatParams) (H
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
 
 const lockHeartbeatByToken = `-- name: LockHeartbeatByToken :one
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats WHERE token_hash = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats WHERE token_hash = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 func (q *Queries) LockHeartbeatByToken(ctx context.Context, tokenHash []byte) (Heartbeat, error) {
@@ -192,12 +246,13 @@ func (q *Queries) LockHeartbeatByToken(ctx context.Context, tokenHash []byte) (H
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
 
 const lockOverdueHeartbeats = `-- name: LockOverdueHeartbeats :many
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE state = 'up' AND deleted_at IS NULL AND deadline_at <= $1
 ORDER BY deadline_at LIMIT $2
 FOR UPDATE SKIP LOCKED
@@ -231,6 +286,7 @@ func (q *Queries) LockOverdueHeartbeats(ctx context.Context, arg LockOverdueHear
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SecretRenewedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -264,19 +320,26 @@ func (q *Queries) PostponeMissedHeartbeats(ctx context.Context, arg PostponeMiss
 }
 
 const replaceHeartbeatToken = `-- name: ReplaceHeartbeatToken :one
-UPDATE heartbeats SET token_hash = $1, updated_at = now()
-WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at
+UPDATE heartbeats SET token_hash = $1, secret_renewed_at = $2, updated_at = now()
+WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL AND token_hash <> $1
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at
 `
 
 type ReplaceHeartbeatTokenParams struct {
 	TokenHash      []byte
+	Now            *time.Time
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
 
+// No row when the secret is the current one.
 func (q *Queries) ReplaceHeartbeatToken(ctx context.Context, arg ReplaceHeartbeatTokenParams) (Heartbeat, error) {
-	row := q.db.QueryRow(ctx, replaceHeartbeatToken, arg.TokenHash, arg.OrganizationID, arg.ID)
+	row := q.db.QueryRow(ctx, replaceHeartbeatToken,
+		arg.TokenHash,
+		arg.Now,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	var i Heartbeat
 	err := row.Scan(
 		&i.ID,
@@ -291,6 +354,7 @@ func (q *Queries) ReplaceHeartbeatToken(ctx context.Context, arg ReplaceHeartbea
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
@@ -299,7 +363,7 @@ const saveHeartbeat = `-- name: SaveHeartbeat :one
 UPDATE heartbeats SET name = $1, interval_seconds = $2, grace_seconds = $3,
     state = $4, last_ping_at = $5, deadline_at = $6, updated_at = now()
 WHERE organization_id = $7 AND id = $8
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at
 `
 
 type SaveHeartbeatParams struct {
@@ -338,6 +402,7 @@ func (q *Queries) SaveHeartbeat(ctx context.Context, arg SaveHeartbeatParams) (H
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }

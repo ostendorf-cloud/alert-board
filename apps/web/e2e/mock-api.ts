@@ -247,6 +247,7 @@ createServer(async (request, response) => {
         notify: false,
         stale_after_hours: 24,
         intake_url: `${publicUrl}/v1/intake/${body['kind'] === 'uptime_kuma' ? 'uptime-kuma' : 'alertmanager'}`,
+        secret_set: true,
         created_at: now(),
         ...(body as object),
       } as State['sources'][number]
@@ -271,6 +272,7 @@ createServer(async (request, response) => {
       const created = {
         id: id(counter++),
         state: 'waiting',
+        secret_set: true,
         created_at: now(),
         ...((await read(request)) as object),
       } as State['heartbeats'][number]
@@ -294,7 +296,7 @@ createServer(async (request, response) => {
     if (!item && method === 'GET') return send(response, 200, { items: state.channels })
     if (!item) {
       const { bot_token: _, ...body } = (await read(request)) as { bot_token?: string }
-      const created = { id: id(counter++), kind: 'telegram', created_at: now(), ...body }
+      const created = { id: id(counter++), kind: 'telegram', secret_set: true, created_at: now(), ...body }
       state.channels.push(created as State['channels'][number])
       return send(response, 201, created)
     }

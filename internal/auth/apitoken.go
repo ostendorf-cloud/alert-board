@@ -23,9 +23,11 @@ const touchInterval = time.Minute
 var ErrTokenNotFound = errors.New("no such token")
 
 // The scopes of an API token. ScopeJudge may do everything ScopeRead may, and write judgments.
+// ScopeManage sets up sources, Heartbeats and channels and includes no other scope.
 const (
-	ScopeRead  = "read"
-	ScopeJudge = "judge"
+	ScopeRead   = "read"
+	ScopeJudge  = "judge"
+	ScopeManage = "manage"
 )
 
 // Allows says whether a token of the scope has may call what needs the scope needs.

@@ -3,7 +3,7 @@
 -- name: InsertChannel :one
 INSERT INTO channels (id, organization_id, kind, name, chat_id, language, bot_token, key_id)
 VALUES (@id, @organization_id, 'telegram', @name, @chat_id, @language, @bot_token, @key_id)
-RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at;
+RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at;
 
 -- name: ListChannels :many
 -- The last failure is the newer one of the messages of alerts and the daily summaries.
@@ -20,17 +20,26 @@ LEFT JOIN LATERAL (
     ORDER BY updated_at DESC LIMIT 1
 ) f ON true
 WHERE c.organization_id = @organization_id AND c.deleted_at IS NULL AND c.id > @after
+    AND (sqlc.narg(id)::uuid IS NULL OR c.id = sqlc.narg(id))
 ORDER BY c.id LIMIT @max_rows;
 
+-- name: FindChannelByName :one
+-- Several may have the name, because a person may use one twice. The first one answers.
+SELECT id FROM channels
+WHERE organization_id = @organization_id AND name = @name AND deleted_at IS NULL
+ORDER BY id LIMIT 1;
+
 -- name: GetChannel :one
-SELECT id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at FROM channels WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
+SELECT id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at FROM channels WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 
 -- name: UpdateChannel :one
 UPDATE channels SET name = coalesce(sqlc.narg(name), name), chat_id = coalesce(sqlc.narg(chat_id), chat_id),
     language = coalesce(sqlc.narg(language), language), bot_token = coalesce(sqlc.narg(bot_token), bot_token),
-    key_id = coalesce(sqlc.narg(key_id), key_id), updated_at = now()
+    key_id = coalesce(sqlc.narg(key_id), key_id),
+    secret_renewed_at = CASE WHEN sqlc.narg(bot_token)::bytea IS NULL THEN secret_renewed_at ELSE sqlc.arg(now)::timestamptz END,
+    updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
-RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at;
+RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at;
 
 -- name: DeleteChannel :execrows
 UPDATE channels SET deleted_at = @now, bot_token = ''::bytea, key_id = '', updated_at = now()

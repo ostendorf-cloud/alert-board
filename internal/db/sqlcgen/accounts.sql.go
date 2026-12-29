@@ -343,6 +343,18 @@ func (q *Queries) ListOrganizationsOfUser(ctx context.Context, arg ListOrganizat
 	return items, nil
 }
 
+const lockOrganization = `-- name: LockOrganization :one
+SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Lets the creates of tokens take turns. Rows that only refer to the organization do not wait.
+func (q *Queries) LockOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockOrganization, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const revokeAPIToken = `-- name: RevokeAPIToken :execrows
 UPDATE api_tokens SET revoked_at = coalesce(revoked_at, $1), updated_at = now()
 WHERE organization_id = $2 AND id = $3

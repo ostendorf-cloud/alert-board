@@ -18,10 +18,17 @@ describe('snippets', () => {
     expect(JSON.parse(uptimeKumaHeaders('abs_1'))).toEqual({ Authorization: 'Bearer abs_1' })
   })
 
-  it('writes the ping address and the curl call', () => {
+  it('writes the ping address', () => {
     expect(watchdogConfig('https://api.example.com/v1/pings/abp_1')).toContain('/v1/pings/abp_1"')
-    expect(curlExample('https://api.example.com', 'org', 'abt_1')).toContain(
-      '"https://api.example.com/v1/organizations/org/alerts?state=open"',
+  })
+
+  it.each([
+    ['read', 'alerts?state=open'],
+    ['judge', 'alerts?state=open'],
+    ['manage', 'sources'],
+  ] as const)('writes a curl call that the access %s allows', (scope, path) => {
+    expect(curlExample('https://api.example.com', 'org', 'abr_1', scope)).toBe(
+      `curl -H "Authorization: Bearer abr_1" \\\n  "https://api.example.com/v1/organizations/org/${path}"`,
     )
   })
 })

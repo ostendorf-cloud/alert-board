@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/page"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
 	"github.com/ostendorf-cloud/alert-board/internal/source"
+	"github.com/ostendorf-cloud/alert-board/internal/token"
 )
 
 // maxEpisodes is how much of the history one alert returns.
@@ -343,6 +344,7 @@ func (a *api) sourceOf(s source.Source) gen.Source {
 	return gen.Source{
 		Id: s.ID, Kind: gen.SourceKind(s.Kind), Name: s.Name, Notify: s.Notify, StaleAfterHours: int(s.StaleAfterHours),
 		IntakeUrl: a.PublicURL + path, LastDeliveryAt: s.LastDeliveryAt, CreatedAt: s.CreatedAt.UTC(),
+		SecretSet: true, SecretRenewedAt: utc(s.SecretRenewedAt),
 	}
 }
 
@@ -386,11 +388,34 @@ func (a *api) CreateSource(ctx context.Context, req gen.CreateSourceRequestObjec
 	if !within(stale, 1, 720) {
 		return bad(badStale)
 	}
-	row, value, err := source.Create(ctx, a.Pool, req.OrganizationId, string(b.Kind), n, notifies, int32(stale)) //nolint:gosec // At most 720.
+	value, ok := tokenValue(token.PrefixSource, b.Token)
+	if !ok {
+		return bad(badSourceToken)
+	}
+	row, err := source.Create(ctx, a.Pool, req.OrganizationId, source.Input{
+		Kind: string(b.Kind), Name: n, Notify: notifies, StaleAfterHours: int32(stale), //nolint:gosec // At most 720.
+		Token: value, FreeName: byToken(ctx),
+	})
+	if p, ok := conflict(err); ok {
+		return gen.CreateSource409ApplicationProblemPlusJSONResponse(p), nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateSource201JSONResponse{Source: a.sourceOf(row), Token: value}, nil
+	setupChanged(ctx, "create", req.OrganizationId, "source", row.ID)
+	return gen.CreateSource201JSONResponse{Source: a.sourceOf(row), Token: value.Reveal()}, nil
+}
+
+// GetSource implements gen.StrictServerInterface.
+func (a *api) GetSource(ctx context.Context, req gen.GetSourceRequestObject) (gen.GetSourceResponseObject, error) {
+	row, err := source.Get(ctx, a.Pool, req.OrganizationId, req.SourceId)
+	if errors.Is(err, source.ErrNotFound) {
+		return gen.GetSource404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetSource200JSONResponse(a.sourceOf(row)), nil
 }
 
 // UpdateSource implements gen.StrictServerInterface.
@@ -419,19 +444,32 @@ func (a *api) UpdateSource(ctx context.Context, req gen.UpdateSourceRequestObjec
 	if err != nil {
 		return nil, err
 	}
+	setupChanged(ctx, "update", req.OrganizationId, "source", row.ID)
 	return gen.UpdateSource200JSONResponse(a.sourceOf(row)), nil
 }
 
 // ReplaceSourceToken implements gen.StrictServerInterface.
 func (a *api) ReplaceSourceToken(ctx context.Context, req gen.ReplaceSourceTokenRequestObject) (gen.ReplaceSourceTokenResponseObject, error) {
-	row, value, err := source.ReplaceToken(ctx, a.Pool, req.OrganizationId, req.SourceId)
+	var supplied *string
+	if req.Body != nil {
+		supplied = req.Body.Token
+	}
+	value, ok := tokenValue(token.PrefixSource, supplied)
+	if !ok {
+		return gen.ReplaceSourceToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badSourceToken)}, nil
+	}
+	row, err := source.ReplaceToken(ctx, a.Pool, req.OrganizationId, req.SourceId, value, a.Now())
+	if p, ok := conflict(err); ok {
+		return gen.ReplaceSourceToken409ApplicationProblemPlusJSONResponse(p), nil
+	}
 	if errors.Is(err, source.ErrNotFound) {
 		return gen.ReplaceSourceToken404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return gen.ReplaceSourceToken200JSONResponse{Source: a.sourceOf(row), Token: value}, nil
+	setupChanged(ctx, "replace_secret", req.OrganizationId, "source", row.ID)
+	return gen.ReplaceSourceToken200JSONResponse{Source: a.sourceOf(row), Token: value.Reveal()}, nil
 }
 
 // DeleteSource implements gen.StrictServerInterface.
@@ -444,6 +482,7 @@ func (a *api) DeleteSource(ctx context.Context, req gen.DeleteSourceRequestObjec
 		return nil, err
 	}
 	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
+	setupChanged(ctx, "delete", req.OrganizationId, "source", req.SourceId)
 	return gen.DeleteSource204Response{}, nil
 }
 
@@ -451,6 +490,7 @@ func heartbeatOf(h heartbeat.Heartbeat) gen.Heartbeat {
 	return gen.Heartbeat{
 		Id: h.ID, Name: h.Name, IntervalSeconds: int(h.IntervalSeconds), GraceSeconds: int(h.GraceSeconds),
 		State: gen.HeartbeatState(h.State), LastPingAt: h.LastPingAt, DeadlineAt: h.DeadlineAt, CreatedAt: h.CreatedAt.UTC(),
+		SecretSet: true, SecretRenewedAt: utc(h.SecretRenewedAt),
 	}
 }
 
@@ -486,11 +526,34 @@ func (a *api) CreateHeartbeat(ctx context.Context, req gen.CreateHeartbeatReques
 	if !within(b.IntervalSeconds, 30, 2678400) || !within(b.GraceSeconds, 0, 604800) {
 		return bad(badTimes)
 	}
-	h, value, err := a.Heartbeats.Create(ctx, req.OrganizationId, n, int32(b.IntervalSeconds), int32(b.GraceSeconds)) //nolint:gosec // Checked above.
+	value, ok := tokenValue(token.PrefixPing, b.Token)
+	if !ok {
+		return bad(badPingToken)
+	}
+	h, err := a.Heartbeats.Create(ctx, req.OrganizationId, heartbeat.Input{
+		Name: n, IntervalSeconds: int32(b.IntervalSeconds), GraceSeconds: int32(b.GraceSeconds), //nolint:gosec // Checked above.
+		Token: value, FreeName: byToken(ctx),
+	})
+	if p, ok := conflict(err); ok {
+		return gen.CreateHeartbeat409ApplicationProblemPlusJSONResponse(p), nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateHeartbeat201JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value}, nil
+	setupChanged(ctx, "create", req.OrganizationId, "heartbeat", h.ID)
+	return gen.CreateHeartbeat201JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value.Reveal()}, nil
+}
+
+// GetHeartbeat implements gen.StrictServerInterface.
+func (a *api) GetHeartbeat(ctx context.Context, req gen.GetHeartbeatRequestObject) (gen.GetHeartbeatResponseObject, error) {
+	h, err := a.Heartbeats.Get(ctx, req.OrganizationId, req.HeartbeatId)
+	if errors.Is(err, heartbeat.ErrNotFound) {
+		return gen.GetHeartbeat404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetHeartbeat200JSONResponse(heartbeatOf(h)), nil
 }
 
 // UpdateHeartbeat implements gen.StrictServerInterface.
@@ -527,19 +590,32 @@ func (a *api) UpdateHeartbeat(ctx context.Context, req gen.UpdateHeartbeatReques
 		return nil, err
 	}
 	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
+	setupChanged(ctx, "update", req.OrganizationId, "heartbeat", h.ID)
 	return gen.UpdateHeartbeat200JSONResponse(heartbeatOf(h)), nil
 }
 
 // ReplaceHeartbeatToken implements gen.StrictServerInterface.
 func (a *api) ReplaceHeartbeatToken(ctx context.Context, req gen.ReplaceHeartbeatTokenRequestObject) (gen.ReplaceHeartbeatTokenResponseObject, error) {
-	h, value, err := a.Heartbeats.ReplaceToken(ctx, req.OrganizationId, req.HeartbeatId)
+	var supplied *string
+	if req.Body != nil {
+		supplied = req.Body.Token
+	}
+	value, ok := tokenValue(token.PrefixPing, supplied)
+	if !ok {
+		return gen.ReplaceHeartbeatToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badPingToken)}, nil
+	}
+	h, err := a.Heartbeats.ReplaceToken(ctx, req.OrganizationId, req.HeartbeatId, value)
+	if p, ok := conflict(err); ok {
+		return gen.ReplaceHeartbeatToken409ApplicationProblemPlusJSONResponse(p), nil
+	}
 	if errors.Is(err, heartbeat.ErrNotFound) {
 		return gen.ReplaceHeartbeatToken404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return gen.ReplaceHeartbeatToken200JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value}, nil
+	setupChanged(ctx, "replace_secret", req.OrganizationId, "heartbeat", h.ID)
+	return gen.ReplaceHeartbeatToken200JSONResponse{Heartbeat: heartbeatOf(h), PingUrl: a.PublicURL + pingPath + value.Reveal()}, nil
 }
 
 // DeleteHeartbeat implements gen.StrictServerInterface.
@@ -552,6 +628,7 @@ func (a *api) DeleteHeartbeat(ctx context.Context, req gen.DeleteHeartbeatReques
 		return nil, err
 	}
 	a.Metrics.Changes(ctx, map[string]int{alert.EndingRemoved: removed})
+	setupChanged(ctx, "delete", req.OrganizationId, "heartbeat", req.HeartbeatId)
 	return gen.DeleteHeartbeat204Response{}, nil
 }
 
@@ -559,6 +636,7 @@ func channelOf(c notify.Channel) gen.Channel {
 	return gen.Channel{
 		Id: c.ID, Kind: gen.Telegram, Name: c.Name, ChatId: c.ChatID, Language: gen.Language(c.Language),
 		LastError: optional(c.LastError), LastErrorAt: c.LastErrorAt, CreatedAt: c.CreatedAt.UTC(),
+		SecretSet: c.SecretSet, SecretRenewedAt: utc(c.SecretRenewedAt),
 	}
 }
 
@@ -607,14 +685,33 @@ func (a *api) CreateChannel(ctx context.Context, req gen.CreateChannelRequestObj
 	if !b.Language.Valid() {
 		return bad(badLanguage)
 	}
-	if !notify.ValidBotToken(b.BotToken) {
+	// The generated type of a field that is never read is a pointer, also for a required one.
+	if b.BotToken == nil || !notify.ValidBotToken(*b.BotToken) {
 		return bad(badBotToken)
 	}
-	c, err := a.Notify.Create(ctx, req.OrganizationId, n, chat, string(b.Language), secret.String(b.BotToken))
+	c, err := a.Notify.Create(ctx, req.OrganizationId, notify.Input{
+		Name: n, ChatID: chat, Language: string(b.Language), Token: secret.String(*b.BotToken), FreeName: byToken(ctx),
+	})
+	if p, ok := conflict(err); ok {
+		return gen.CreateChannel409ApplicationProblemPlusJSONResponse(p), nil
+	}
 	if err != nil {
 		return nil, err
 	}
+	setupChanged(ctx, "create", req.OrganizationId, "channel", c.ID)
 	return gen.CreateChannel201JSONResponse(channelOf(c)), nil
+}
+
+// GetChannel implements gen.StrictServerInterface.
+func (a *api) GetChannel(ctx context.Context, req gen.GetChannelRequestObject) (gen.GetChannelResponseObject, error) {
+	c, err := a.Notify.Get(ctx, req.OrganizationId, req.ChannelId)
+	if errors.Is(err, notify.ErrNotFound) {
+		return gen.GetChannel404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetChannel200JSONResponse(channelOf(c)), nil
 }
 
 // UpdateChannel implements gen.StrictServerInterface.
@@ -657,6 +754,7 @@ func (a *api) UpdateChannel(ctx context.Context, req gen.UpdateChannelRequestObj
 	if err != nil {
 		return nil, err
 	}
+	setupChanged(ctx, "update", req.OrganizationId, "channel", c.ID)
 	return gen.UpdateChannel200JSONResponse(channelOf(c)), nil
 }
 
@@ -669,6 +767,7 @@ func (a *api) DeleteChannel(ctx context.Context, req gen.DeleteChannelRequestObj
 	if err != nil {
 		return nil, err
 	}
+	setupChanged(ctx, "delete", req.OrganizationId, "channel", req.ChannelId)
 	return gen.DeleteChannel204Response{}, nil
 }
 
@@ -721,7 +820,7 @@ func (a *api) CreateToken(ctx context.Context, req gen.CreateTokenRequestObject)
 	scope := auth.ScopeRead
 	if req.Body.Scope != nil {
 		if !req.Body.Scope.Valid() {
-			return gen.CreateToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("scope is read or judge.")}, nil
+			return gen.CreateToken400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("scope is read, judge or manage.")}, nil
 		}
 		scope = string(*req.Body.Scope)
 	}

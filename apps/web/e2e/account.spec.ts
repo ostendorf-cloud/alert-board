@@ -39,6 +39,50 @@ test.describe('channels and tokens', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Script' })).toContainText('Revoked')
   })
 
+  for (const { locale, create, name, access, manage, example, text } of [
+    {
+      locale: 'en-US',
+      create: 'Create token',
+      name: 'Name',
+      access: 'Access',
+      manage: 'Manage sources, Heartbeats and channels',
+      example: 'List the sources',
+      text: 'send your messages to another chat',
+    },
+    {
+      locale: 'de-DE',
+      create: 'Token anlegen',
+      name: 'Name',
+      access: 'Zugriff',
+      manage: 'Quellen, Heartbeats und Kanäle verwalten',
+      example: 'Quellen auflisten',
+      text: 'Nachrichten in einen anderen Chat umleiten',
+    },
+  ]) {
+    test(`a token that manages the setup shows its own example in ${locale}`, async ({ page }) => {
+      await page.goto(`/${locale}/tokens`)
+      await page.getByRole('button', { name: create }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('textbox', { name }).fill('OpenTofu')
+      const select = dialog.getByRole('combobox', { name: access })
+      await expect(select).toHaveValue('read')
+      await expect(dialog).toContainText(text)
+      await select.selectOption({ label: manage })
+      const sent = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/tokens'))
+      await dialog.getByRole('button', { name: create }).click()
+      expect((await sent).postDataJSON()).toEqual({ name: 'OpenTofu', scope: 'manage' })
+      const command = page.getByRole('dialog').getByRole('region', { name: example })
+      await expect(command).toContainText(/\/v1\/organizations\/[0-9a-f-]{36}\/sources"/)
+      await expect(command).not.toContainText('alerts')
+      await expectAccessible(page)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('listitem').filter({ hasText: 'OpenTofu' })).toContainText(manage)
+      // The next dialog starts with the least access again.
+      await page.getByRole('button', { name: create }).click()
+      await expect(page.getByRole('dialog').getByRole('combobox', { name: access })).toHaveValue('read')
+    })
+  }
+
   test('the settings show the account, and sign out ends the session', async ({ page }) => {
     await page.goto('/en-US/settings')
     await expect(page.getByRole('main')).toContainText('alex@example.com')

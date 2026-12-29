@@ -128,6 +128,25 @@ func (q *Queries) EnqueueNotification(ctx context.Context, arg EnqueueNotificati
 	return err
 }
 
+const findChannelByName = `-- name: FindChannelByName :one
+SELECT id FROM channels
+WHERE organization_id = $1 AND name = $2 AND deleted_at IS NULL
+ORDER BY id LIMIT 1
+`
+
+type FindChannelByNameParams struct {
+	OrganizationID uuid.UUID
+	Name           string
+}
+
+// Several may have the name, because a person may use one twice. The first one answers.
+func (q *Queries) FindChannelByName(ctx context.Context, arg FindChannelByNameParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findChannelByName, arg.OrganizationID, arg.Name)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const forgetSilence = `-- name: ForgetSilence :exec
 UPDATE notifications n SET state = 'skipped', silenced = false, updated_at = now()
 FROM alert_episodes e
@@ -149,7 +168,7 @@ func (q *Queries) ForgetSilence(ctx context.Context, arg ForgetSilenceParams) er
 }
 
 const getChannel = `-- name: GetChannel :one
-SELECT id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at FROM channels WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at FROM channels WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetChannelParams struct {
@@ -172,6 +191,7 @@ func (q *Queries) GetChannel(ctx context.Context, arg GetChannelParams) (Channel
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
@@ -241,7 +261,7 @@ const insertChannel = `-- name: InsertChannel :one
 
 INSERT INTO channels (id, organization_id, kind, name, chat_id, language, bot_token, key_id)
 VALUES ($1, $2, 'telegram', $3, $4, $5, $6, $7)
-RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at
+RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at
 `
 
 type InsertChannelParams struct {
@@ -278,12 +298,13 @@ func (q *Queries) InsertChannel(ctx context.Context, arg InsertChannelParams) (C
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
 
 const listChannels = `-- name: ListChannels :many
-SELECT c.id, c.organization_id, c.kind, c.name, c.chat_id, c.language, c.bot_token, c.key_id, c.deleted_at, c.created_at, c.updated_at, coalesce(f.last_error, '')::text AS last_error, coalesce(f.updated_at, c.created_at)::timestamptz AS last_error_at
+SELECT c.id, c.organization_id, c.kind, c.name, c.chat_id, c.language, c.bot_token, c.key_id, c.deleted_at, c.created_at, c.updated_at, c.secret_renewed_at, coalesce(f.last_error, '')::text AS last_error, coalesce(f.updated_at, c.created_at)::timestamptz AS last_error_at
 FROM channels c
 LEFT JOIN LATERAL (
     (SELECT n.last_error, n.updated_at FROM notifications n
@@ -296,12 +317,14 @@ LEFT JOIN LATERAL (
     ORDER BY updated_at DESC LIMIT 1
 ) f ON true
 WHERE c.organization_id = $1 AND c.deleted_at IS NULL AND c.id > $2
-ORDER BY c.id LIMIT $3
+    AND ($3::uuid IS NULL OR c.id = $3)
+ORDER BY c.id LIMIT $4
 `
 
 type ListChannelsParams struct {
 	OrganizationID uuid.UUID
 	After          uuid.UUID
+	ID             *uuid.UUID
 	MaxRows        int32
 }
 
@@ -313,7 +336,12 @@ type ListChannelsRow struct {
 
 // The last failure is the newer one of the messages of alerts and the daily summaries.
 func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]ListChannelsRow, error) {
-	rows, err := q.db.Query(ctx, listChannels, arg.OrganizationID, arg.After, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listChannels,
+		arg.OrganizationID,
+		arg.After,
+		arg.ID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -333,6 +361,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 			&i.Channel.DeletedAt,
 			&i.Channel.CreatedAt,
 			&i.Channel.UpdatedAt,
+			&i.Channel.SecretRenewedAt,
 			&i.LastError,
 			&i.LastErrorAt,
 		); err != nil {
@@ -473,9 +502,11 @@ func (q *Queries) SkipNotifications(ctx context.Context, arg SkipNotificationsPa
 const updateChannel = `-- name: UpdateChannel :one
 UPDATE channels SET name = coalesce($1, name), chat_id = coalesce($2, chat_id),
     language = coalesce($3, language), bot_token = coalesce($4, bot_token),
-    key_id = coalesce($5, key_id), updated_at = now()
-WHERE organization_id = $6 AND id = $7 AND deleted_at IS NULL
-RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at
+    key_id = coalesce($5, key_id),
+    secret_renewed_at = CASE WHEN $4::bytea IS NULL THEN secret_renewed_at ELSE $6::timestamptz END,
+    updated_at = now()
+WHERE organization_id = $7 AND id = $8 AND deleted_at IS NULL
+RETURNING id, organization_id, kind, name, chat_id, language, bot_token, key_id, deleted_at, created_at, updated_at, secret_renewed_at
 `
 
 type UpdateChannelParams struct {
@@ -484,6 +515,7 @@ type UpdateChannelParams struct {
 	Language       *string
 	BotToken       []byte
 	KeyID          *string
+	Now            time.Time
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
@@ -495,6 +527,7 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) (C
 		arg.Language,
 		arg.BotToken,
 		arg.KeyID,
+		arg.Now,
 		arg.OrganizationID,
 		arg.ID,
 	)
@@ -511,6 +544,7 @@ func (q *Queries) UpdateChannel(ctx context.Context, arg UpdateChannelParams) (C
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SecretRenewedAt,
 	)
 	return i, err
 }
