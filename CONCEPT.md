@@ -23,10 +23,11 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - Has an OpenTofu provider that manages sources, Heartbeats and channels with such a token and keeps their secrets out of the state.
 - Lets a token read the same through an MCP server, which only reads.
 - Lets a person manage the account: name and picture, provider, password, passkeys and authenticator app, all from the shared library accounts-go. A personal key reads every organization of its person and writes nothing.
-- Lets a person download their data and delete the account. An organization without another owner is deleted with it, after the person confirmed exactly that list.
+- Lets a person download their data and delete the account. Deletion requires fresh proof and, where mail is configured, a link sent to a verified address. Only confirmed organizations without other active members go with the account. A last owner with other members must arrange another owner first.
 
 ## What it does not do
 
+- Mail only confirms addresses and account deletions. Alerts go to Telegram.
 - It does not poll sources or write anything back to a source, so it needs no access into a private network. The reason is in [decision 0001](decisions/0001-sources-push-to-the-board.md).
 - It has no routing trees, receivers or inhibition, because Alertmanager does that before it sends.
 - It has no on-call plans and no escalation, so that it does not become a second Alertmanager.
