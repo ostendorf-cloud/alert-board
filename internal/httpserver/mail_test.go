@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+
 	"github.com/google/uuid"
 	accounts "github.com/ostendorf-cloud/accounts-go"
 )
@@ -203,4 +205,24 @@ func TestMailRouteAdmission(t *testing.T) {
 			want(t, f.send(t, req), 403)
 		}
 	}
+}
+
+func TestMailOrganizationSetChanged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := f.enableMail(t)
+	p := f.signIn(t, ada)
+	p.verify(t, m)
+	p.requestDeletion(t, []uuid.UUID{p.org}, 202)
+	link := m.link(t, accounts.DeletionConfirmation)
+	id := decode[gen.Me](t, p.send(t, http.MethodGet, "/v1/me", nil), 200).Id
+	if _, err := f.pool.Exec(t.Context(), `WITH added AS (INSERT INTO organizations (id,name) VALUES ($1,'Lab') RETURNING id)
+ INSERT INTO memberships(organization_id,user_id,role) SELECT id,$2,'member' FROM added`, uuid.New(), id); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[struct{ Reason string }](t, f.post(t, jar{}, confirmPath, link), 409)
+	if got.Reason != "organizations_changed" {
+		t.Error("link did not check consent again")
+	}
+	want(t, p.send(t, http.MethodGet, "/v1/me", nil), 200)
 }

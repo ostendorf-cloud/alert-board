@@ -58,10 +58,24 @@ func (s *Service) confirmDeletion(shared http.Handler) http.HandlerFunc {
 	}
 }
 
+type deletionResponse struct {
+	http.ResponseWriter
+	accepted bool
+}
+
+func (w *deletionResponse) WriteHeader(status int) {
+	w.accepted = status == http.StatusAccepted
+	w.ResponseWriter.WriteHeader(status)
+}
+
 // A pending link can also return 202. An extra cleanup pass then finds no accepted deletion.
 func (s *Service) deletionHandler(shared http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		shared.ServeHTTP(w, r)
+		response := &deletionResponse{ResponseWriter: w}
+		shared.ServeHTTP(response, r)
+		if !response.accepted {
+			return
+		}
 		select {
 		case s.wake <- struct{}{}:
 		default:
