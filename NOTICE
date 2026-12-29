@@ -3,3 +3,6 @@ alert-board
 The legal texts are content and not part of the Elastic License 2.0. All rights reserved. They are
 every file under apps/landing/app/legal/, and the legal texts of @ostendorf-cloud/ui that the
 pages and the landing image contain.
+
+The OpenTofu provider, every file under terraform-provider-alertboard/, is not part of the Elastic
+License 2.0. It is under the Apache License 2.0: terraform-provider-alertboard/LICENSE.

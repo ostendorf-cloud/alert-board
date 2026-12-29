@@ -20,6 +20,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - With a GitHub App set up, lets a signed-in person create a GitHub issue from an alert, after they edited its text. The alert links to the issue. No token and no model can create one. The reasons are in [decision 0003](decisions/0003-create-issues-through-a-github-app.md).
 - Lets a token read alerts, Heartbeats and the summary through the API, so that a model reads the same data as the person. A token of the scope `judge` also writes judgments.
 - Lets a token of the scope `manage` set up sources, Heartbeats and channels, so that a tool can keep them as code. Such a token reads no alert, but it can send the messages to another chat.
+- Has an OpenTofu provider that manages sources, Heartbeats and channels with such a token and keeps their secrets out of the state.
 - Lets a token read the same through an MCP server, which only reads.
 
 ## What it does not do

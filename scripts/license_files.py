@@ -28,6 +28,8 @@ from pathlib import Path
 EXEMPT_PATHS: tuple[str, ...] = (
     # The legal texts are content, all rights reserved (NOTICE).
     "apps/landing/app/legal",
+    # The provider is Apache-2.0 with a LICENSE of its own. Its linter checks the header.
+    "terraform-provider-alertboard",
 )
 
 HEAD_LINES = 5

@@ -47,7 +47,8 @@
     "**/*.go",
     "go.mod",
     "go.sum",
-    ".golangci.yaml"
+    ".golangci.yaml",
+    "!terraform-provider-alertboard/**"
   ],
   "go-test": [
     "**/*.go",
@@ -56,12 +57,14 @@
     "compose.yaml",
     "api/openapi.yaml",
     "internal/db/migrations/**",
-    "internal/intake/testdata/**"
+    "internal/intake/testdata/**",
+    "!terraform-provider-alertboard/**"
   ],
   "go-vuln": [
     "**/*.go",
     "go.mod",
-    "go.sum"
+    "go.sum",
+    "!terraform-provider-alertboard/**"
   ],
   "image-build": [
     "build/api/**",
