@@ -151,6 +151,9 @@ func TestActivateAccounts(t *testing.T) {
 	// A replica that still runs stops the activation.
 	config := u.pool.Config().ConnConfig.Copy()
 	config.User = u.role
+	// Compose requires password authentication even for the simulated replica.
+	config.Password = uuid.NewString()
+	u.exec(t, "ALTER ROLE "+u.role+" PASSWORD $1", pgx.QueryExecModeSimpleProtocol, config.Password)
 	replica, err := pgx.ConnectConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
