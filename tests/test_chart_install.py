@@ -2,9 +2,13 @@
 """Tests of the chart install check, with every command replaced."""
 
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,7 +54,15 @@ class Recorder:
 
     def go(self, engine: str = "docker") -> int:
         return chart_install.run_install(
-            engine, "c1", "/tmp/x", 40000, self, self.capture, self.write, self.pauses.append
+            engine,
+            "c1",
+            "/tmp/x",
+            40000,
+            "example/postgres:test@sha256:" + "a" * 64,
+            self,
+            self.capture,
+            self.write,
+            self.pauses.append,
         )
 
     def flat(self) -> list[str]:
@@ -152,9 +164,76 @@ class RunInstallTest(unittest.TestCase):
         self.assertEqual(len(imports), 7)
         self.assertLess(max(imports), install)
 
-    def test_uses_the_database_image_from_compose(self) -> None:
-        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.assertIn(chart_install.POSTGRES_SOURCE, compose)
+    def test_compose_pin_reaches_the_database_commands(self) -> None:
+        local = "localhost/alert-board-ci-postgres:local"
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(chart_install, "ROOT", Path(directory)),
+        ):
+            compose = Path(directory) / "compose.yaml"
+            for engine in ("docker", "podman"):
+                for name, prefix, tag, digit in (
+                    ("postgres", "docker.io/library/", "17", "a"),
+                    ("postgres", "docker.io/library/", "17", "b"),
+                    ("postgres", "docker.io/library/", "18", "b"),
+                    ("team/postgres", "docker.io/", "18", "b"),
+                    ("registry.test:5000/team/postgres", "", "18", "b"),
+                ):
+                    pin = f"{name}:{tag}@sha256:{digit * 64}"
+                    compose.write_text(
+                        f"services:\n  postgres:\n    image: {pin}\n", encoding="utf-8"
+                    )
+                    source = prefix + pin
+                    with (
+                        self.subTest(engine=engine, pin=pin),
+                        redirect_stdout(StringIO()),
+                        patch("chart_install.free_port", return_value=40000),
+                        patch("chart_install.run_step", return_value=True) as step,
+                        patch("chart_install.subprocess.run"),
+                    ):
+                        self.assertEqual(
+                            chart_install.main(["chart_install.py", engine + " compose"]), 0
+                        )
+                        commands = [c.args[0].command for c in step.call_args_list]
+                        self.assertIn([engine, "pull", source], commands)
+                        self.assertIn([engine, "tag", source, local], commands)
+                        save = next(
+                            c for c in commands if c[:2] == [engine, "save"] and c[-1] == local
+                        )
+                        self.assertEqual(Path(save[3]).name, "alert-board-ci-postgres.tar")
+                        self.assertTrue(
+                            any(
+                                c[-3:] == ["images", "import", "/tmp/alert-board-ci-postgres.tar"]
+                                for c in commands
+                            )
+                        )
+
+    def test_invalid_compose_stops_before_any_command(self) -> None:
+        mapping = "services:\n  postgres:\n    image: "
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(chart_install, "ROOT", Path(directory)),
+            patch.object(chart_install.subprocess, "run") as run,
+        ):
+            compose = Path(directory) / "compose.yaml"
+            for content, diagnostic in (
+                (None, "services.postgres.image"),
+                ("services:\n  other:\n    image: private", ":1: missing postgres"),
+                ("services:\n  postgres:\n    build:\n      image: private", ":2: missing image"),
+                (mapping + "private@sha256:" + "a" * 64, ":3: expected image name, tag"),
+                (mapping + "private:17@sha256:" + "a" * 63, ":3: expected image name, tag"),
+                (mapping + "private:17@sha256:" + "A" * 64, ":3: expected image name, tag"),
+            ):
+                if content is not None:
+                    compose.write_text(content, encoding="utf-8")
+                error = StringIO()
+                with self.subTest(content=content), redirect_stderr(error):
+                    self.assertEqual(chart_install.main(["chart_install.py", "docker compose"]), 1)
+                    self.assertIn(str(compose), error.getvalue())
+                    self.assertIn(diagnostic, error.getvalue())
+                    self.assertNotIn("private", error.getvalue())
+                    self.assertEqual(len(error.getvalue().splitlines()), 1)
+                    run.assert_not_called()
 
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:
         # Compose names what it builds without a registry. Docker does not add localhost/ to

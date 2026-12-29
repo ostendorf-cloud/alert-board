@@ -40,6 +40,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from compose_images import postgres_image
+
 ROOT = Path(__file__).resolve().parent.parent
 CHART = ROOT / "charts" / "alert-board"
 NAMESPACE = "alert-board"
@@ -63,10 +65,6 @@ IMAGE, WEB_IMAGE, STUB_IMAGE, LANDING_IMAGE, DOCS_IMAGE = (
 )
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
-POSTGRES_SOURCE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
-)
 POSTGRES_IMAGE = "localhost/alert-board-ci-postgres:local"
 CURL_SOURCE = (
     "docker.io/curlimages/curl:8.24.0@sha256:"
@@ -242,7 +240,9 @@ def image_steps(engine: str, name: str, archive_dir: str, image: str) -> list[St
     ]  # fmt: skip
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def setup_steps(
+    engine: str, name: str, archive_dir: str, port: int, postgres_source: str
+) -> list[Step]:
     """The cluster, the images, the namespace, the Secrets, the database and the stub."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
@@ -252,8 +252,8 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             Step(f"tag localhost/{built}", [engine, "tag", built, f"localhost/{built}"])
             for built in BUILT_IMAGES
         ),
-        Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
-        Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
+        Step("pull the database", [engine, "pull", postgres_source]),
+        Step("tag the database", [engine, "tag", postgres_source, POSTGRES_IMAGE]),
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
@@ -403,9 +403,9 @@ def helm_steps(kubeconfig: str) -> list[Step]:
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(engine: str, name: str, archive_dir: str, port: int, postgres_source: str) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [*setup_steps(engine, name, archive_dir, port, postgres_source), *helm_steps(kubeconfig)]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -478,6 +478,7 @@ def run_install(
     name: str,
     archive_dir: str,
     port: int,
+    postgres_source: str,
     run: Runner,
     capture: Capture,
     write: Writer,
@@ -485,7 +486,7 @@ def run_install(
 ) -> int:
     """Runs the plan and always deletes the cluster. Returns the exit code."""
     try:
-        for step in steps(engine, name, archive_dir, port):
+        for step in steps(engine, name, archive_dir, port, postgres_source):
             if not run_step(step, run, capture, write, pause):
                 print(f"chart_install: failed to {step.label}", file=sys.stderr)
                 for diagnose in diagnose_commands(engine, name, archive_dir):
@@ -503,6 +504,11 @@ def main(argv: list[str]) -> int:
         print("usage: chart_install.py <compose command>", file=sys.stderr)
         return 2
     engine = engine_of(argv[1])
+    try:
+        postgres_source = postgres_image(ROOT / "compose.yaml")
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
 
     def run(command: Sequence[str]) -> int:
         print("+", " ".join(command), flush=True)
@@ -519,7 +525,14 @@ def main(argv: list[str]) -> int:
 
     with tempfile.TemporaryDirectory() as archive_dir:
         return run_install(
-            engine, cluster_name(os.getpid()), archive_dir, free_port(), run, capture, write
+            engine,
+            cluster_name(os.getpid()),
+            archive_dir,
+            free_port(),
+            postgres_source,
+            run,
+            capture,
+            write,
         )
 
 

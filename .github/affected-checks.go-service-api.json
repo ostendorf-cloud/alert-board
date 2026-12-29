@@ -15,6 +15,7 @@
     "compose.yaml",
     ".dockerignore",
     "scripts/chart_install.py",
+    "scripts/compose_images.py",
     "build/oidc-stub/**",
     "apps/web/**",
     "packages/**",
@@ -100,6 +101,7 @@
     "pnpm-workspace.yaml",
     ".npmrc",
     "api/openapi.yaml",
+    "scripts/compose_images.py",
     "scripts/image_run.py"
   ]
 }
