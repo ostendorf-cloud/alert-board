@@ -485,7 +485,12 @@ type AccountExport struct {
 
 // AffectedOrganization defines model for AffectedOrganization.
 type AffectedOrganization struct {
-	// Deleted Nobody else owns it, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
+	// Blocking Other members need another owner before the account can be deleted.
+	//
+	// Example: false
+	Blocking bool `json:"blocking"`
+
+	// Deleted It has no other active member, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
 	//
 	// Example: true
 	Deleted bool `json:"deleted"`
@@ -496,7 +501,7 @@ type AffectedOrganization struct {
 	// Name Example: Production cluster
 	Name string `json:"name"`
 
-	// OtherMembers The other people in it. They lose it when it is deleted.
+	// OtherMembers Number of other active members.
 	//
 	// Example: 0
 	OtherMembers int64 `json:"other_members"`
@@ -788,6 +793,11 @@ type ChannelUpdate struct {
 
 // DeletionImpact What happens to each organization of a person who deletes the account.
 type DeletionImpact struct {
+	// AddressConfirmationRequired Confirm the address before requesting deletion.
+	//
+	// Example: false
+	AddressConfirmationRequired bool `json:"address_confirmation_required"`
+
 	// Organizations Every organization of the person, in the order of the ID.
 	Organizations []AffectedOrganization `json:"organizations"`
 }

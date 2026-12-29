@@ -57,6 +57,7 @@ var ErrUnauthenticated = errors.New("not signed in")
 
 // Options are the inputs of a Service.
 type Options struct {
+	Mail         *accounts.MailConfig
 	Pool         *pgxpool.Pool
 	Logger       *slog.Logger
 	Issuer       string
@@ -137,7 +138,7 @@ func New(o Options) (*Service, error) {
 		return nil, errors.New("the account storage is incomplete")
 	}
 	s.store = store{backendStore: full, factors: s.firstFactors}
-	s.deletions = account.NewDeletions(o.Pool, o.Logger)
+	s.deletions = account.NewDeletions(o.Pool, o.Logger, o.Mail != nil)
 	if s.accounts, err = s.service(app.Hostname()); err != nil {
 		return nil, fmt.Errorf("configure the accounts: %w", err)
 	}
@@ -180,7 +181,13 @@ func (s *Service) service(host string) (*accounts.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("personal keys: %w", err)
 	}
-	svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: s.deletions.Cleanup})
+	if s.o.Mail != nil {
+		svc, err = svc.WithMail(*s.o.Mail)
+		if err != nil {
+			return nil, fmt.Errorf("account mail: %w", err)
+		}
+	}
+	svc, err = svc.WithDeletion(accounts.DeletionConfig{Check: s.deletions.Check, Cleanup: s.deletions.Cleanup})
 	if err != nil {
 		return nil, fmt.Errorf("deletion: %w", err)
 	}
@@ -345,7 +352,7 @@ func (s *Service) Authenticate(r *http.Request) (User, error) {
 }
 
 // Impact returns what the deletion of an account does to the organizations of the person.
-func (s *Service) Impact(ctx context.Context, id uuid.UUID) ([]account.Affected, error) {
+func (s *Service) Impact(ctx context.Context, id uuid.UUID) ([]account.Affected, bool, error) {
 	return s.deletions.Impact(ctx, id)
 }
 

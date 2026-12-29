@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	accounts "github.com/ostendorf-cloud/accounts-go"
+
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
@@ -108,12 +110,21 @@ func TestAddressChanges(t *testing.T) {
 	t.Parallel()
 	const renamed = "ada.new@example.com"
 	f := newFixture(t)
+	m := f.enableMail(t)
 	f.handler = f.build(ada, grace, renamed)
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	f.stub.SetClaims(claims(ada))
+	p.verify(t, m)
+	p.requestDeletion(t, []uuid.UUID{p.org}, 202)
+	old := m.link(t, accounts.DeletionConfirmation)
 
 	moved := claims(ada)
 	moved["email"] = renamed
 	again := f.signInWith(t, moved)
+	want(t, f.post(t, jar{}, previewPath, old), 400)
+	if !decode[gen.DeletionImpact](t, again.send(t, http.MethodGet, "/v1/me/deletion-impact", nil), 200).AddressConfirmationRequired {
+		t.Fatal("new address already confirmed")
+	}
 	if me := decode[gen.Me](t, again.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK); *me.Email != renamed || again.org != p.org {
 		t.Errorf("after the change = %s in %s", *me.Email, again.org)
 	}

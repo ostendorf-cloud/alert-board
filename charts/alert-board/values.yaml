@@ -27,6 +27,21 @@ oidcClientId: ""
 oidcName: ""
 # -- Set keycloak for a Keycloak realm. Leave empty for automatic detection.
 oidcIcon: ""
+
+# -- SMTP relay hostname. Leave empty to delete after fresh sign-in. For a private relay add its address and port to aiEgressRules when egress is restricted.
+smtpHost: ""
+# -- TCP port of the SMTP relay.
+smtpPort: 587
+# -- Upgrade with starttls or start with tls.
+smtpTls: starttls
+# -- Sender address, optionally with a display name. Required with smtpHost.
+smtpFrom: ""
+# -- Existing Secret for SMTP login. Leave empty for a relay without authentication.
+smtpSecretName: ""
+# -- Username key in the SMTP Secret.
+smtpUserKey: user
+# -- Password key in the SMTP Secret.
+smtpPasswordKey: password
 # -- Domain that passkeys belong to (`API_WEBAUTHN_RP_ID`): the host of `appUrl` or a domain above it. Empty means the host of `appUrl`. A changed domain makes every existing passkey useless.
 webauthnRpId: ""
 # -- E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required.

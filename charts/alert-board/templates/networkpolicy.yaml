@@ -35,6 +35,9 @@ spec:
             cidr: "2000::/3"
       ports:
         - { protocol: TCP, port: 443 }
+        {{- if and .Values.smtpHost (ne (int .Values.smtpPort) 443) }}
+        - { protocol: TCP, port: {{ .Values.smtpPort }} }
+        {{- end }}
     {{- with .Values.aiEgressRules }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

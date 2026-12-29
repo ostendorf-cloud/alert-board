@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	accounts "github.com/ostendorf-cloud/accounts-go"
+)
+
+const (
+	previewPath = "/v1/account-deletions/preview"
+	confirmPath = "/v1/account-deletions/confirm"
+)
+
+type mailbox struct {
+	messages   []accounts.Message
+	full, fail bool
+}
+
+func (m *mailbox) Send(_ context.Context, msg accounts.Message) error {
+	if msg.Purpose == accounts.NewSignIn {
+		return nil
+	}
+	if m.fail {
+		return errors.New("delivery failed")
+	}
+	m.messages = append(m.messages, msg)
+	return nil
+}
+
+func (f *fixture) enableMail(t *testing.T) *mailbox {
+	t.Helper()
+	m := &mailbox{}
+	f.mail = &accounts.MailConfig{Mail: m, Submit: func(run func(context.Context)) bool {
+		if m.full {
+			return false
+		}
+		run(t.Context())
+		return true
+	}}
+	f.handler = f.build(ada, grace)
+	return m
+}
+
+func (m *mailbox) link(t *testing.T, purpose accounts.MailPurpose) map[string]string {
+	t.Helper()
+	if len(m.messages) == 0 || m.messages[len(m.messages)-1].Purpose != purpose {
+		t.Fatalf("missing mail for %s", purpose)
+	}
+	return map[string]string{"token": m.messages[len(m.messages)-1].Token}
+}
+
+func (p *person) verify(t *testing.T, m *mailbox) {
+	t.Helper()
+	want(t, p.f.post(t, p.jar, "/v1/accounts/current/email-confirmation", nil), http.StatusAccepted)
+	want(t, p.f.post(t, jar{}, "/v1/email-confirmations/confirm", m.link(t, accounts.Confirmation)), http.StatusNoContent)
+}
+
+func (p *person) requestDeletion(t *testing.T, ids []uuid.UUID, status int) map[string]string {
+	t.Helper()
+	rec := p.f.post(t, p.jar, deletionPath, map[string]any{"challenge": p.proof(t, deletionStart, nil), "organization_ids": ids})
+	want(t, rec, status)
+	if status == 202 {
+		return decode[map[string]string](t, rec, status)
+	}
+	got := decode[struct{ Reason string }](t, rec, status)
+	return map[string]string{"reason": got.Reason}
+}
+
+func TestMailDeletion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := f.enableMail(t)
+	p := f.signIn(t, ada)
+	key := p.key(t)
+	ids := []uuid.UUID{p.org}
+	if got := p.requestDeletion(t, ids, 409); got["reason"] != "address_unconfirmed" || len(m.messages) != 0 {
+		t.Fatal("unconfirmed address was not refused")
+	}
+	p.verify(t, m)
+	if p.requestDeletion(t, ids, 202)["status"] != "confirmation_pending" {
+		t.Fatal("expected a pending link")
+	}
+	first := m.link(t, accounts.DeletionConfirmation)
+	want(t, f.post(t, jar{}, previewPath, first), 200)
+	want(t, f.send(t, call{method: http.MethodGet, path: p.path("alerts"), bearer: key.Secret}), 200)
+	want(t, f.browse(t, p.jar, http.MethodDelete, deletionPath, nil), 204)
+	want(t, f.post(t, jar{}, confirmPath, first), 400)
+	p.requestDeletion(t, ids, 202)
+	old := m.link(t, accounts.DeletionConfirmation)
+	p.requestDeletion(t, ids, 202)
+	want(t, f.post(t, jar{}, confirmPath, old), 400)
+	current := m.link(t, accounts.DeletionConfirmation)
+	if p.requestDeletion(t, []uuid.UUID{}, 409)["reason"] != "organizations_changed" {
+		t.Fatal("missing consent")
+	}
+	want(t, f.post(t, jar{}, previewPath, current), 200)
+	other := f.signIn(t, grace)
+	other.join(t, p, "member")
+	if got := decode[struct{ Reason string }](t, f.post(t, jar{}, confirmPath, current), 409); got.Reason != "last_owner" {
+		t.Fatal("expected last_owner")
+	}
+	f.stub.SetClaims(claims(ada))
+	if p.requestDeletion(t, ids, 409)["reason"] != "last_owner" {
+		t.Fatal("last owner can delete")
+	}
+	other.leave(t, p.org)
+	want(t, f.post(t, other.jar, confirmPath, current), 202)
+	want(t, other.send(t, http.MethodGet, "/v1/me", nil), 200)
+	want(t, p.send(t, http.MethodGet, "/v1/me", nil), 401)
+	want(t, f.post(t, jar{}, confirmPath, current), 400)
+	if err := f.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.link(t, accounts.DeletionCompleted)
+}
+
+func TestMailFailure(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := f.enableMail(t)
+	p := f.signIn(t, ada)
+	p.verify(t, m)
+	ids := []uuid.UUID{p.org}
+	p.requestDeletion(t, ids, 202)
+	expired := m.link(t, accounts.DeletionConfirmation)
+	f.clock.Advance(31 * time.Minute)
+	want(t, f.post(t, jar{}, confirmPath, expired), 400)
+	f.clock.Advance(-31 * time.Minute)
+	p.requestDeletion(t, ids, 202)
+	old := m.link(t, accounts.DeletionConfirmation)
+	m.full = true
+	p.requestDeletion(t, ids, 429)
+	want(t, f.post(t, jar{}, previewPath, old), 400)
+	m.full = false
+	m.fail = true
+	p.requestDeletion(t, ids, 202)
+	want(t, p.send(t, http.MethodGet, "/v1/me", nil), 200)
+}
+
+func TestMailOwnersLeaveAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	m := f.enableMail(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	b.join(t, a, "owner")
+	links := make([]map[string]string, 2)
+	for i, p := range []*person{a, b} {
+		f.stub.SetClaims(claims([]string{ada, grace}[i]))
+		p.verify(t, m)
+		ids := []uuid.UUID{}
+		if p == b {
+			ids = append(ids, b.org)
+		}
+		p.requestDeletion(t, ids, 202)
+		links[i] = m.link(t, accounts.DeletionConfirmation)
+	}
+	results := make(chan int, 2)
+	for _, link := range links {
+		go func() { results <- f.post(t, jar{}, confirmPath, link).Code }()
+	}
+	x, y := <-results, <-results
+	if (x != 202 || y != 409) && (x != 409 || y != 202) {
+		t.Fatalf("confirmation statuses %d %d", x, y)
+	}
+	if err := f.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "SELECT count(*) FROM organizations WHERE id=$1", a.org) != 1 {
+		t.Fatal("shared organization was removed")
+	}
+}
+
+func TestNewMemberBeforeCleanup(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	other, p := f.signIn(t, grace), f.signIn(t, ada)
+	p.requestDeletion(t, []uuid.UUID{p.org}, 202)
+	other.join(t, p, "member")
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- f.auth.Clean(t.Context()) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	want(t, other.send(t, http.MethodGet, p.path("alerts"), nil), 200)
+}
+
+func TestMailRouteAdmission(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	for _, path := range []string{previewPath, confirmPath, "/v1/email-confirmations/confirm"} {
+		for _, req := range []call{{method: http.MethodPost, path: path, origin: "https://other.example.org"}, {method: http.MethodPost, path: path, origin: appURL, bearer: "invalid"}} {
+			want(t, f.send(t, req), 403)
+		}
+	}
+}

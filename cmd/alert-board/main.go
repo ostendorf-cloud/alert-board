@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/heartbeat"
 	"github.com/ostendorf-cloud/alert-board/internal/httpserver"
 	"github.com/ostendorf-cloud/alert-board/internal/judge"
+	"github.com/ostendorf-cloud/alert-board/internal/mail"
 	"github.com/ostendorf-cloud/alert-board/internal/metrics"
 	"github.com/ostendorf-cloud/alert-board/internal/notify"
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
@@ -179,7 +180,9 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		return err
 	}
 
+	relay := mail.New(service.SMTP, service.AppURL, logger)
 	signIn, err := auth.New(auth.Options{
+		Mail: relay.Config(),
 		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
 		ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL, RelyingParty: service.RelyingParty,
 		TOTPKey: service.TOTPKey, SessionTTL: service.SessionTTL, TrustedProxyHeader: service.TrustedProxyHeader,
@@ -230,6 +233,11 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	}
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
+	if service.SMTP.Host != "" {
+		for range 3 {
+			jobs.Go(func() { relay.Run(background) })
+		}
+	}
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() { signIn.Run(background, accountInterval) })
 	jobs.Go(func() {

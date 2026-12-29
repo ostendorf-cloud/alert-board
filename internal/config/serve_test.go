@@ -238,3 +238,45 @@ func TestProviderPresentation(t *testing.T) {
 		})
 	}
 }
+
+func TestSMTP(t *testing.T) {
+	t.Parallel()
+	env := complete()
+	env["API_SMTP_HOST"] = "relay.example.org"
+	env["API_SMTP_FROM"] = "notify@example.org"
+	got, err := load(env)
+	if err != nil || got.SMTP.Port != "587" || got.SMTP.TLS != "starttls" || got.SMTP.From.Name != "Alert Board" {
+		t.Fatalf("incorrect defaults: %v", err)
+	}
+	for _, tc := range []struct{ name, value string }{
+		{"HOST", ""}, {"HOST", "relay:25"}, {"PORT", "0"}, {"PORT", "65536"}, {"PORT", "invalid"}, {"TLS", "none"}, {"USER", "alone"}, {"PASSWORD", "alone"}, {"PASSWORD_FILE", "/missing/private"}, {"FROM", ""}, {"FROM", "A <a@example.org>, B <b@example.org>"}, {"FROM", "A\nB <a@example.org>"}, {"FROM", "=?UTF-8?Q?bad=0Aname?= <a@example.org>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			values := maps.Clone(env)
+			values["API_SMTP_"+tc.name] = tc.value
+			_, err := load(values)
+			if err == nil || !strings.Contains(err.Error(), "API_SMTP_") || len(tc.value) > 2 && strings.Contains(err.Error(), tc.value) {
+				t.Fatal("expected a safe SMTP settings error")
+			}
+		})
+	}
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("sample\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := maps.Clone(env)
+	settings["API_SMTP_PASSWORD_FILE"] = file
+	settings["API_SMTP_USER"] = "test"
+	settings["API_SMTP_TLS"] = "tls"
+	settings["API_SMTP_PORT"] = "465"
+	settings["API_SMTP_FROM"] = "Büro <notify@example.org>"
+	got, err = load(settings)
+	if err != nil || got.SMTP.Password != "sample" || got.SMTP.From.Name != "Büro" {
+		t.Fatal("file configuration failed")
+	}
+	settings["API_SMTP_PASSWORD"] = "duplicate"
+	if _, err := load(settings); err == nil {
+		t.Fatal("accepted two password sources")
+	}
+}

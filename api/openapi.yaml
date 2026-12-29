@@ -1524,6 +1524,28 @@ paths:
         '500':
           $ref: "#/components/responses/SharedError"
   /v1/accounts/current/deletion:
+    get:
+      tags: [accounts]
+      operationId: getDeletion
+      summary: Read the deletion state
+      description: Tells before a request whether deletion needs an email link and whether a live link is waiting.
+      security:
+        - SharedSession: []
+      responses:
+        '200':
+          description: Current deletion state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeletionStatus'
+        '401':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '404':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
     post:
       tags: [accounts]
       operationId: deleteAccount
@@ -1544,30 +1566,189 @@ paths:
               $ref: "#/components/schemas/ConfirmedDeletion"
       responses:
         '202':
-          description: Account disabled and cleanup pending.
+          description: Read status. The link is queued or the account is disabled and cleanup is pending.
           headers:
             Set-Cookie:
-              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              description: Only for accepted. Clear both Lax cookies with Max-Age=0 and past Expires.
               schema:
                 type: string
-        '409':
-          $ref: "#/components/responses/SharedError"
-        '404':
-          $ref: "#/components/responses/SharedError"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeletionResult'
         '400':
-          $ref: "#/components/responses/SharedError"
-        '413':
-          $ref: "#/components/responses/SharedError"
-        '415':
-          $ref: "#/components/responses/SharedError"
-        '429':
-          $ref: "#/components/responses/SharedError"
+          $ref: '#/components/responses/SharedError'
         '401':
-          $ref: "#/components/responses/SharedError"
+          $ref: '#/components/responses/SharedError'
         '403':
-          $ref: "#/components/responses/SharedError"
+          $ref: '#/components/responses/SharedError'
+        '404':
+          $ref: '#/components/responses/SharedError'
+        '409':
+          $ref: '#/components/responses/DeletionRefused'
+        '413':
+          $ref: '#/components/responses/SharedError'
+        '415':
+          $ref: '#/components/responses/SharedError'
+        '429':
+          $ref: '#/components/responses/SharedError'
         '500':
-          $ref: "#/components/responses/SharedError"
+          $ref: '#/components/responses/SharedError'
+    delete:
+      tags: [accounts]
+      operationId: withdrawDeletion
+      summary: Withdraw a deletion request
+      description: Invalidate the emailed link. Repeating the call or calling it without a live link also returns 204. An accepted deletion cannot be withdrawn.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: '#/components/parameters/SharedOrigin'
+      responses:
+        '204':
+          description: No link is live.
+        '401':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '404':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
+  /v1/account-deletions/preview:
+    post:
+      tags: [accounts]
+      operationId: previewDeletion
+      summary: Check a deletion link
+      description: Name the account behind the link without spending it. Needs no session. Wrong, expired, withdrawn, replaced and spent links all return 400.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SharedOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedConfirmEmailInput'
+            example: {token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '200':
+          description: The link is live.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeletionPreview'
+        '400':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '404':
+          $ref: '#/components/responses/SharedError'
+        '413':
+          $ref: '#/components/responses/SharedError'
+        '415':
+          $ref: '#/components/responses/SharedError'
+        '429':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
+  /v1/account-deletions/confirm:
+    post:
+      tags: [accounts]
+      operationId: confirmDeletion
+      summary: Confirm account deletion
+      description: Post after an explicit click and never on page load. Disables the account behind the link, whatever session the browser holds. Unusable links return 400. After 409 the link stays valid until it expires.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SharedOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedConfirmEmailInput'
+            example: {token: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA}
+      responses:
+        '202':
+          description: Account disabled and cleanup pending. No cookies change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedDeletionResult'
+        '400':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '404':
+          $ref: '#/components/responses/SharedError'
+        '409':
+          $ref: '#/components/responses/DeletionRefused'
+        '413':
+          $ref: '#/components/responses/SharedError'
+        '415':
+          $ref: '#/components/responses/SharedError'
+        '429':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
+  /v1/accounts/current/email-confirmation:
+    post:
+      tags: [accounts]
+      operationId: requestEmailConfirmation
+      summary: Request address confirmation
+      description: Use only the current session address. Send an empty body.
+      security:
+        - SharedSession: []
+          SharedCSRF: []
+          SharedProof: []
+      parameters:
+        - $ref: '#/components/parameters/SharedOrigin'
+      responses:
+        '202':
+          description: Request accepted.
+        '400':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '413':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
+        '401':
+          $ref: '#/components/responses/SharedError'
+        '429':
+          $ref: '#/components/responses/SharedError'
+  /v1/email-confirmations/confirm:
+    post:
+      tags: [accounts]
+      operationId: confirmEmail
+      summary: Confirm a mailbox
+      description: Consume a confirmation link without a session. Invalid links return 400.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SharedOrigin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SharedConfirmEmailInput'
+      responses:
+        '204':
+          description: Link consumed.
+        '400':
+          $ref: '#/components/responses/SharedError'
+        '403':
+          $ref: '#/components/responses/SharedError'
+        '413':
+          $ref: '#/components/responses/SharedError'
+        '500':
+          $ref: '#/components/responses/SharedError'
+        '415':
+          $ref: '#/components/responses/SharedError'
+        '429':
+          $ref: '#/components/responses/SharedError'
   /v1/accounts/current/deletion/passkeys/begin:
     post:
       tags: [accounts]
@@ -3002,6 +3183,18 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    DeletionRefused:
+      description: Check the address and organization list again before retrying.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/SharedProblem"
+              - type: object
+                required: [code, reason]
+                properties:
+                  code: { type: string, enum: [deletion_refused], example: deletion_refused }
+                  reason: { type: string, enum: [last_owner, organizations_changed, address_unconfirmed], example: last_owner }
     SharedError:
       description: |
         400 invalid input, 401 invalid credentials or session, 403 forbidden,
@@ -3140,26 +3333,34 @@ components:
     DeletionImpact:
       type: object
       description: What happens to each organization of a person who deletes the account.
-      required: [organizations]
+      required: [organizations, address_confirmation_required]
       properties:
+        address_confirmation_required:
+          type: boolean
+          description: Confirm the address before requesting deletion.
+          example: false
         organizations:
           type: array
           description: Every organization of the person, in the order of the ID.
           items: { $ref: "#/components/schemas/AffectedOrganization" }
     AffectedOrganization:
       type: object
-      required: [id, name, deleted, other_members]
+      required: [id, name, deleted, blocking, other_members]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
         deleted:
           type: boolean
-          description: Nobody else owns it, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
+          description: It has no other active member, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
           example: true
+        blocking:
+          type: boolean
+          description: Other members need another owner before the account can be deleted.
+          example: false
         other_members:
           type: integer
           format: int64
-          description: The other people in it. They lose it when it is deleted.
+          description: Number of other active members.
           example: 0
     ConfirmedDeletion:
       type: object
@@ -3766,6 +3967,48 @@ components:
       type: string
       pattern: '^[A-Za-z0-9_-]{43}$'
       example: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    SharedDeletionStatus:
+      type: object
+      required: [email_confirmation_required, pending]
+      properties:
+        email_confirmation_required:
+          type: boolean
+          description: False when mail is off or the address is unconfirmed. With mail enabled, confirm the address before requesting deletion.
+          example: true
+        pending:
+          type: boolean
+          description: True while an emailed link can still confirm.
+          example: false
+    SharedDeletionResult:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [confirmation_pending, accepted]
+          description: The account stays usable while confirmation_pending. It is disabled once accepted.
+          example: confirmation_pending
+    SharedDeletionPreview:
+      type: object
+      required: [email, expires_at]
+      properties:
+        email:
+          type: string
+          example: reader@example.org
+        expires_at:
+          type: string
+          format: date-time
+          example: '2030-01-01T00:30:00Z'
+    SharedConfirmEmailInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 43
+          maxLength: 43
+          example: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
     SharedProblem:
       description: Clients branch on code. Detail is for display.
       type: object
@@ -3776,7 +4019,7 @@ components:
           example: 401
         code:
           type: string
-          enum: [invalid, unauthorized, forbidden, fresh_authentication_required, missing, method, conflict, large, media, limited, internal, oidc_stale, oidc_failed, oidc_refused, invitation_invalid, invitation_expired, invitation_revoked, invitation_exhausted, invitation_mismatch, invitation_confirmation]
+          enum: [invalid, unauthorized, forbidden, fresh_authentication_required, missing, method, conflict, large, media, limited, internal, oidc_stale, oidc_failed, oidc_refused, deletion_refused, invitation_invalid, invitation_expired, invitation_revoked, invitation_exhausted, invitation_mismatch, invitation_confirmation]
           example: unauthorized
         detail:
           type: string

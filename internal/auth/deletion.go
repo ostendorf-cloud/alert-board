@@ -16,20 +16,10 @@ import (
 
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/alert-board/internal/account"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
-
-// statusWriter remembers the status of an answer.
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(status int) {
-	w.status = status
-	w.ResponseWriter.WriteHeader(status)
-}
 
 // confirmDeletion takes the last request of a deletion. Next to the proof of the library it needs the
 // ID of every organization that is deleted with the account.
@@ -62,17 +52,16 @@ func (s *Service) confirmDeletion(shared http.Handler) http.HandlerFunc {
 			s.refuse(w, r, "read the proof", err)
 			return
 		}
-		err = s.deletions.Confirm(r.Context(), user.ID, organizations, func() bool { //nolint:contextcheck // The request carries it.
-			forward := r.Clone(r.Context())
-			forward.Body, forward.ContentLength = io.NopCloser(bytes.NewReader(proof)), int64(len(proof))
-			answer := &statusWriter{ResponseWriter: w}
-			shared.ServeHTTP(answer, forward)
-			return answer.status >= http.StatusOK && answer.status < http.StatusMultipleChoices
-		})
-		if err != nil {
-			s.refuse(w, r, "confirm the deletion", err)
-			return
-		}
+		forward := r.Clone(account.WithConfirmation(r.Context(), organizations))
+		forward.Body, forward.ContentLength = io.NopCloser(bytes.NewReader(proof)), int64(len(proof))
+		s.deletionHandler(shared).ServeHTTP(w, forward)
+	}
+}
+
+// A pending link can also return 202. An extra cleanup pass then finds no accepted deletion.
+func (s *Service) deletionHandler(shared http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		shared.ServeHTTP(w, r)
 		select {
 		case s.wake <- struct{}{}:
 		default:

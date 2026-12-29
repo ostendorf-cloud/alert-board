@@ -43,6 +43,7 @@ type Database struct {
 
 // Service holds the settings that only the server needs.
 type Service struct {
+	SMTP     SMTP
 	Database Database
 	// PublicURL is the address of the API, without a path or a final slash.
 	PublicURL string
@@ -304,6 +305,7 @@ func (r *reader) web(name string) *url.URL {
 func LoadService(getenv Getenv) (Service, error) {
 	r := &reader{getenv: getenv}
 	s := Service{
+		SMTP:                r.smtp(),
 		Database:            r.database(),
 		OIDCClientID:        r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:    r.secret("OIDC_CLIENT_SECRET"),

@@ -8,7 +8,7 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 )
 
-// backendStore is what the board needs from the storage of accounts-go. Mail, invitations and the
+// backendStore is what the board needs from the storage of accounts-go. Invitations and the
 // import of Microsoft accounts are left out, so the library cannot switch them on.
 type backendStore interface {
 	accounts.TOTPStore
@@ -16,6 +16,7 @@ type backendStore interface {
 	accounts.APIKeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.MailStore
 	accounts.ProfileStore
 	accounts.ProfileIdentityStore
 }

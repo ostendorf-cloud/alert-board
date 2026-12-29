@@ -140,7 +140,7 @@ func contract(t *testing.T) []route {
 
 // open reports whether a route works without a session.
 func open(r route) bool {
-	return r.path == "/v1/sign-in-methods" || strings.HasPrefix(r.path, "/v1/oidc/") ||
+	return r.path == "/v1/email-confirmations/confirm" || strings.HasPrefix(r.path, "/v1/account-deletions/") || r.path == "/v1/sign-in-methods" || strings.HasPrefix(r.path, "/v1/oidc/") ||
 		r.path == "/v1/accounts" || (strings.HasPrefix(r.path, "/v1/sessions") && r.path != "/v1/sessions/current") ||
 		strings.HasPrefix(r.path, "/v1/pings/") || strings.HasPrefix(r.path, "/v1/intake/")
 }
