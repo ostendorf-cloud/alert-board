@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { createHash } from 'node:crypto'
 import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.describe('channels and tokens', () => {
@@ -108,6 +107,13 @@ test.describe('organization model', () => {
     await page.getByRole('button', { name: 'Save model' }).click()
     await expect(key).toHaveValue('')
     await expect(page.getByText(/These fields may contain personal data/)).toBeVisible()
+    await key.fill('replacement')
+    await page.getByRole('button', { name: 'Save model' }).press('Enter')
+    await expect(key).toHaveValue('')
+    await expect(page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')).toHaveText(
+      'Settings updated.',
+    )
+    await expectNoSidewaysScroll(page)
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Enable sorting' }).click()
     await expect(page.getByText('Sorting is on.')).toBeVisible()
@@ -115,7 +121,8 @@ test.describe('organization model', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
     await expect(page.getByText('Sorting is off.')).toBeVisible()
   })
-  test('changing the declared address clears its country and blocks both draft actions', async ({ page }) => {
+  test('draft actions require a manual country and a valid address', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
     await page.emulateMedia({ colorScheme: 'dark' })
     const endpoint = 'https://model.example.org/v1'
     await page.route('**/model-settings', (route) =>
@@ -132,9 +139,6 @@ test.describe('organization model', () => {
           shared_name: 'Sample',
           shared_recipient: 'Provider',
           shared_country: 'DE',
-          shared_endpoint_fingerprint: createHash('sha256')
-            .update('openai\n' + endpoint)
-            .digest('hex'),
         },
       }),
     )
@@ -148,22 +152,50 @@ test.describe('organization model', () => {
     const country = page.getByRole('combobox', { name: /Processing country/ })
     const address = page.getByLabel('Provider URL')
     await expect(country).toHaveValue('')
-    await address.fill(endpoint + '/')
-    await expect(country).toHaveValue('DE')
-    await address.fill('https://model.example.org/other')
+    await address.fill(endpoint)
     await expect(country).toHaveValue('')
     await page.getByLabel('Model name').fill('sample')
-    await page.getByLabel('API key', { exact: true }).fill('test-credential')
-    await page.getByRole('button', { name: 'Test draft' }).click()
-    await expect(country).toHaveAccessibleDescription('Choose the country where the provider processes data.')
-    await page.getByRole('button', { name: 'Save model' }).click()
-    await expect(country).toHaveAttribute('aria-invalid', 'true')
-    expect(writes).toBe(0)
+    const key = page.getByLabel('API key', { exact: true })
+    await key.fill('test-credential')
+    const testDraft = page.getByRole('button', { name: 'Test draft' })
+    const saveModel = page.getByRole('button', { name: 'Save model' })
+    for (const action of [testDraft, saveModel]) {
+      await action.press('Enter')
+      await expect(country).toBeFocused()
+      await expect(country).toHaveAccessibleDescription(
+        'Choose the country where the provider processes data.',
+      )
+      expect(writes).toBe(0)
+    }
+
+    await country.press('Tab')
+    await expect(address).toBeFocused()
+    await address.clear()
     await country.selectOption({ label: 'France' })
-    await page.getByRole('button', { name: 'Test draft' }).click()
+    await address.pressSequentially(endpoint)
+    await expect(country).toHaveValue('FR')
+
+    for (const invalid of ['https://model.example.org/%ZZ', endpoint + '/' + 'é'.repeat(1024)]) {
+      await address.fill(invalid)
+      await key.fill('test-credential')
+      for (const action of [testDraft, saveModel]) {
+        await action.press('Enter')
+        await expect(address).toBeFocused()
+        await expect(address).toHaveAccessibleDescription(
+          'Enter a public HTTPS base URL without credentials or query parameters.',
+        )
+        expect(writes).toBe(0)
+      }
+    }
+
+    await address.fill(endpoint)
+    await expect(country).toHaveValue('FR')
+    await key.fill('test-credential')
+    await expectNoSidewaysScroll(page)
+    await testDraft.press('Enter')
     const result = page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')
     await expect(result).toHaveText('The provider rejected the key.')
-    await page.getByRole('button', { name: 'Test draft' }).press('Enter')
+    await testDraft.press('Enter')
     await expect(result).toContainText('Check the provider URL and model name.')
     expect(writes).toBe(2)
   })

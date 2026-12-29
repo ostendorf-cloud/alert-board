@@ -3261,10 +3261,6 @@ components:
         shared_name: { type: string }
         shared_recipient: { type: string }
         shared_country: { type: string }
-        shared_endpoint_fingerprint:
-          type: string
-          pattern: "^[a-f0-9]{64}$"
-          description: For eligible owners editing their own model, SHA-256 in hexadecimal of the shared protocol, a newline, and the HTTPS base URL without trailing slashes. Used to match the shared country without publishing the base URL.
         own_saved: { type: boolean }
         enabled: { type: boolean }
         source: { type: string, enum: [none, operator, own] }

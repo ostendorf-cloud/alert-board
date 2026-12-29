@@ -4,7 +4,6 @@ package httpserver_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,10 +43,6 @@ func TestModelSettings(t *testing.T) {
 	}
 	recorder := &syntheticRecorder{}
 	f.models = &judge.Models{Locks: locks, Pool: f.pool, Config: ai.Config{AllowOwn: true, Executor: recorder}, Store: ai.Postgres{Pool: f.pool}, Key: ai.NewSecret(strings.Repeat("x", 32))}
-	const sharedEndpoint = "https://shared.example.org/v1"
-	f.models.Config.Operator = &ai.Credentials{Model: ai.Model{Provider: ai.OpenAI, Endpoint: sharedEndpoint + "/", Name: "shared"}}
-	f.models.Policy.ProviderName = "Shared provider"
-	f.models.Policy.ProviderCountry = "DE"
 	f.handler = f.build(ada, grace)
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	path := a.path("model-settings")
@@ -82,12 +77,8 @@ func TestModelSettings(t *testing.T) {
 	}
 	want(t, a.send(t, http.MethodPut, path, draft), 204)
 	v := get()
-	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte("openai\n"+sharedEndpoint)))
-	if v.SharedEndpointFingerprint == nil || *v.SharedEndpointFingerprint != fingerprint || v.SharedCountry == nil || *v.SharedCountry != "DE" {
-		t.Fatal("owner did not get the matched operator declaration")
-	}
 	member := decode[gen.ModelSettings](t, b.send(t, http.MethodGet, path, nil), 200)
-	if member.Edit || member.Endpoint != nil || member.SharedEndpointFingerprint != nil || !member.HasKey {
+	if member.Edit || member.Endpoint != nil || !member.HasKey {
 		t.Fatal("member saw owner controls or private endpoint")
 	}
 	if !v.HasKey || v.Enabled || v.Selection == nil || v.Source != "own" {

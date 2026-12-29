@@ -29,13 +29,15 @@ const countryOptions = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label, locale.value))
 })
 const countryCodes = new Set(Object.keys(countries))
+const utf8 = new TextEncoder()
 const retained = computed(
   () => own.value?.has_key && own.value.endpoint === draft.endpoint && own.value.protocol === draft.protocol,
 )
 
 function providerURL(value: string) {
   if (
-    value.length > 2048 ||
+    utf8.encode(value).length > 2048 ||
+    /%(?![\da-f]{2})/i.test(value) ||
     !/^https:\/\/[^/]+(?:\/|$)/.test(value) ||
     /^https:\/\/[^/]*(@|:(?:\/|$))/.test(value) ||
     /[\s?#\\]/.test(value) ||
@@ -53,14 +55,16 @@ const errors = computed(() => ({
   country: !countryCodes.has(country.value) && t('model.countryRequired'),
   endpoint: !endpoint.value && t('model.address'),
   name:
-    (!draft.name.trim() || new TextEncoder().encode(draft.name).length > 256 || draft.name.includes('\0')) &&
+    (!draft.name.trim() || utf8.encode(draft.name).length > 256 || draft.name.includes('\0')) &&
     t('model.nameRequired'),
   key: key.value
     ? !/^[!-~]{1,8192}$/.test(key.value) && t('model.keyInvalid')
     : !retained.value && t('model.required'),
 }))
 
+let resetting = false
 function reset() {
+  resetting = true
   draft.protocol = own.value?.protocol === 'claude' ? 'claude' : 'openai'
   draft.endpoint = own.value?.endpoint ?? ''
   draft.name = own.value?.name ?? ''
@@ -68,6 +72,7 @@ function reset() {
   key.value = ''
   attempted.value = false
   confirming.value = false
+  resetting = false
 }
 watch(
   [
@@ -83,39 +88,16 @@ if (panelActive)
     if (!active) confirming.value = false
   })
 
-watch([() => draft.endpoint, () => draft.protocol], async ([address, protocol], [previous], onCleanup) => {
+watch([() => draft.endpoint, () => draft.protocol], () => {
   key.value = ''
-  if (address === own.value?.endpoint && protocol === own.value?.protocol)
-    country.value = own.value?.country ?? ''
-  else if (providerURL(previous)) country.value = ''
-  const declared = view.value?.shared_country
-  const fingerprint = view.value?.shared_endpoint_fingerprint
-  if (
-    country.value ||
-    !endpoint.value ||
-    !declared ||
-    !countryCodes.has(declared) ||
-    !fingerprint ||
-    !crypto.subtle
-  )
-    return
-
-  let current = true
-  onCleanup(() => {
-    current = false
-  })
-  const input = new TextEncoder().encode(protocol + '\n' + address.replace(/\/+$/, ''))
-  const bytes = await crypto.subtle.digest('SHA-256', input)
-  const hex = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
-  if (
-    current &&
-    !country.value &&
-    fingerprint === view.value?.shared_endpoint_fingerprint &&
-    hex === fingerprint
-  )
-    country.value = declared
 })
-watch([draft, country, key], clearStatus, { deep: true, flush: 'sync' })
+watch(
+  [draft, country, key],
+  () => {
+    if (!resetting) clearStatus()
+  },
+  { deep: true, flush: 'sync' },
+)
 
 async function submit(check: boolean) {
   attempted.value = true
@@ -169,21 +151,21 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
       </div>
       <section v-else-if="view" :aria-labelledby="id" class="space-y-4 [overflow-wrap:anywhere]">
         <header>
-          <h2 :id="id" class="text-xl font-semibold">{{ t('model.title') }}</h2>
+          <h2 :id="id">{{ t('model.title') }}</h2>
           <p>{{ t('model.organization') }} · {{ name }}</p>
           <p>{{ view.edit ? t('model.editor') : t('model.viewer') }}</p>
         </header>
         <p>{{ t('model.precedence') }}</p>
         <div class="grid gap-4 md:grid-cols-2">
-          <div class="space-y-2 rounded-lg border p-4">
-            <h3 class="font-semibold">{{ t('model.operator') }}</h3>
+          <div class="space-y-2">
+            <h3>{{ t('model.operator') }}</h3>
             <p v-if="view.shared_eligible">
               {{ view.shared_recipient }} · {{ view.shared_country }} · {{ view.shared_name }}
             </p>
             <p v-else>{{ t('model.missing') }}</p>
           </div>
-          <div class="space-y-2 rounded-lg border p-4">
-            <h3 class="font-semibold">{{ t('model.own') }}</h3>
+          <div class="space-y-2">
+            <h3>{{ t('model.own') }}</h3>
             <p v-if="own">{{ own.name }}</p>
             <p v-else-if="view.own_saved">{{ t('model.unavailable') }}</p>
             <p v-else>{{ t('model.empty') }}</p>
@@ -206,7 +188,7 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
           </div>
         </div>
         <div class="space-y-2">
-          <h3 class="font-semibold">{{ t('model.current') }}</h3>
+          <h3>{{ t('model.current') }}</h3>
           <p v-if="view.recipient && view.country">
             {{ t('model.destination', { recipient: view.recipient, country: view.country }) }}
           </p>
@@ -233,8 +215,8 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
           <p v-if="view.edit && view.selection">{{ t('model.cost') }}</p>
         </div>
         <form v-if="view.edit && view.allow_own" novalidate @submit.prevent="submit(false)">
-          <fieldset :disabled="busy" class="min-w-0 space-y-4 rounded-lg border p-4">
-            <legend class="px-1 font-semibold">{{ t('model.draft') }}</legend>
+          <fieldset :disabled="busy" class="min-w-0 space-y-4">
+            <UiFieldLegend variant="legend">{{ t('model.draft') }}</UiFieldLegend>
             <div class="grid gap-4 md:grid-cols-2">
               <UiField>
                 <UiLabel :for="`${id}-country`">{{ t('model.country') }}</UiLabel>
