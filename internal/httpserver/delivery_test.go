@@ -18,10 +18,10 @@ func (p *person) switchMessages(t *testing.T, s gen.SourceSecret, on bool) {
 }
 
 // count returns the one number that a query reads.
-func (f *fixture) count(t *testing.T, query string) int {
+func (f *fixture) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int
-	if err := f.pool.QueryRow(t.Context(), query).Scan(&n); err != nil {
+	if err := f.pool.QueryRow(t.Context(), query, args...).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

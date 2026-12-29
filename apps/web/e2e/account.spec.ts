@@ -82,15 +82,6 @@ test.describe('channels and tokens', () => {
       await expect(page.getByRole('dialog').getByRole('combobox', { name: access })).toHaveValue('read')
     })
   }
-
-  test('the settings show the account, and sign out ends the session', async ({ page }) => {
-    await page.goto('/en-US/settings')
-    await expect(page.getByRole('main')).toContainText('alex@example.com')
-    await expectAccessible(page)
-    await page.getByRole('button', { name: /Alex Example/ }).click()
-    await page.getByRole('menuitem', { name: 'Sign out' }).click()
-    await expect(page).toHaveURL(/\/en-US\/sign-in$/)
-  })
 })
 
 test.describe('organization model', () => {

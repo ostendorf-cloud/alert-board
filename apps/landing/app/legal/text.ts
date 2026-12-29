@@ -25,9 +25,11 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Konto und Anmeldung',
       paragraphs: [
-        `Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, sodass der Dienst erfährt, dass Sie sich bei ${productName} anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen das Konto angelegt und zuletzt geändert wurde. Außerdem speichern wir eine Organisation und Ihre Mitgliedschaft darin.`, // spelling-ok: German text
-        'Für jede Anmeldung speichern wir eine Sitzung, von deren Schlüssel bei uns nur ein Hash steht, also ein Prüfwert, der den Schlüssel nicht enthält. Die Sitzung gilt standardmäßig 7 Tage. Der Server löscht sie, wenn Sie sich abmelden oder wenn sie nach ihrem Ende oder nach dem Streichen Ihrer Adresse von der Liste benutzt wird. Eine abgelaufene Sitzung, die niemand mehr benutzt, löscht er bei der nächsten Anmeldung einer beliebigen Person.',
-        'Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache. Sie gilt 10 Minuten. Der Server löscht den Eintrag, wenn er benutzt wird oder wenn nach seinem Ablauf jemand eine neue Anmeldung beginnt.',
+        `Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, sodass der Dienst erfährt, dass Sie sich bei ${productName} anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse und die Zeitpunkte, zu denen das Konto angelegt und zuletzt geändert wurde. Außerdem speichern wir eine Organisation und Ihre Mitgliedschaft darin.`, // spelling-ok: German text
+        'Ihren Anzeigenamen übernehmen wir bei der ersten Anmeldung vom Anmeldedienst. Sie können ihn ändern oder entfernen und ein Profilbild hochladen. Beides sehen nur Sie. Aus dem Bild entsteht eine neue, verkleinerte Datei, und die hochgeladene Datei speichern wir nicht.',
+        'Wenn Sie weitere Anmeldewege einrichten, speichern wir dafür Zugangsdaten: vom Passwort nur einen Hash, von einem Passkey den öffentlichen Schlüssel und seine Kennung, das Geheimnis einer Authenticator-App verschlüsselt und von Wiederherstellungscodes nur Hashes. Von einem persönlichen Schlüssel speichern wir einen Hash, seinen Namen und wann er angelegt und zuletzt benutzt wurde.',
+        'Für jede Anmeldung speichern wir eine Sitzung, von deren Schlüssel bei uns nur ein Hash steht, also ein Prüfwert, der den Schlüssel nicht enthält. Die Sitzung gilt standardmäßig 7 Tage. Sie endet, wenn Sie sich abmelden, Ihr Passwort ändern oder Ihr Konto löschen. Abgelaufene Sitzungen löscht der Server jede Minute.',
+        'Für eine begonnene Anmeldung speichern wir Prüfwerte und nach der Rückkehr vom Anmeldedienst Ihre E-Mail-Adresse und Kennung. Sie gilt 5 Minuten, danach löscht der Server auch diesen Eintrag innerhalb einer Minute.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen (Art. 6 Abs. 1 lit. b DSGVO) und um es vor fremdem Zugriff zu schützen (Art. 6 Abs. 1 lit. f DSGVO).',
       ],
     },
@@ -53,7 +55,15 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       paragraphs: [
         'Für Alerts, ihren Verlauf, Nachrichten und Einschätzungen gibt es keine automatische Löschfrist.',
         'Wenn Sie eine Quelle, einen Heartbeat, einen Kanal oder ein Repository entfernen oder einen Token widerrufen, wird der Eintrag nur als entfernt markiert. Bei einem entfernten Kanal löschen wir den Bot-Token, während Name und Chat-ID gespeichert bleiben.',
-        'Die App hat keine Funktion, ein Konto zu löschen. Wenden Sie sich dafür an den Verantwortlichen. Sicherungskopien enthalten gelöschte Daten noch, bis die Kopien ablaufen.',
+        'Sie können Ihr Konto in den Einstellungen selbst löschen. Damit verlieren Sie sofort den Zugriff, und innerhalb weniger Minuten löscht der Server Ihr Profil, Ihre Anmeldewege, Sitzungen und persönlichen Schlüssel. Mit dem Konto löscht er auch jede Organisation, die keinen anderen Eigentümer hat, mit allen Alerts, Quellen, Heartbeats, Kanälen, Tokens und Modelleinstellungen. Die App zeigt Ihnen diese Organisationen vorher, und Sie müssen sie bestätigen. In anderen Organisationen endet nur Ihre Mitgliedschaft.', // spelling-ok: German text
+        'Sicherungskopien enthalten gelöschte Daten noch, bis die Kopien ablaufen. Nachrichten bei Telegram und Issues bei GitHub löschen wir nicht.',
+      ],
+    },
+    {
+      id: 'export',
+      title: 'Ihre Daten herunterladen',
+      paragraphs: [
+        'In den Einstellungen können Sie Ihre Kontodaten als JSON-Datei herunterladen: das Profil mit dem Bild, die verbundenen Anmeldungen, die Namen und Zeitpunkte Ihrer persönlichen Schlüssel und Ihre Mitgliedschaften. Zugangsdaten und Alerts stehen nicht darin. Alerts können Sie über die API abrufen. Ihr Recht auf Auskunft bleibt davon unberührt.',
       ],
     },
     {
@@ -83,7 +93,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Zugriff mit API-Token',
       paragraphs: [
-        'Wer einen API-Token Ihrer Organisation hat, kann damit tun, was der Scope des Tokens erlaubt. Mit dem Scope „read“ kann er ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Mit dem Scope „judge“ kann er auch Einschätzungen schreiben. Mit dem Scope „manage“ kann er Quellen, Heartbeats und Telegram-Kanäle samt Chat-ID lesen, anlegen, ändern und löschen und so auch Nachrichten in einen anderen Chat umleiten, aber keine Alerts lesen. Geben Sie einen Token deshalb nur an Personen und Programme weiter, die diese Daten sehen und ändern dürfen.', // spelling-ok: German text
+        'Wer einen API-Token Ihrer Organisation hat, kann damit tun, was der Scope des Tokens erlaubt. Mit dem Scope „read“ kann er ihre Alerts, Heartbeats und die Zusammenfassung lesen, auch über die Schnittstelle MCP. Mit dem Scope „judge“ kann er auch Einschätzungen schreiben. Mit dem Scope „manage“ kann er Quellen, Heartbeats und Telegram-Kanäle samt Chat-ID lesen, anlegen, ändern und löschen und so auch Nachrichten in einen anderen Chat umleiten, aber keine Alerts lesen. Mit Ihrem persönlichen Schlüssel lassen sich Alerts, Heartbeats und Zusammenfassung aller Ihrer Organisationen lesen, aber nicht ändern. Geben Sie Token und Schlüssel deshalb nur an Personen und Programme weiter, die diese Daten sehen und ändern dürfen.', // spelling-ok: German text
       ],
     },
     {
@@ -98,7 +108,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-alert-board_session“ hält Sie angemeldet, gilt standardmäßig 7 Tage und wird beim Abmelden gelöscht. „__Host-alert-board_login_…“ gilt 10 Minuten und merkt sich während der Anmeldung, zu welcher Anfrage die Antwort gehört. „alert-board_locale“ enthält Ihre Sprache. Die App setzt es schon beim ersten Aufruf, und es gilt 1 Jahr. „sidebar_state“ merkt sich, ob die Seitenleiste offen ist. Die App setzt es nur, wenn Sie die Seitenleiste auf einem breiten Bildschirm ein- oder ausklappen, und es gilt 7 Tage.',
+        'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-alert-board_account“ hält Sie angemeldet, und „__Host-alert-board_csrf“ schützt Ihre Sitzung vor Anfragen fremder Seiten. Beide gelten standardmäßig 7 Tage und werden beim Abmelden gelöscht. Höchstens 5 Minuten gelten „__Host-alert-board_oidc“, das bei der Anmeldung die Antwort Ihrem Browser zuordnet, „__Host-alert-board_name“, das bei der Anmeldung den Namen vom Anmeldedienst übergibt, und „__Host-alert-board_passkey“, das nur bei der Verwendung eines Passkeys gesetzt wird. „alert-board_locale“ enthält Ihre Sprache. Die App setzt es schon beim ersten Aufruf, und es gilt 1 Jahr. „sidebar_state“ merkt sich, ob die Seitenleiste offen ist. Die App setzt es nur, wenn Sie die Seitenleiste auf einem breiten Bildschirm ein- oder ausklappen, und es gilt 7 Tage.',
         'Die Dokumentation setzt schon beim ersten Aufruf „duxt_locale“ mit der Sprache der Seite. Wenn Sie in der API-Referenz eine Auswahl treffen, setzt sie „duxt-request-sample“ für die Programmiersprache der Beispiele und „duxt-request-body-view“ für die Ansicht der Eingabe. Diese drei Cookies gelten 1 Jahr.',
         'Die Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG). Sie können sie in den Einstellungen Ihres Browsers löschen.',
       ],
@@ -116,9 +126,11 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'account',
       title: 'Account and sign-in',
       paragraphs: [
-        `You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, so the service learns that you sign in to ${productName}. For your account we store the address of the service, the identifier under which it knows you, your email address, your name and the times at which the account was created and last changed. We also store an organization and your membership in it.`,
-        'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session is valid for 7 days by default. The server deletes it when you sign out, or when it is used after its end or after your address was removed from the list. An expired session that no one uses any more is deleted at the next sign-in of any person.',
-        'For a sign-in that has started we store check values and the language. It is valid for 10 minutes. The server deletes the entry when it is used, or when someone starts a new sign-in after it has expired.',
+        `You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, so the service learns that you sign in to ${productName}. For your account we store the address of the service, the identifier under which it knows you, your email address and the times at which the account was created and last changed. We also store an organization and your membership in it.`,
+        'We take your display name from the sign-in service at the first sign-in. You can change or remove it and upload a profile picture. Only you see both. We make a new, smaller file from the picture and do not store the uploaded file.',
+        'If you set up more ways to sign in, we store credentials for them: of a password only a hash, of a passkey the public key and its identifier, the secret of an authenticator app encrypted, and of recovery codes only hashes. Of a personal key we store a hash, its name and when it was created and last used.',
+        'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session is valid for 7 days by default. It ends when you sign out, change your password or delete your account. The server deletes expired sessions every minute.',
+        'For a sign-in that has started we store check values and, after you return from the sign-in service, your email address and identifier. It is valid for 5 minutes. After that the server deletes this entry too, within one minute.',
         'We process this data to provide the account to you (Art. 6(1)(b) GDPR) and to protect it against access by others (Art. 6(1)(f) GDPR).',
       ],
     },
@@ -144,7 +156,15 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       paragraphs: [
         'There is no automatic deletion period for alerts, their history, messages and judgments.',
         'If you remove a source, a Heartbeat, a channel or a repository, or revoke a token, the entry is only marked as removed. Of a removed channel we erase the bot token, while its name and chat ID stay stored.',
-        'The app has no function to delete an account. Write to the controller for that. Backups still hold deleted data until the copies expire.',
+        'You can delete your account yourself in the settings. You then lose access at once, and within a few minutes the server deletes your profile, your ways to sign in, sessions and personal keys. With the account it also deletes each organization that has no other owner, with all alerts, sources, Heartbeats, channels, tokens and model settings. The app shows you these organizations before, and you have to confirm them. In other organizations only your membership ends.',
+        'Backups still hold deleted data until the copies expire. We do not delete messages at Telegram and issues at GitHub.',
+      ],
+    },
+    {
+      id: 'export',
+      title: 'Downloading your data',
+      paragraphs: [
+        'In the settings you can download the data of your account as a JSON file: the profile with the picture, the connected sign-ins, the names and times of your personal keys and your memberships. It holds no credentials and no alerts. You can read alerts through the API. Your right of access stays unaffected.',
       ],
     },
     {
@@ -174,7 +194,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'tokens',
       title: 'Access with API tokens',
       paragraphs: [
-        'Whoever has an API token of your organization can do what the scope of the token allows. With the scope "read" they can read its alerts, Heartbeats and summary, also through the MCP interface. With the scope "judge" they can also write judgments. With the scope "manage" they can read, create, change and delete sources, Heartbeats and Telegram channels with their chat ID, and so also send messages to another chat, but read no alerts. So give a token only to people and programs that may see and change this data.',
+        'Whoever has an API token of your organization can do what the scope of the token allows. With the scope "read" they can read its alerts, Heartbeats and summary, also through the MCP interface. With the scope "judge" they can also write judgments. With the scope "manage" they can read, create, change and delete sources, Heartbeats and Telegram channels with their chat ID, and so also send messages to another chat, but read no alerts. With your personal key, the alerts, Heartbeats and summary of all your organizations can be read, but not changed. So give tokens and keys only to people and programs that may see and change this data.',
       ],
     },
     {
@@ -189,7 +209,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'The landing page sets no cookies. The app sets these cookies: "__Host-alert-board_session" keeps you signed in, lasts 7 days by default and is deleted when you sign out. "__Host-alert-board_login_…" lasts 10 minutes and remembers during the sign-in which request the answer belongs to. "alert-board_locale" holds your language. The app sets it on your first visit, and it lasts 1 year. "sidebar_state" remembers whether the sidebar is open. The app sets it only when you collapse or expand the sidebar on a wide screen, and it lasts 7 days.',
+        'The landing page sets no cookies. The app sets these cookies: "__Host-alert-board_account" keeps you signed in, and "__Host-alert-board_csrf" protects your session against requests of other sites. Both last 7 days by default and are deleted when you sign out. These last at most 5 minutes: "__Host-alert-board_oidc" assigns the answer to your browser during the sign-in, "__Host-alert-board_name" passes on the name from the sign-in service during the sign-in, and "__Host-alert-board_passkey" is set only when you use a passkey. "alert-board_locale" holds your language. The app sets it on your first visit, and it lasts 1 year. "sidebar_state" remembers whether the sidebar is open. The app sets it only when you collapse or expand the sidebar on a wide screen, and it lasts 7 days.',
         'The documentation sets "duxt_locale" with the language of the page on your first visit. If you make a choice in the API reference, it sets "duxt-request-sample" for the programming language of the examples and "duxt-request-body-view" for the view of the input. These three cookies last 1 year.',
         'The cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG). You can delete them in the settings of your browser.',
       ],
@@ -200,10 +220,12 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
     `Die App und die Dokumentation von ${productName} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
+    'Während Sie beim Anmeldedienst sind, merkt sich die App im Sitzungsspeicher des Tabs unter „accounts:provider:“, welche Anmeldung läuft und wohin Sie zurückkehren, und unter „alert-board_language“ Ihre Sprache. Den ersten Eintrag löscht die App bei der Rückkehr. Spätestens wenn Sie den Tab schließen, sind beide weg.',
     'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
     `The app and the documentation of ${productName} also set the cookies named in the section "Cookies".`,
+    'While you are at the sign-in service, the app remembers in the session storage of the tab under "accounts:provider:" which sign-in is running and where you return to, and under "alert-board_language" your language. The app deletes the first entry when you return. Both are gone when you close the tab at the latest.',
     'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],
 }

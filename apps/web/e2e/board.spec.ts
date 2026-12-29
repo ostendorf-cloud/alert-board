@@ -23,6 +23,8 @@ async function expectVersion(page: import('@playwright/test').Page, german = fal
 }
 
 test.describe('without a session', () => {
+  test.use({ allowStatuses: [401, 403] })
+
   test('the version stays when both legal addresses are absent', async ({ page }) => {
     await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
     await page.goto('/de-DE/sign-in')
@@ -38,16 +40,18 @@ test.describe('without a session', () => {
     await expect(page.getByRole('link', { name: 'Imprint' })).toBeVisible()
     await expectVersion(page)
     await expectAccessible(page)
-    await page.getByRole('link', { name: 'Sign in' }).click()
+    await page.getByRole('button', { name: 'Sign in with Example Login' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible()
     await expectVersion(page)
   })
 
-  test('a refused sign-in says why, in German', async ({ page }) => {
-    await page.goto('/de-DE/sign-in?error=not_allowed')
+  test('a refused sign-in says why, in German', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/accounts-refuse`)
+    await page.goto('/de-DE/sign-in')
+    await page.getByRole('button', { name: 'Anmelden mit Example Login' }).click()
     await expect(page).toHaveTitle(/Alert Board$/)
     await expect(page.getByText('Alert Board', { exact: true })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Diese E-Mail-Adresse ist hier nicht erlaubt')
+    await expect(page.getByText('Deine Adresse ist hier nicht erlaubt')).toBeVisible()
     await expectAccessible(page)
   })
 })

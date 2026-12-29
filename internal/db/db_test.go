@@ -416,7 +416,7 @@ func TestInstallRuntime(t *testing.T) {
 	if err := db.CheckRuntime(ctx, owner); err == nil {
 		t.Fatal("owner accepted by serve")
 	}
-	install := func(role string) error { return db.Install(ctx, url, role, slog.New(slog.DiscardHandler)) }
+	install := func(role string) error { return db.Install(ctx, url, role, false, slog.New(slog.DiscardHandler)) }
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := owner.Exec(ctx, sql); err != nil {

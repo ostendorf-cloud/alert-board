@@ -11,6 +11,7 @@ Alert Board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager un
 - [Alertmanager anbinden](/guides/connect-alertmanager) und [Uptime Kuma anbinden](/guides/connect-uptime-kuma).
 - [Das Board mit einem Modell lesen](/guides/read-the-board-with-a-model). Alle Operationen stehen in der [API-Referenz](/api).
 - [GitHub-Issues aus Alerts anlegen](/guides/create-github-issues). Dafür registrierst du eine eigene GitHub-App.
+- [Konto verwalten](/guides/manage-your-account), also Anmeldewege, persönliche Schlüssel, Export und Löschen.
 - [Ein Modell über MCP anbinden](/guides/connect-a-model-over-mcp).
 
 ## Grenzen

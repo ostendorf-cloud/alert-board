@@ -29,6 +29,9 @@ x-api-environment: &api-environment
   API_ALLOWED_EMAILS: user@example.com
   # 32 zero bytes. A real installation makes its own with `openssl rand -base64 32`.
   API_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  # 32 bytes of the value 1. It has to be another key.
+  API_TOTP_KEY: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+  API_OIDC_NAME: Local sign-in
   # Sorting with a model is off. Set these in your shell to try it. An empty one counts as unset.
   API_AI_ALLOW_OWN: ${API_AI_ALLOW_OWN:-}
   API_AI_ALLOWED_EMAILS:
@@ -94,7 +97,7 @@ services:
     environment:
       STUB_ISSUER: ${STUB_ISSUER:-http://oidc-stub:8090}
       STUB_BROWSER_URL: http://localhost:${STUB_PORT:-8090}
-      STUB_REDIRECT_URLS: http://localhost:${HTTP_PORT:-8080}/v1/auth/callback
+      STUB_REDIRECT_URLS: http://localhost:${WEB_PORT:-3000}/v1/oidc/sso/callback
     ports:
       - "127.0.0.1:${STUB_PORT:-8090}:8090"
     healthcheck:
@@ -135,8 +138,6 @@ services:
       STATIC_SERVER_VAR_API_URL: http://localhost:${HTTP_PORT:-8080}
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${LANDING_PORT:-3200}/imprint}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${LANDING_PORT:-3200}/privacy}
-    ports:
-      - "127.0.0.1:${WEB_PORT:-3000}:8080"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s
@@ -144,6 +145,21 @@ services:
       retries: 10
     depends_on:
       api:
+        condition: service_healthy
+
+  # One address for the web app and the API, as the Ingress of the chart gives it.
+  local-proxy:
+    <<: *hardening
+    profiles: [app]
+    image: docker.io/library/node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    user: "65532:65532"
+    command: ["node", "/local-proxy.mjs"]
+    volumes:
+      - ./build/web/local-proxy.mjs:/local-proxy.mjs:ro,Z
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      web:
         condition: service_healthy
 
   landing:

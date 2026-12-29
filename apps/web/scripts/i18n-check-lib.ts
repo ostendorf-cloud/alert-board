@@ -265,7 +265,10 @@ export function checkCopy(file: string, messages: Record<string, string>, landin
   for (const [key, value] of Object.entries(messages)) {
     const prose = value
       .replace(/\b(?:https?|oci):\/\/[^\s<>"'„“`,;]+/g, ' ')
-      .replace(/(?<![\w-])(?:__Host-alert-board_(?:session|login_…)|alert-board_locale)(?![\w-])/g, ' ')
+      .replace(
+        /(?<![\w-])(?:__Host-alert-board_(?:account|csrf|oidc|name|passkey)|alert-board_(?:locale|language))(?![\w-])/g,
+        ' ',
+      )
       .replace(/`alert-board(?: (?:serve|version|migrate|healthcheck|--version))?`/g, ' ')
       .replace(/(?<!\S)(helm install|--namespace) alert-board(?=\s|$)/g, '$1')
     const where = file + ':' + key

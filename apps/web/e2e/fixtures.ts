@@ -3,10 +3,16 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 
-export const apiOrigin = 'http://127.0.0.1:8791'
+import { csrfCookie, csrfValue, sessionCookie } from './mock-accounts.ts'
+
+export const apiOrigin = `http://127.0.0.1:${process.env.E2E_API_PORT}`
+const appOrigin = `http://127.0.0.1:${process.env.E2E_APP_PORT}`
 
 export function signIn(context: BrowserContext) {
-  return context.addCookies([{ name: 'mock_session', value: '1', url: apiOrigin }])
+  return context.addCookies([
+    { name: sessionCookie, value: '1', url: appOrigin, httpOnly: true },
+    { name: csrfCookie, value: csrfValue, url: appOrigin },
+  ])
 }
 
 // Every test starts from the same data, and fails on a console error or an error of the page. A

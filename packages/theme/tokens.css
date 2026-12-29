@@ -43,6 +43,10 @@
   --sidebar-accent-foreground: oklch(0.21 0.005 250);
   --sidebar-border: oklch(0.92 0.015 305);
   --sidebar-ring: oklch(0.46 0.17 305);
+
+  /* A QR code is black on white in both modes, because a scanner needs the contrast. */
+  --qr-light: oklch(1 0 0);
+  --qr-dark: oklch(0 0 0);
 }
 
 .dark {
@@ -80,4 +84,7 @@
   --sidebar-accent-foreground: oklch(0.96 0.003 250);
   --sidebar-border: oklch(0.3 0.005 250);
   --sidebar-ring: oklch(0.78 0.12 305);
+
+  --qr-light: oklch(1 0 0);
+  --qr-dark: oklch(0 0 0);
 }

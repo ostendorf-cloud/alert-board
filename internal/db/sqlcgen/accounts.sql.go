@@ -12,33 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteExpiredLoginAttempts = `-- name: DeleteExpiredLoginAttempts :exec
-DELETE FROM login_attempts WHERE expires_at < $1
-`
-
-func (q *Queries) DeleteExpiredLoginAttempts(ctx context.Context, now time.Time) error {
-	_, err := q.db.Exec(ctx, deleteExpiredLoginAttempts, now)
-	return err
-}
-
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
-DELETE FROM web_sessions WHERE expires_at < $1
-`
-
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
-	_, err := q.db.Exec(ctx, deleteExpiredSessions, now)
-	return err
-}
-
-const deleteSession = `-- name: DeleteSession :exec
-DELETE FROM web_sessions WHERE id = $1
-`
-
-func (q *Queries) DeleteSession(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteSession, id)
-	return err
-}
-
 const findAPIToken = `-- name: FindAPIToken :one
 SELECT id, organization_id, name, scope, last_used_at FROM api_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL
@@ -79,33 +52,6 @@ func (q *Queries) GetMembershipRole(ctx context.Context, arg GetMembershipRolePa
 	var role string
 	err := row.Scan(&role)
 	return role, err
-}
-
-const getSession = `-- name: GetSession :one
-SELECT s.id, s.expires_at, u.id AS user_id, u.email, u.name FROM web_sessions s
-JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = $1
-`
-
-type GetSessionRow struct {
-	ID        uuid.UUID
-	ExpiresAt time.Time
-	UserID    uuid.UUID
-	Email     string
-	Name      string
-}
-
-func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
-	row := q.db.QueryRow(ctx, getSession, tokenHash)
-	var i GetSessionRow
-	err := row.Scan(
-		&i.ID,
-		&i.ExpiresAt,
-		&i.UserID,
-		&i.Email,
-		&i.Name,
-	)
-	return i, err
 }
 
 const insertAPIToken = `-- name: InsertAPIToken :one
@@ -151,30 +97,6 @@ func (q *Queries) InsertAPIToken(ctx context.Context, arg InsertAPITokenParams) 
 	return i, err
 }
 
-const insertLoginAttempt = `-- name: InsertLoginAttempt :exec
-INSERT INTO login_attempts (state_hash, nonce_hash, cookie_hash, locale, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-`
-
-type InsertLoginAttemptParams struct {
-	StateHash  []byte
-	NonceHash  []byte
-	CookieHash []byte
-	Locale     string
-	ExpiresAt  time.Time
-}
-
-func (q *Queries) InsertLoginAttempt(ctx context.Context, arg InsertLoginAttemptParams) error {
-	_, err := q.db.Exec(ctx, insertLoginAttempt,
-		arg.StateHash,
-		arg.NonceHash,
-		arg.CookieHash,
-		arg.Locale,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
 const insertMembership = `-- name: InsertMembership :exec
 INSERT INTO memberships (organization_id, user_id, role) VALUES ($1, $2, $3)
 `
@@ -204,33 +126,10 @@ func (q *Queries) InsertOrganization(ctx context.Context, arg InsertOrganization
 	return err
 }
 
-const insertSession = `-- name: InsertSession :exec
-INSERT INTO web_sessions (id, token_hash, user_id, expires_at) VALUES ($1, $2, $3, $4)
-`
-
-type InsertSessionParams struct {
-	ID        uuid.UUID
-	TokenHash []byte
-	UserID    uuid.UUID
-	ExpiresAt time.Time
-}
-
-func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
-	_, err := q.db.Exec(ctx, insertSession,
-		arg.ID,
-		arg.TokenHash,
-		arg.UserID,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
-const insertUser = `-- name: InsertUser :one
-
+const insertUser = `-- name: InsertUser :execrows
 INSERT INTO users (id, issuer, subject, email, name)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (issuer, subject) DO NOTHING
-RETURNING id
+ON CONFLICT DO NOTHING
 `
 
 type InsertUserParams struct {
@@ -241,19 +140,18 @@ type InsertUserParams struct {
 	Name    string
 }
 
-// SPDX-License-Identifier: Elastic-2.0
-// A second sign-in of the same person at the same time waits for the first and changes nothing.
-func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, insertUser,
+func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertUser,
 		arg.ID,
 		arg.Issuer,
 		arg.Subject,
 		arg.Email,
 		arg.Name,
 	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
@@ -374,30 +272,6 @@ func (q *Queries) RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) 
 	return result.RowsAffected(), nil
 }
 
-const takeLoginAttempt = `-- name: TakeLoginAttempt :one
-DELETE FROM login_attempts WHERE state_hash = $1
-RETURNING nonce_hash, cookie_hash, locale, expires_at
-`
-
-type TakeLoginAttemptRow struct {
-	NonceHash  []byte
-	CookieHash []byte
-	Locale     string
-	ExpiresAt  time.Time
-}
-
-func (q *Queries) TakeLoginAttempt(ctx context.Context, stateHash []byte) (TakeLoginAttemptRow, error) {
-	row := q.db.QueryRow(ctx, takeLoginAttempt, stateHash)
-	var i TakeLoginAttemptRow
-	err := row.Scan(
-		&i.NonceHash,
-		&i.CookieHash,
-		&i.Locale,
-		&i.ExpiresAt,
-	)
-	return i, err
-}
-
 const touchAPIToken = `-- name: TouchAPIToken :exec
 UPDATE api_tokens SET last_used_at = $1, updated_at = now()
 WHERE organization_id = $2 AND id = $3
@@ -414,26 +288,45 @@ func (q *Queries) TouchAPIToken(ctx context.Context, arg TouchAPITokenParams) er
 	return err
 }
 
-const updateUser = `-- name: UpdateUser :one
-UPDATE users SET email = $1, name = $2, updated_at = now()
-WHERE issuer = $3 AND subject = $4
-RETURNING id
+const updateUserEmail = `-- name: UpdateUserEmail :exec
+UPDATE users SET email = $1, updated_at = now() WHERE id = $2
 `
 
-type UpdateUserParams struct {
-	Email   string
-	Name    string
+type UpdateUserEmailParams struct {
+	Email string
+	ID    uuid.UUID
+}
+
+func (q *Queries) UpdateUserEmail(ctx context.Context, arg UpdateUserEmailParams) error {
+	_, err := q.db.Exec(ctx, updateUserEmail, arg.Email, arg.ID)
+	return err
+}
+
+const userExists = `-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)
+`
+
+func (q *Queries) UserExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, userExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const userOfIdentity = `-- name: UserOfIdentity :one
+
+SELECT id FROM users WHERE issuer = $1 AND subject = $2
+`
+
+type UserOfIdentityParams struct {
 	Issuer  string
 	Subject string
 }
 
-func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, updateUser,
-		arg.Email,
-		arg.Name,
-		arg.Issuer,
-		arg.Subject,
-	)
+// SPDX-License-Identifier: Elastic-2.0
+// A person who signed in with a version before the shared accounts keeps the ID.
+func (q *Queries) UserOfIdentity(ctx context.Context, arg UserOfIdentityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, userOfIdentity, arg.Issuer, arg.Subject)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

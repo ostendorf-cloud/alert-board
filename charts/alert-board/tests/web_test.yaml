@@ -52,6 +52,22 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: API_SECRETS_ENCRYPTION_KEY, valueFrom: { secretKeyRef: { name: alert-board-key, key: key } } }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: API_TOTP_KEY, valueFrom: { secretKeyRef: { name: alert-board-totp, key: key } } }
+
+  - it: names the provider and the domain of the passkeys
+    template: templates/deployment.yaml
+    set: { oidcName: Example Login, webauthnRpId: example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_NAME, value: Example Login } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_WEBAUTHN_RP_ID, value: example.com } }
+
+  - it: moves the users to the shared accounts only when told
+    template: templates/job-migrate.yaml
+    set: { migrationActivateAccounts: true }
+    asserts:
+      - equal: { path: 'spec.template.spec.containers[0].args', value: [migrate, --activate-accounts] }
 
   - it: takes the addresses from the hosts
     template: templates/deployment.yaml
@@ -67,6 +83,21 @@ tests:
       - hasDocuments: { count: 2 }
       - equal: { path: 'spec.rules[0].host', value: app.example.com }
         documentIndex: 1
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /v1 }
+        documentIndex: 1
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-alert-board }
+        documentIndex: 1
+      - equal: { path: 'spec.rules[0].http.paths[1].backend.service.name', value: wk-alert-board-web }
+        documentIndex: 1
+
+  - it: sends the API paths of the web app host to the API with a route
+    template: templates/httproute.yaml
+    documentIndex: 1
+    set: { httpRouteEnabled: true, ingressHost: api.example.com, webIngressHost: app.example.com }
+    asserts:
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /v1 }
+      - equal: { path: 'spec.rules[0].backendRefs[0].name', value: wk-alert-board }
+      - equal: { path: 'spec.rules[1].backendRefs[0].name', value: wk-alert-board-web }
 
   - it: links the legal pages of the landing page once the operator is complete
     template: templates/web.yaml

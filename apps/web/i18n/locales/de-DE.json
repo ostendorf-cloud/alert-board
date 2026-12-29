@@ -1,5 +1,8 @@
 {
-  "appVersion": { "release": "Versionshinweise für Version {version}", "dev": "Entwicklungsversion" },
+  "appVersion": {
+    "release": "Versionshinweise für Version {version}",
+    "dev": "Entwicklungsversion"
+  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -37,13 +40,7 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Du meldest dich mit deinem Konto beim Anbieter dieser Installation an. Zugang bekommst du nur mit einer Adresse, die der Betreiber erlaubt.",
-    "button": "Anmelden",
-    "error": {
-      "notAllowed": "Diese E-Mail-Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen, und melde dich dann erneut an.",
-      "failed": "Die Anmeldung wurde nicht abgeschlossen. Melde dich noch einmal an.",
-      "unavailable": "Der Anmeldeanbieter antwortet nicht. Versuche es in ein paar Minuten erneut."
-    }
+    "text": "Beim ersten Mal meldest du dich über den Anbieter dieser Installation an. Danach kannst du in den Einstellungen auch ein Passwort oder einen Passkey hinzufügen. Zugang bekommst du nur mit einer Adresse, die der Betreiber erlaubt."
   },
   "severity": {
     "critical": "Kritisch",
@@ -439,11 +436,16 @@
   "settings": {
     "account": {
       "title": "Konto",
-      "text": "Name und E-Mail-Adresse kommen vom Anmeldeanbieter.",
-      "name": "Name",
+      "text": "Deine E-Mail-Adresse kommt vom Anmeldeanbieter. Name und Bild legst du hier selbst fest.",
       "email": "E-Mail",
       "organization": "Organisation",
-      "none": "Nicht gesetzt"
+      "none": "Nicht gesetzt",
+      "export": {
+        "title": "Deine Daten",
+        "text": "Lade als Datei herunter, was über dich gespeichert ist. Darin stehen dein Profil mit dem Bild, deine Anmeldungen, die Namen deiner persönlichen Schlüssel und deine Organisationen, aber kein Passwort und kein Schlüssel.",
+        "action": "Meine Daten herunterladen"
+      },
+      "organizationId": "ID der Organisation"
     },
     "appearance": {
       "title": "Darstellung",
@@ -479,7 +481,7 @@
     },
     "unreachable": {
       "title": "Die API antwortet nicht",
-      "text": "Prüfe, ob die API läuft und ob api_url in config.json auf sie zeigt, und versuche es dann erneut."
+      "text": "Prüfe, ob die API läuft und ob die Adresse dieser App alle Pfade unter /v1/ an sie weiterleitet, und versuche es dann erneut."
     },
     "page": {
       "title": "Diese Seite gibt es nicht",
@@ -587,5 +589,125 @@
     "synthetic": "Land der Verarbeitung {country}. Beim Test geht nur eine Beispielzahl an diese Adresse.",
     "precedence": "Dein Modell hat Vorrang. Speichern und Entfernen schalten die Sortierung aus. Ein Wechsel des Empfängers braucht deine Bestätigung.",
     "data": "Wenn die Sortierung eingeschaltet ist, erhält dieser Anbieter Titel, Beschreibung, Schweregrad, Labels, Art und Name der Quelle, Beginn und bis zu 10 frühere Verläufe mit Zeiten und Ausgang. Dazu kommen Titel, Schweregrad, Name der Quelle und Beginn von bis zu 50 weiteren offenen Alerts. Die Felder können personenbezogene Daten enthalten. Links zu den Alerts gehen nicht an den Anbieter."
+  },
+  "accounts": {
+    "back": "Zurück",
+    "verify": "Anmeldung bestätigen",
+    "nothingToFinish": "Auf dieser Seite wird eine Anmeldung bei deinem Anbieter abgeschlossen. Gerade ist keine offen. Melde dich an, um zum Board zu kommen.",
+    "saved": "Ich habe es gespeichert",
+    "secretTitle": "Dein neuer persönlicher Schlüssel",
+    "codesTitle": "Deine Wiederherstellungscodes",
+    "linked": "{provider}: {email}",
+    "remainingCodes": "Übrige Wiederherstellungscodes: {count}",
+    "securityText": "Mit einem Passkey oder einem Passwort kannst du dich auch ohne den Anbieter anmelden. Wenn du eine Authenticator-App einrichtest, brauchst du bei der Anmeldung zusätzlich einen Code.",
+    "keysText": "Mit einem persönlichen Schlüssel kann ein Skript oder ein Agent die Alerts, die Heartbeats und die Übersicht aller Organisationen lesen, in denen du Mitglied bist. Ändern kann es damit nichts.",
+    "totp": {
+      "scan": "Scanne den QR-Code mit deiner Authenticator-App und gib dann den 6-stelligen Code ein, den sie anzeigt.",
+      "code": "QR-Code für deine Authenticator-App",
+      "key": "Schlüssel zum Abtippen, falls du den Code nicht scannen kannst",
+      "open": "In einer Authenticator-App auf diesem Gerät öffnen"
+    },
+    "delete": {
+      "text": "Mit dem Konto löschst du dein Profil, deine Anmeldungen und deine persönlichen Schlüssel. Welche Organisationen dabei gelöscht werden, siehst du, bevor etwas passiert.",
+      "gone": "Diese Organisationen haben außer dir keinen Owner. Sie werden mit ihren Quellen, Alerts, Heartbeats, Kanälen und Tokens gelöscht:",
+      "goneLabel": "Organisationen, die gelöscht werden",
+      "members": "{count} weitere Person verliert den Zugriff. | {count} weitere Personen verlieren den Zugriff.",
+      "left": "Diese Organisationen verlässt du. Ihre Daten bleiben den anderen Ownern erhalten:",
+      "leftLabel": "Organisationen, die du verlässt",
+      "confirm": "Ich habe die Liste gelesen und will mein Konto endgültig löschen.",
+      "missing": "Prüfe die Liste und setze den Haken, bevor du das Konto löschst."
+    },
+    "accepted": "Dein Konto ist gelöscht. Du kannst dich damit nicht mehr anmelden, und in wenigen Minuten sind auch die Daten entfernt.",
+    "labels": {
+      "login": "Mit Passwort anmelden",
+      "signup": "Konto erstellen",
+      "logout": "Abmelden",
+      "provider": "Anmelden mit",
+      "complete": "Anmeldung bestätigen",
+      "confirmTotp": "Einrichtung bestätigen",
+      "changePassword": "Neues Passwort setzen",
+      "linkProvider": "Verbinden mit",
+      "unlinkProvider": "Verbindung trennen",
+      "setupTotp": "Authenticator-App einrichten",
+      "disableTotp": "Authenticator-App ausschalten",
+      "regenerateCodes": "Wiederherstellungscodes ersetzen",
+      "createKey": "Persönlichen Schlüssel anlegen",
+      "revoke": "Widerrufen",
+      "deletion": "Konto löschen",
+      "email": "E-Mail-Adresse",
+      "password": "Passwort",
+      "newPassword": "Neues Passwort (10 bis 200 Zeichen)",
+      "currentPassword": "Aktuelles Passwort",
+      "name": "Name des Schlüssels",
+      "scope": "Zugriff: immer nur Lesen, lass das Feld leer",
+      "otp": "Code aus der Authenticator-App",
+      "recovery": "Wiederherstellungscode",
+      "retry": "Erneut versuchen",
+      "pending": "Bitte warten…",
+      "success": "Gespeichert.",
+      "cancel": "Abbrechen",
+      "dismiss": "Schließen",
+      "error": "Die Anfrage ist fehlgeschlagen. Versuche es erneut.",
+      "invalidInput": "Prüfe die Felder und versuche es erneut.",
+      "unsupported": "Das kann dieser Browser nicht.",
+      "canceled": "Die Anmeldung wurde abgebrochen, oder deine Adresse ist hier nicht erlaubt. Bitte den Betreiber, sie einzutragen.",
+      "profile": "Profil",
+      "account": "Konto",
+      "security": "Anmeldung",
+      "apiKeys": "Persönliche Schlüssel",
+      "warning": "Du verlierst sofort den Zugriff. Das lässt sich nicht rückgängig machen.",
+      "language": "Sprache",
+      "secret": "Den Schlüssel siehst du nur dieses eine Mal, kopiere ihn also gleich.",
+      "codes": "Speichere diese Codes jetzt. Jeder ersetzt die Authenticator-App genau einmal.",
+      "setup": "Oder übernimm diese Adresse in die App:",
+      "remaining": "Übrige Wiederherstellungscodes",
+      "recent": "Letzte Anmeldung verwenden",
+      "verifyMethod": "Bestätigen mit",
+      "unknownProvider": "Unbekannter Anbieter",
+      "secondFactor": "Gib einen Code aus deiner Authenticator-App oder einen Wiederherstellungscode ein.",
+      "emptyKeys": "Du hast keine persönlichen Schlüssel.",
+      "emptyPasskeys": "Du hast keine Passkeys.",
+      "signedOut": "Du bist abgemeldet.",
+      "passkey": "Mit Passkey anmelden",
+      "registerPasskey": "Passkey hinzufügen",
+      "removePasskey": "Passkey entfernen",
+      "resetRequest": "Passwort zurücksetzen lassen",
+      "reset": "Passwort zurücksetzen",
+      "sendMail": "Bestätigung senden",
+      "confirmEmail": "E-Mail-Adresse bestätigen"
+    },
+    "editor": {
+      "name": "Anzeigename",
+      "hint": "Der Name hat 1 bis 100 Zeichen. Ohne Namen zeigt die App deine E-Mail-Adresse.",
+      "saveName": "Namen speichern",
+      "clear": "Namen entfernen",
+      "picture": "Bild auswählen",
+      "replace": "Anderes Bild auswählen",
+      "remove": "Bild entfernen",
+      "savePicture": "Bild speichern",
+      "preview": "Vorschau des Bildes",
+      "horizontal": "Waagerechte Position",
+      "vertical": "Senkrechte Position",
+      "zoom": "Zoom",
+      "invalidName": "Gib 1 bis 100 Zeichen ohne Zeilenumbruch ein.",
+      "invalidPicture": "Wähle ein JPEG-, PNG- oder WebP-Bild ohne Animation.",
+      "large": "Wähle ein Bild mit höchstens 5 MiB und 8192 Pixeln pro Seite."
+    },
+    "problems": {
+      "invalid": "Prüfe deine Eingaben und versuche es erneut.",
+      "unauthorized": "Diese Anmeldedaten stimmen nicht. Prüfe sie und den Code, falls du einen eingegeben hast.",
+      "forbidden": "Dein Konto darf das nicht.",
+      "fresh": "Deine Anmeldung ist älter als zehn Minuten. Bestätige sie noch einmal, um fortzufahren.",
+      "missing": "Diesen Eintrag gibt es nicht mehr.",
+      "method": "Diese Aktion ist nicht verfügbar.",
+      "conflict": "Das passt nicht zum aktuellen Stand. Eine Möglichkeit zur Anmeldung muss bleiben, und mehr als 20 Schlüssel sind nicht möglich. Wenn du das Konto löschst, prüfe die Liste noch einmal.",
+      "large": "Die Datei ist zu groß.",
+      "media": "Dieses Format wird nicht unterstützt.",
+      "limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
+      "internal": "Der Server meldet einen Fehler. Versuche es gleich noch einmal.",
+      "stale": "Diese Anmeldung ist abgelaufen. Starte sie noch einmal.",
+      "failed": "Der Anbieter hat die Anmeldung nicht abgeschlossen. Versuche es in ein paar Minuten erneut.",
+      "refused": "Deine Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen."
+    }
   }
 }

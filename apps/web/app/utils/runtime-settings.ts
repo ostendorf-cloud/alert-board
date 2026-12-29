@@ -2,7 +2,10 @@
 
 /** Settings that differ per deployment. They load at start from `/config.json`. */
 export interface RuntimeSettings {
-  /** Address of the API, for example `https://api.example.com`. No trailing slash. */
+  /**
+   * Address of the API for sources and agents, for example `https://api.example.com`. No trailing
+   * slash. The app only shows it.
+   */
   api_url: string
   /** The legal pages of the operator. Null shows no link. */
   imprint_url: string | null

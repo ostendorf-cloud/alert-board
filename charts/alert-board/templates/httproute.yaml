@@ -48,7 +48,19 @@ spec:
   hostnames:
     - {{ .Values.webIngressHost | quote }}
   rules:
-    - backendRefs:
+    # The accounts and the session cookie belong to the address of the web app.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1
+      backendRefs:
+        - name: {{ include "alert-board.fullname" . }}
+          port: {{ .Values.servicePort }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
         - name: {{ include "alert-board.componentName" $web }}
           port: {{ .Values.webServicePort }}
 {{- end }}

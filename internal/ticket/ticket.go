@@ -105,10 +105,10 @@ type Options struct {
 	Cipher *seal.Cipher
 	// GitHub is nil when no App is set up.
 	GitHub *github.Client
-	// PublicURL is the address of the API.
-	PublicURL string
-	Logger    *slog.Logger
-	Now       func() time.Time
+	// AppURL is the address of the web app. GitHub returns there, because only it has the session.
+	AppURL string
+	Logger *slog.Logger
+	Now    func() time.Time
 	// FinishTimeout bounds all calls to GitHub of one return. Zero means 20 seconds.
 	FinishTimeout time.Duration
 }
@@ -247,7 +247,7 @@ func (s *Service) Start(_ context.Context, organizationID uuid.UUID, c Caller, r
 	if err != nil {
 		return "", err
 	}
-	return s.o.GitHub.AuthorizeURL(sealed, verifier, s.o.PublicURL+CallbackPath), nil
+	return s.o.GitHub.AuthorizeURL(sealed, verifier, s.o.AppURL+CallbackPath), nil
 }
 
 // Return is what GitHub sends back with the browser.
@@ -313,7 +313,7 @@ func (s *Service) Finish(ctx context.Context, c Caller, r Return, allow func(org
 func (s *Service) verify(ctx context.Context, v state, code string) (github.Repository, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.o.FinishTimeout)
 	defer cancel()
-	login, err := s.o.GitHub.Login(ctx, code, v.Verifier, s.o.PublicURL+CallbackPath)
+	login, err := s.o.GitHub.Login(ctx, code, v.Verifier, s.o.AppURL+CallbackPath)
 	if err != nil {
 		return github.Repository{}, err
 	}

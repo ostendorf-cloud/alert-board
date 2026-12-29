@@ -2,7 +2,8 @@
 mode: spa
 
 variables:
-  # The origin of the API, which the browser calls. The app loads it from /config.json.
+  # The origin of the API as machines reach it. The app shows it in the instructions for sources,
+  # Heartbeats and agents. It calls the API at its own address, below /v1/.
   api_url: {type: url, required: true}
   # The legal pages of the operator. Without an address the app shows no link.
   imprint_url: {type: url}
@@ -11,10 +12,6 @@ variables:
 runtime_config:
   path: /config.json
   variables: [api_url, imprint_url, privacy_url]
-
-csp:
-  # The calls of the app to the API.
-  connect: ["${api_url}"]
 
 # No search engine may index the app.
 robots:

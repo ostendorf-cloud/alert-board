@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/dbtest"
@@ -33,7 +34,7 @@ func noEnv(string) (string, bool) { return "", false }
 func TestUsage(t *testing.T) {
 	t.Parallel()
 	// No environment is set: a wrong call must not complain about it.
-	for _, args := range [][]string{nil, {"nonsense"}, {"serve", "extra"}} {
+	for _, args := range [][]string{nil, {"nonsense"}, {"serve", "extra"}, {"serve", activateFlag}, {"migrate", "--other"}, {"migrate", activateFlag, "x"}} {
 		var stderr bytes.Buffer
 		if got := run(args, noEnv, &bytes.Buffer{}, &stderr); got != 2 {
 			t.Errorf("run(%v) = %d, want 2", args, got)
@@ -154,7 +155,33 @@ func TestServeReportsOccupiedAddress(t *testing.T) {
 	}
 }
 
-func serveAndStop(t *testing.T, extra map[string]string) (string, error) {
+// The users of the version before wait for the word of the operator, and the server with them.
+func TestServeWaitsForTheActivation(t *testing.T) {
+	t.Parallel()
+	const old = "WITH gone AS (DELETE FROM account_activations) INSERT INTO users (id, issuer, subject, email, name) VALUES ($1, 'https://id.example.com', 's', 'ada@example.com', 'Ada')"
+	for _, activate := range []bool{false, true} {
+		log, err := serveAndStop(t, nil, func(owner *pgxpool.Pool, migrate func(args ...string) int) {
+			if _, err := owner.Exec(t.Context(), old, uuid.New()); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"migrate"}
+			if activate {
+				args = append(args, activateFlag)
+			}
+			if code := migrate(args...); code != 0 {
+				t.Fatalf("run(%v) = %d", args, code)
+			}
+		})
+		if activate && err != nil {
+			t.Errorf("after the activation: %v", err)
+		}
+		if !activate && (err == nil || !strings.Contains(log, activateFlag)) {
+			t.Errorf("before the activation: error = %v, log %q", err, log)
+		}
+	}
+}
+
+func serveAndStop(t *testing.T, extra map[string]string, prepare ...func(owner *pgxpool.Pool, migrate func(args ...string) int)) (string, error) {
 	t.Helper()
 	// Config requires different strings. Both ports ask the kernel for a free port.
 	database := dbtest.NewForRoles(t)
@@ -163,6 +190,7 @@ func serveAndStop(t *testing.T, extra map[string]string) (string, error) {
 		"API_DATABASE_URL": database, "API_PUBLIC_URL": "http://127.0.0.1:8080", "API_APP_URL": "http://127.0.0.1:3000",
 		"API_OIDC_ISSUER": "http://127.0.0.1:1", "API_OIDC_CLIENT_ID": "client", "API_OIDC_CLIENT_SECRET": "secret",
 		"API_ALLOWED_EMAILS": "ada@example.com", "API_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"API_TOTP_KEY": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
 	}
 	maps.Copy(env, extra)
 	getenv := func(key string) (string, bool) { v, ok := env[key]; return v, ok }
@@ -180,6 +208,9 @@ func serveAndStop(t *testing.T, extra map[string]string) (string, error) {
 	// The server does not migrate by itself.
 	if code := run([]string{"migrate"}, getenv, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("run(migrate) = %d", code)
+	}
+	for _, f := range prepare {
+		f(owner, func(args ...string) int { return run(args, getenv, io.Discard, io.Discard) })
 	}
 
 	u, err := url.Parse(database)

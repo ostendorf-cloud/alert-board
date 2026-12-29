@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package auth signs a person in with OpenID Connect, keeps the web session and checks the API
-// tokens. No error of this package holds the client secret, a code or a token.
+// Package auth runs the shared accounts of the library accounts-go for the board: the sign-in with
+// OpenID Connect, the web session, the personal keys and the API tokens. No error of this package
+// holds the client secret, a code or a token.
 package auth
 
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -19,80 +22,217 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	accounts "github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
+	"github.com/ostendorf-cloud/alert-board/internal/account"
+	"github.com/ostendorf-cloud/alert-board/internal/address"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/alert-board/internal/product"
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
 	"github.com/ostendorf-cloud/alert-board/internal/token"
 )
 
 const (
-	// loginTTL is how long a started sign-in may take.
-	loginTTL = 10 * time.Minute
 	// httpTimeout bounds every call to the provider.
 	httpTimeout = 10 * time.Second
-	// CallbackPath is the path of the redirect address at the provider.
-	CallbackPath = "/v1/auth/callback"
+	// ProviderID names the one OpenID provider in the addresses of the API.
+	ProviderID = "sso"
+	// CallbackPath is the path of the redirect address at the provider, on the address of the web app.
+	CallbackPath = "/v1/oidc/" + ProviderID + "/callback"
+	// CSRFHeader carries the value of the CSRF cookie on every writing request of the web app.
+	CSRFHeader = "X-CSRF-Token"
+
+	// totpKeyVersion names the one key that seals the secrets of authenticator apps.
+	totpKeyVersion = "initial"
+	// maxKeys is the most personal keys of one person that are not revoked.
+	maxKeys = 20
+	// sessionLength is the length of a session token.
+	sessionLength = 43
 )
 
-var (
-	// ErrUnauthenticated says that there is no valid session or token.
-	ErrUnauthenticated = errors.New("not signed in")
-	// ErrNotAllowed says that the address is not verified or not on the list.
-	ErrNotAllowed = errors.New("this address may not sign in")
-	// ErrSignIn says that the answer of the provider does not belong to a sign-in of this browser.
-	ErrSignIn = errors.New("the sign-in could not be completed")
-)
+// ErrUnauthenticated says that there is no valid session, key or token.
+var ErrUnauthenticated = errors.New("not signed in")
 
 // Options are the inputs of a Service.
 type Options struct {
 	Pool         *pgxpool.Pool
+	Logger       *slog.Logger
 	Issuer       string
 	ClientID     string
 	ClientSecret secret.String
+	// ProviderName is the text on the sign-in button.
+	ProviderName string
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
-	// PublicURL is the address of the API.
-	PublicURL string
-	// InsecureCookies is for plain HTTP on a loopback address only.
-	InsecureCookies bool
-	SessionTTL      time.Duration
-	Now             func() time.Time
-	Client          *http.Client
+	// AppURL is the origin of the web app, which also serves the accounts. Plain HTTP is for a
+	// loopback address only.
+	AppURL string
+	// RelyingParty is the domain that passkeys belong to. The default is the host of AppURL.
+	RelyingParty string
+	// TOTPKey seals the secrets of authenticator apps. It has 32 bytes.
+	TOTPKey    []byte
+	SessionTTL time.Duration
+	// TrustedProxyHeader names the header with the address of the client.
+	TrustedProxyHeader string
+	Now                func() time.Time
+	Client             *http.Client
 }
 
-// Service holds the sign-in, the sessions and the tokens.
+// Service holds the sign-in, the sessions, the keys and the tokens.
 type Service struct {
-	o       Options
-	allowed []string
+	http.Handler
+	o         Options
+	allowed   []string
+	secure    bool
+	accounts  *accounts.Service
+	store     store
+	deletions *account.Deletions
+	wake      chan struct{}
+
+	attempts, providerCalls *Limiter
 
 	mu       sync.Mutex
 	provider *oidc.Provider
 }
 
+type clock func() time.Time
+
+func (c clock) Now() time.Time { return c() }
+
 // New builds a Service. It does not call the provider: the first sign-in does.
-func New(o Options) *Service {
+func New(o Options) (*Service, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
 	if o.Client == nil {
-		o.Client = &http.Client{
-			Timeout: httpTimeout,
-			// A redirect of the token endpoint would carry the client secret to another host.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		o.Client = &http.Client{Timeout: httpTimeout}
+	}
+	// A redirect of the token endpoint would carry the client secret to another host.
+	client := *o.Client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	o.Client = &client
+	app, err := url.Parse(o.AppURL)
+	if err != nil {
+		return nil, errors.New("the address of the web app is not valid")
+	}
+	s := &Service{
+		o: o, secure: app.Scheme == "https", wake: make(chan struct{}, 1),
+		attempts: NewLimiter(20, time.Minute, o.Now), providerCalls: NewLimiter(60, time.Minute, o.Now),
+	}
+	for _, e := range o.AllowedEmails {
+		s.allowed = append(s.allowed, address.Key(e))
+	}
+	backend, err := db.Accounts.NewPostgres(o.Pool)
+	if err != nil {
+		return nil, fmt.Errorf("open the account storage: %w", err)
+	}
+	full, ok := backend.(backendStore)
+	if !ok {
+		return nil, errors.New("the account storage is incomplete")
+	}
+	s.store = store{backendStore: full, factors: s.firstFactors}
+	s.deletions = account.NewDeletions(o.Pool, o.Logger)
+	if s.accounts, err = s.service(app.Hostname()); err != nil {
+		return nil, fmt.Errorf("configure the accounts: %w", err)
+	}
+	shared, err := s.accounts.Handler(o.AppURL, s.SessionCookieName(), s.cookieName("csrf"))
+	if err != nil {
+		return nil, fmt.Errorf("build the account routes: %w", err)
+	}
+	s.Handler = s.routes(shared)
+	return s, nil
+}
+
+func (s *Service) service(host string) (*accounts.Service, error) {
+	svc, err := accounts.NewWithTOTP(s.config(s.store), s.totp())
+	if err != nil {
+		return nil, err
+	}
+	// Browsers offer passkeys only over HTTPS and only to a domain.
+	if s.passkeys() {
+		svc, err = svc.WithPasskeys(accounts.PasskeyConfig{
+			RPID: relyingParty(s.o.RelyingParty, host), DisplayName: product.DisplayName,
+			CookieName: s.cookieName("passkey"), Origins: []string{s.o.AppURL},
+		})
+		if err != nil {
+			return nil, fmt.Errorf("passkeys: %w", err)
 		}
 	}
-	allowed := make([]string, 0, len(o.AllowedEmails))
-	for _, e := range o.AllowedEmails {
-		allowed = append(allowed, strings.ToLower(strings.TrimSpace(e)))
+	svc, err = svc.WithProfiles(func(_ context.Context, viewer accounts.Account, target uuid.UUID) bool { return viewer.ID == target })
+	if err != nil {
+		return nil, fmt.Errorf("profiles: %w", err)
 	}
-	return &Service{o: o, allowed: allowed}
+	svc, err = svc.WithAPIKeys(accounts.APIKeyConfig{
+		Prefix: token.PrefixPersonal, Limit: maxKeys,
+		Create: func(_ context.Context, _ accounts.Account, scope string, _ *time.Time) bool {
+			return scope == ScopeRead
+		},
+		Use: func(_ context.Context, _ accounts.Account, k accounts.APIKey, channel, permission string) bool {
+			return (channel == ChannelREST || channel == ChannelMCP) && permission == ScopeRead && k.Scope == ScopeRead
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("personal keys: %w", err)
+	}
+	svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: s.deletions.Cleanup})
+	if err != nil {
+		return nil, fmt.Errorf("deletion: %w", err)
+	}
+	// Only the provider proves an address, so only its sign-in creates an account.
+	return svc.WithSignInPolicy(accounts.SignInPolicy{DisableSignup: true})
+}
+
+func (s *Service) config(st accounts.Store) accounts.Config {
+	return accounts.Config{
+		Store: st, Clock: clock(s.o.Now), Lifetime: s.o.SessionTTL,
+		Admit: func(_ context.Context, a accounts.Account) bool { return s.Allowed(a.Email) },
+		Allow: func(ctx context.Context, _ string) bool {
+			ok, _ := s.attempts.Allow(clientFrom(ctx))
+			return ok
+		},
+	}
+}
+
+func (s *Service) totp() accounts.TOTPConfig {
+	return accounts.TOTPConfig{Issuer: product.DisplayName, CurrentVersion: totpKeyVersion, Key: func(version string) []byte {
+		if version != totpKeyVersion {
+			return nil
+		}
+		return s.o.TOTPKey
+	}}
+}
+
+func (s *Service) passkeys() bool {
+	u, err := url.Parse(s.o.AppURL)
+	return err == nil && u.Scheme == "https" && isDomain(u.Hostname())
+}
+
+func (s *Service) firstFactors() accounts.FirstFactors {
+	return accounts.FirstFactors{Password: true, Passkey: s.passkeys(), Issuers: func(time.Time) []string { return []string{s.o.Issuer} }}
+}
+
+func relyingParty(configured, host string) string {
+	if configured != "" {
+		return configured
+	}
+	return host
 }
 
 // Allowed reports whether an address is on the list.
 func (s *Service) Allowed(email string) bool {
-	return email != "" && slices.Contains(s.allowed, strings.ToLower(email))
+	return email != "" && slices.Contains(s.allowed, address.Key(email))
+}
+
+type clientKey struct{}
+
+func clientFrom(ctx context.Context) string {
+	key, _ := ctx.Value(clientKey{}).(string)
+	return key
 }
 
 func (s *Service) discover(ctx context.Context) (*oidc.Provider, error) {
@@ -113,170 +253,46 @@ func (s *Service) discover(ctx context.Context) (*oidc.Provider, error) {
 func (s *Service) oauth(p *oidc.Provider) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID: s.o.ClientID, ClientSecret: s.o.ClientSecret.Reveal(), Endpoint: p.Endpoint(),
-		RedirectURL: s.o.PublicURL + CallbackPath, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+		RedirectURL: s.o.AppURL + CallbackPath, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
+}
+
+func (s *Service) cookieName(kind string) string {
+	name := "alert-board_" + kind
+	if s.secure {
+		return "__Host-" + name
+	}
+	return name
 }
 
 // SessionCookieName is the name of the session cookie.
-func (s *Service) SessionCookieName() string {
-	if s.o.InsecureCookies {
-		return "alert-board_session"
-	}
-	return "__Host-alert-board_session"
-}
+func (s *Service) SessionCookieName() string { return s.cookieName("account") }
 
-// LoginCookieName is the name of the cookie that binds a sign-in to its browser. Every started
-// sign-in has its own, so that two tabs do not break each other.
-func (s *Service) LoginCookieName(state string) string {
-	name := "alert-board_login_" + hex.EncodeToString(token.Hash(state)[:4])
-	if s.o.InsecureCookies {
-		return name
-	}
-	return "__Host-" + name
-}
-
-// Cookie builds a cookie with the attributes every cookie of the service has. A maxAge of zero or
-// less removes the cookie.
-func (s *Service) Cookie(name, value string, maxAge time.Duration) *http.Cookie {
+// setCookie sets a cookie that scripts cannot read. A maxAge of zero or less removes it.
+func (s *Service) setCookie(w http.ResponseWriter, kind, value string, maxAge time.Duration) {
 	c := &http.Cookie{ //nolint:gosec // Secure is off only for plain HTTP on a loopback address, which the configuration checks.
-		Name: name, Value: value, Path: "/", HttpOnly: true, Secure: !s.o.InsecureCookies, SameSite: http.SameSiteLaxMode,
+		Name: s.cookieName(kind), Value: value, Path: "/", HttpOnly: kind != "csrf", Secure: s.secure, SameSite: http.SameSiteLaxMode,
 	}
 	if maxAge <= 0 {
 		c.MaxAge = -1
 	} else {
 		c.MaxAge = int(maxAge / time.Second)
+		c.Expires = s.o.Now().Add(maxAge).UTC()
 	}
-	return c
+	http.SetCookie(w, c)
 }
 
-// Start begins a sign-in. It returns the address of the provider and the cookie of the browser.
-func (s *Service) Start(ctx context.Context, locale string) (string, *http.Cookie, error) {
-	p, err := s.discover(ctx)
-	if err != nil {
-		return "", nil, err
-	}
-	state, nonce, verifier := token.New(""), token.New(""), oauth2.GenerateVerifier()
-	now := s.o.Now()
-	q := sqlcgen.New(s.o.Pool)
-	if err := q.DeleteExpiredLoginAttempts(ctx, now); err != nil {
-		return "", nil, fmt.Errorf("remove old sign-ins: %w", err)
-	}
-	err = q.InsertLoginAttempt(ctx, sqlcgen.InsertLoginAttemptParams{
-		StateHash: token.Hash(state), NonceHash: token.Hash(nonce), CookieHash: token.Hash(verifier),
-		Locale: locale, ExpiresAt: now.Add(loginTTL),
-	})
-	if err != nil {
-		return "", nil, fmt.Errorf("store the sign-in: %w", err)
-	}
-	url := s.oauth(p).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
-	return url, s.Cookie(s.LoginCookieName(state), verifier, loginTTL), nil
-}
-
-// SignedIn is the end of a sign-in.
-type SignedIn struct {
-	Session *http.Cookie
-	// Locale is the language the sign-in started in.
-	Locale string
-}
-
-// Finish completes a sign-in. verifier is the value of the login cookie of this state. The
-// locale of the result is set also when it returns an error, as far as the state is known.
-func (s *Service) Finish(ctx context.Context, state, code, verifier string) (SignedIn, error) {
-	result := SignedIn{Locale: "en-US"}
-	q := sqlcgen.New(s.o.Pool)
-	attempt, err := q.TakeLoginAttempt(ctx, token.Hash(state))
-	if db.IsNoRows(err) {
-		return result, ErrSignIn
-	}
-	if err != nil {
-		return result, fmt.Errorf("find the sign-in: %w", err)
-	}
-	result.Locale = attempt.Locale
-	now := s.o.Now()
-	if code == "" || verifier == "" || !now.Before(attempt.ExpiresAt) || subtle.ConstantTimeCompare(attempt.CookieHash, token.Hash(verifier)) != 1 {
-		return result, ErrSignIn
-	}
-	p, err := s.discover(ctx)
-	if err != nil {
-		return result, err
-	}
-	clientCtx := oidc.ClientContext(ctx, s.o.Client)
-	tokens, err := s.oauth(p).Exchange(clientCtx, code, oauth2.VerifierOption(verifier))
-	if err != nil {
-		// The error of the exchange can hold the answer of the provider.
-		return result, fmt.Errorf("%w: the provider refused the code", ErrSignIn)
-	}
-	raw, _ := tokens.Extra("id_token").(string)
-	id, err := p.Verifier(&oidc.Config{ClientID: s.o.ClientID, Now: s.o.Now}).Verify(clientCtx, raw)
-	if err != nil {
-		return result, fmt.Errorf("%w: the ID token is not valid", ErrSignIn)
-	}
-	if subtle.ConstantTimeCompare(attempt.NonceHash, token.Hash(id.Nonce)) != 1 {
-		return result, fmt.Errorf("%w: the nonce does not match", ErrSignIn)
-	}
-	// The subject is half of the key of an account. Without it, two people would share one.
-	if strings.TrimSpace(id.Subject) == "" {
-		return result, fmt.Errorf("%w: the ID token has no subject", ErrSignIn)
-	}
-	var claims struct {
-		Email         string `json:"email"`
-		EmailVerified any    `json:"email_verified"`
-		Name          string `json:"name"`
-	}
-	if err := id.Claims(&claims); err != nil {
-		return result, fmt.Errorf("%w: the claims cannot be read", ErrSignIn)
-	}
-	// Some providers send the flag as text.
-	if (claims.EmailVerified != true && claims.EmailVerified != "true") || !s.Allowed(claims.Email) {
-		return result, ErrNotAllowed
-	}
-	value := token.New(token.PrefixSession)
-	err = db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
-		userID, err := account(ctx, q, id.Issuer, id.Subject, claims.Email, claims.Name)
-		if err != nil {
-			return err
+// ClearObsoleteCookies removes the cookies of the version before the shared accounts.
+func (s *Service) ClearObsoleteCookies(w http.ResponseWriter, r *http.Request) {
+	for _, c := range r.Cookies() {
+		name := strings.TrimPrefix(c.Name, "__Host-")
+		if name != "alert-board_session" && !strings.HasPrefix(name, "alert-board_login_") {
+			continue
 		}
-		if err := q.DeleteExpiredSessions(ctx, now); err != nil {
-			return fmt.Errorf("remove old sessions: %w", err)
-		}
-		return q.InsertSession(ctx, sqlcgen.InsertSessionParams{
-			ID: uuid.Must(uuid.NewV7()), TokenHash: token.Hash(value), UserID: userID, ExpiresAt: now.Add(s.o.SessionTTL),
+		http.SetCookie(w, &http.Cookie{ //nolint:gosec // It removes the cookie, with the attributes it was set with.
+			Name: c.Name, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(c.Name, "__Host-"), SameSite: http.SameSiteLaxMode, MaxAge: -1,
 		})
-	})
-	if err != nil {
-		return result, err
 	}
-	result.Session = s.Cookie(s.SessionCookieName(), value, s.o.SessionTTL)
-	return result, nil
-}
-
-// account finds the user of an issuer and subject, or creates one with an organization of their own.
-func account(ctx context.Context, q *sqlcgen.Queries, issuer, subject, email, name string) (uuid.UUID, error) {
-	id, err := q.InsertUser(ctx, sqlcgen.InsertUserParams{
-		ID: uuid.Must(uuid.NewV7()), Issuer: issuer, Subject: subject, Email: email, Name: name,
-	})
-	if db.IsNoRows(err) {
-		id, err = q.UpdateUser(ctx, sqlcgen.UpdateUserParams{Issuer: issuer, Subject: subject, Email: email, Name: name})
-		if err != nil {
-			return uuid.Nil, fmt.Errorf("update the account: %w", err)
-		}
-		return id, nil
-	}
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("create the account: %w", err)
-	}
-	title := name
-	if title == "" {
-		title, _, _ = strings.Cut(email, "@")
-	}
-	org := uuid.Must(uuid.NewV7())
-	if err := q.InsertOrganization(ctx, sqlcgen.InsertOrganizationParams{ID: org, Name: title}); err != nil {
-		return uuid.Nil, fmt.Errorf("create the organization: %w", err)
-	}
-	if err := q.InsertMembership(ctx, sqlcgen.InsertMembershipParams{OrganizationID: org, UserID: id, Role: "owner"}); err != nil {
-		return uuid.Nil, fmt.Errorf("create the membership: %w", err)
-	}
-	return id, nil
 }
 
 // User is a signed-in person.
@@ -285,35 +301,57 @@ type User struct {
 	Email     string
 	Name      string
 	SessionID uuid.UUID
+	csrfHash  []byte
 }
 
-// Authenticate finds the user of a session token. The list of allowed addresses is checked every
-// time, so a person taken off it is out at once.
-func (s *Service) Authenticate(ctx context.Context, value string) (User, error) {
-	if len(value) != 43 {
+// ValidCSRF reports whether a request carries the CSRF value of the session.
+func (u User) ValidCSRF(r *http.Request) bool {
+	values := r.Header.Values(CSRFHeader)
+	return len(values) == 1 && len(u.csrfHash) > 0 && subtle.ConstantTimeCompare(token.Hash(values[0]), u.csrfHash) == 1
+}
+
+// sessionToken reads the session cookie. Two of them cannot come from this server.
+func (s *Service) sessionToken(r *http.Request) string {
+	cookies := r.CookiesNamed(s.SessionCookieName())
+	if len(cookies) != 1 || len(cookies[0].Value) != sessionLength {
+		return ""
+	}
+	return cookies[0].Value
+}
+
+// Authenticate finds the person of a request. The list of allowed addresses is checked every time,
+// so a person taken off it is out at once.
+func (s *Service) Authenticate(r *http.Request) (User, error) {
+	value := s.sessionToken(r)
+	if value == "" {
 		return User{}, ErrUnauthenticated
 	}
-	q := sqlcgen.New(s.o.Pool)
-	row, err := q.GetSession(ctx, token.Hash(value))
+	ctx, now, q := r.Context(), s.o.Now(), sqlcgen.New(s.o.Pool)
+	row, err := q.GetSession(ctx, sqlcgen.GetSessionParams{TokenHash: token.Hash(value), Now: now})
 	if db.IsNoRows(err) {
 		return User{}, ErrUnauthenticated
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("find the session: %w", err)
 	}
-	if !s.o.Now().Before(row.ExpiresAt) || !s.Allowed(row.Email) {
-		if err := q.DeleteSession(ctx, row.ID); err != nil {
-			return User{}, fmt.Errorf("delete the session: %w", err)
+	if !s.Allowed(row.Email) {
+		if err := q.RevokeSession(ctx, sqlcgen.RevokeSessionParams{ID: row.ID, Now: now}); err != nil {
+			return User{}, fmt.Errorf("end the session: %w", err)
 		}
 		return User{}, ErrUnauthenticated
 	}
-	return User{ID: row.UserID, Email: row.Email, Name: row.Name, SessionID: row.ID}, nil
+	return User{ID: row.AccountID, Email: row.Email, Name: row.Name, SessionID: row.ID, csrfHash: row.CsrfHash}, nil
 }
 
-// SignOut deletes a session.
-func (s *Service) SignOut(ctx context.Context, sessionID uuid.UUID) error {
-	if err := sqlcgen.New(s.o.Pool).DeleteSession(ctx, sessionID); err != nil {
-		return fmt.Errorf("delete the session: %w", err)
-	}
-	return nil
+// Impact returns what the deletion of an account does to the organizations of the person.
+func (s *Service) Impact(ctx context.Context, id uuid.UUID) ([]account.Affected, error) {
+	return s.deletions.Impact(ctx, id)
 }
+
+// Export returns what is stored about a person.
+func (s *Service) Export(ctx context.Context, id uuid.UUID) (account.Export, error) {
+	return account.Read(ctx, s.o.Pool, s.accounts, id)
+}
+
+// isDomain reports whether a host is a name and no address, which is all that a passkey can belong to.
+func isDomain(host string) bool { return host != "" && net.ParseIP(host) == nil }

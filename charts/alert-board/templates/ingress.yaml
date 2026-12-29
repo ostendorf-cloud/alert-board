@@ -60,6 +60,14 @@ spec:
     - host: {{ .Values.webIngressHost | quote }}
       http:
         paths:
+          # The accounts and the session cookie belong to the address of the web app.
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "alert-board.fullname" . }}
+                port:
+                  name: http
           - path: /
             pathType: Prefix
             backend:

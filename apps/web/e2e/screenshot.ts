@@ -8,9 +8,11 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { mkdir } from 'node:fs/promises'
 import { chromium, type Browser } from '@playwright/test'
+import { sessionCookie } from './mock-accounts.ts'
 
 const app = 'http://127.0.0.1:4191'
 const api = 'http://127.0.0.1:8791'
+const session = { name: sessionCookie, value: '1', url: app }
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 const servers = ['mock-api.ts', 'static-server.ts'].map((file) =>
@@ -43,7 +45,7 @@ async function open(
     deviceScaleFactor: scale,
     reducedMotion: 'reduce',
   })
-  await context.addCookies([{ name: 'mock_session', value: '1', url: api }])
+  await context.addCookies([session])
   return { context, page: await context.newPage() }
 }
 
@@ -61,7 +63,7 @@ try {
         const { context, page } = await open(browser, 'de-DE', mode, width, 900, 1)
         for (const path of paths) {
           if (path === 'sign-in') await context.clearCookies()
-          else await context.addCookies([{ name: 'mock_session', value: '1', url: api }])
+          else await context.addCookies([session])
           await page.goto(`${app}/de-DE/${path}`)
           await page.getByRole('heading', { level: 1 }).waitFor()
           await page.waitForTimeout(400)

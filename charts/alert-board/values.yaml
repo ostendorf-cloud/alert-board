@@ -11,18 +11,22 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# The settings of the server. The addresses, the sign-in and the three Secrets are required.
+# The settings of the server. The addresses, the sign-in and the four Secrets are required.
 
 # -- Address of the API as browsers and senders reach it (`API_PUBLIC_URL`), with `https`. Empty means `https://` plus `ingressHost`.
 publicUrl: ""
-# -- Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`.
+# -- Address of the web app (`API_APP_URL`), with `https`. Empty means `https://` plus `webIngressHost`. Its host has to forward `/v1/` to the Service of the API, as the Ingress and the HTTPRoute of this chart do.
 appUrl: ""
 # -- Host names the API answers to besides the one of `publicUrl` (`API_ALLOWED_HOSTS`).
 allowedHosts: []
 # -- Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required.
 oidcIssuer: ""
-# -- Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`.
+# -- Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/oidc/sso/callback`.
 oidcClientId: ""
+# -- Name of the provider on the sign-in button (`API_OIDC_NAME`).
+oidcName: "SSO"
+# -- Domain that passkeys belong to (`API_WEBAUTHN_RP_ID`): the host of `appUrl` or a domain above it. Empty means the host of `appUrl`. A changed domain makes every existing passkey useless.
+webauthnRpId: ""
 # -- E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required.
 allowedEmails: []
 # -- Name of the existing Secret that holds the PostgreSQL connection string (`API_DATABASE_URL`). Required.
@@ -43,6 +47,10 @@ oidcClientSecretKey: "clientSecret"
 encryptionKeySecretName: ""
 # -- Key in that Secret.
 encryptionKeySecretKey: "key"
+# -- Name of the existing Secret that holds the key that encrypts the secrets of authenticator apps (`API_TOTP_KEY`), 32 random bytes in base64, not the ones of `encryptionKeySecretName`. Required.
+totpKeySecretName: ""
+# -- Key in that Secret.
+totpKeySecretKey: "key"
 # -- Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days.
 sessionTtl: ""
 # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`API_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection.
@@ -87,6 +95,8 @@ summaryTime: "08:00"
 monitorUrlSecretName: ""
 # -- Key in that Secret.
 monitorUrlSecretKey: "url"
+# -- Move the users of a version before 0.7.0 to the shared accounts, once. Scale the API to 0 pods first: the Job refuses while the old version is connected. A new installation does not need it.
+migrationActivateAccounts: false
 # -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
 migrationDeadlineSeconds: 240
 
@@ -156,7 +166,7 @@ ingressEnabled: false
 ingressClassName: ""
 # -- Host name of the Ingress and the HTTPRoute.
 ingressHost: ""
-# -- Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`.
+# -- Path of the Ingress and the HTTPRoute. The server answers below `/v1` and `/mcp`, so the path stays `/`. The host of the web app always sends `/v1` to the API.
 ingressPath: "/"
 # -- Annotations of the Ingress, for example the ones of the certificate issuer.
 ingressAnnotations: {}

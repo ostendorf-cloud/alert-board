@@ -453,6 +453,8 @@ tasks:
       API_ALLOWED_EMAILS: user@example.com
       # 32 zero bytes, for this machine only.
       API_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      API_TOTP_KEY: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      API_OIDC_NAME: Local sign-in
       # The stub names itself as the server on the host reaches it.
       STUB_ISSUER: http://localhost:8090
     cmds:
@@ -516,7 +518,7 @@ tasks:
       - pnpm --filter @alert-board/docs exec nuxt prepare
 
   dev:web:
-    desc: Start the web app with reload on 127.0.0.1. It calls the API at the address in apps/web/public/config.json
+    desc: Start the web app with reload on 127.0.0.1. It forwards /v1/ to the API on 127.0.0.1:8080
     deps: [prepare:web]
     vars:
       WEB_PORT: '{{.WEB_PORT | default "3000"}}'

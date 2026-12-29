@@ -162,18 +162,21 @@ class ComposeTest(unittest.TestCase):
                 (503, ""),
                 (200, '{"status":"ready"}'),
                 (200, "<html>"),
-                (302, "http://localhost:8090/authorize"),
+                (200, "http://localhost:8090/authorize"),
             ]
         )
         image_run.wait_for_stack({}, request, lambda: 0, Mock())
         self.assertEqual(
             request.call_args_list,
             [call("http://localhost:8080/readyz")] * 3
-            + [call("http://localhost:3000/"), call("http://localhost:8080/v1/auth/login")],
+            + [
+                call("http://localhost:3000/"),
+                call("http://localhost:3000/v1/sessions/oidc/start"),
+            ],
         )
 
     def test_wrong_redirect_times_out_without_details(self) -> None:
-        request = Mock(side_effect=[(200, '{"status":"ready"}'), (200, "<html>"), (302, "private")])
+        request = Mock(side_effect=[(200, '{"status":"ready"}'), (200, "<html>"), (200, "private")])
         with self.assertRaisesRegex(RuntimeError, "^Compose timed out waiting for local sign-in$"):
             image_run.wait_for_stack(
                 {"HTTP_PORT": "10001", "WEB_PORT": "10002", "STUB_PORT": "10003"},
@@ -186,7 +189,7 @@ class ComposeTest(unittest.TestCase):
             [
                 call("http://localhost:10001/readyz"),
                 call("http://localhost:10002/"),
-                call("http://localhost:10001/v1/auth/login"),
+                call("http://localhost:10002/v1/sessions/oidc/start"),
             ],
         )
 
@@ -197,16 +200,23 @@ class ComposeTest(unittest.TestCase):
                     image_run.check_compose(f"docker compose {option}")
             run.assert_not_called()
 
-    def test_probe_does_not_follow_redirect(self) -> None:
+    def test_probe_starts_a_sign_in(self) -> None:
         with patch("image_run.HTTPConnection") as connect:
             response = connect.return_value.getresponse.return_value.__enter__.return_value
-            response.status = 302
-            response.getheader.return_value = "http://localhost:8090/authorize?state=example"
-            self.assertEqual(
-                image_run.probe("http://localhost:8080/v1/auth/login"),
-                (302, "http://localhost:8090/authorize"),
+            response.status = 200
+            response.read.return_value = (
+                b'{"authorization_url":"http://localhost:8090/authorize?state=example"}'
             )
-            connect.return_value.request.assert_called_once_with("GET", "/v1/auth/login")
+            self.assertEqual(
+                image_run.probe("http://localhost:3000/v1/sessions/oidc/start"),
+                (200, "http://localhost:8090/authorize"),
+            )
+            connect.return_value.request.assert_called_once_with(
+                "POST",
+                "/v1/sessions/oidc/start",
+                '{"provider": "sso", "redirect": true}',
+                {"Content-Type": "application/json", "Origin": "http://localhost:3000"},
+            )
             connect.return_value.close.assert_called_once()
 
     def test_project_cleanup(self) -> None:

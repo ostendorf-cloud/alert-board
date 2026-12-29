@@ -1,5 +1,8 @@
 {
-  "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
+  "appVersion": {
+    "release": "Release notes for version {version}",
+    "dev": "Development build"
+  },
   "a11y": {
     "skip": "Skip to content"
   },
@@ -37,13 +40,7 @@
   },
   "signIn": {
     "title": "Sign in",
-    "text": "You sign in with your account at the provider of this installation. Only addresses that the operator allows get in.",
-    "button": "Sign in",
-    "error": {
-      "notAllowed": "This e-mail address is not allowed here, or the provider has not verified it. Ask the operator to add it, then sign in again.",
-      "failed": "The sign-in did not finish. Start it again.",
-      "unavailable": "The sign-in provider does not answer. Try again in a few minutes."
-    }
+    "text": "Sign in for the first time through the provider of this installation. After that, you can add a password or a passkey in the settings. Only addresses that the operator allows get in."
   },
   "severity": {
     "critical": "Critical",
@@ -439,11 +436,16 @@
   "settings": {
     "account": {
       "title": "Account",
-      "text": "Your name and address come from the sign-in provider.",
-      "name": "Name",
+      "text": "Your email address comes from the sign-in provider. You choose the name and the picture here.",
       "email": "E-mail",
       "organization": "Organization",
-      "none": "Not set"
+      "none": "Not set",
+      "export": {
+        "title": "Your data",
+        "text": "Download what is stored about you as a file: your profile with the picture, your sign-ins, the names of your personal keys and your organizations. It holds no password and no key.",
+        "action": "Download my data"
+      },
+      "organizationId": "Organization ID"
     },
     "appearance": {
       "title": "Appearance",
@@ -479,7 +481,7 @@
     },
     "unreachable": {
       "title": "The API does not answer",
-      "text": "Check that the API runs and that api_url in config.json points to it, then try again."
+      "text": "Check that the API runs and that the address of this app sends the paths below /v1/ to it, then try again."
     },
     "page": {
       "title": "This page does not exist",
@@ -587,5 +589,125 @@
     "synthetic": "Processing country {country}. Only a sample number goes to this address in a test.",
     "precedence": "Your model takes priority. Saving or removing it turns sorting off. Switching recipients requires your confirmation.",
     "data": "When sorting is on, this provider receives the title, description, severity, labels, source kind and name, start time and up to 10 earlier episodes with times and outcomes. It also receives the title, severity, source name and start time of up to 50 other open alerts. These fields may contain personal data. Alert links are excluded."
+  },
+  "accounts": {
+    "back": "Go back",
+    "verify": "Confirm your sign-in",
+    "nothingToFinish": "This page finishes a sign-in at your provider. There is none to finish. Sign in to go to the board.",
+    "saved": "I saved it",
+    "secretTitle": "Your new personal key",
+    "codesTitle": "Your recovery codes",
+    "linked": "{provider}: {email}",
+    "remainingCodes": "Recovery codes left: {count}",
+    "securityText": "Add a passkey or a password to sign in without the provider. An authenticator app then asks for a code at each of these sign-ins.",
+    "keysText": "A personal key lets a script or an agent read the alerts, the Heartbeats and the summary of every organization you belong to. It can change nothing.",
+    "totp": {
+      "scan": "Scan the QR code with your authenticator app. Then enter the 6-digit code that the app shows.",
+      "code": "QR code for your authenticator app",
+      "key": "Key to type when you cannot scan the code",
+      "open": "Open in an authenticator app on this device"
+    },
+    "delete": {
+      "text": "Delete your account with your profile, your sign-ins and your personal keys. Before anything is deleted, you see which organizations go with it.",
+      "gone": "You are the only owner of these organizations. They are deleted with their sources, alerts, Heartbeats, channels and tokens:",
+      "goneLabel": "Deleted organizations",
+      "members": "{count} other person loses access. | {count} other people lose access.",
+      "left": "You leave these organizations. Their data stays with the other owners:",
+      "leftLabel": "Organizations you leave",
+      "confirm": "I have read this list and want to delete my account for good.",
+      "missing": "Check the list and tick the box before you delete the account."
+    },
+    "accepted": "Your account is deleted. You cannot sign in with it anymore, and its data is removed within minutes.",
+    "labels": {
+      "login": "Sign in with a password",
+      "signup": "Create account",
+      "logout": "Sign out",
+      "provider": "Sign in with",
+      "complete": "Confirm sign-in",
+      "confirmTotp": "Confirm setup",
+      "changePassword": "Set a new password",
+      "linkProvider": "Connect",
+      "unlinkProvider": "Disconnect",
+      "setupTotp": "Set up an authenticator app",
+      "disableTotp": "Turn off the authenticator app",
+      "regenerateCodes": "Replace recovery codes",
+      "createKey": "Create personal key",
+      "revoke": "Revoke",
+      "deletion": "Delete account",
+      "email": "Email address",
+      "password": "Password",
+      "newPassword": "New password (10 to 200 characters)",
+      "currentPassword": "Current password",
+      "name": "Name of the key",
+      "scope": "Access: always read, leave this field empty",
+      "otp": "Authenticator code",
+      "recovery": "Recovery code",
+      "retry": "Try again",
+      "pending": "Please wait…",
+      "success": "Saved.",
+      "cancel": "Cancel",
+      "dismiss": "Close",
+      "error": "The request failed. Try again.",
+      "invalidInput": "Check the fields and try again.",
+      "unsupported": "This browser cannot do that.",
+      "canceled": "The sign-in was canceled, or your address is not allowed here. Ask the operator to add it.",
+      "profile": "Profile",
+      "account": "Account",
+      "security": "Sign-in",
+      "apiKeys": "Personal keys",
+      "warning": "You lose access at once. This cannot be undone.",
+      "language": "Language",
+      "secret": "Copy this key now. It is shown only this once.",
+      "codes": "Save these codes now. Each one replaces the authenticator app once.",
+      "setup": "Or import this address into the app:",
+      "remaining": "Recovery codes left",
+      "recent": "Use my recent sign-in",
+      "verifyMethod": "Confirm with",
+      "unknownProvider": "Unknown provider",
+      "secondFactor": "Enter a code from your authenticator app or a recovery code.",
+      "emptyKeys": "You have no personal keys.",
+      "emptyPasskeys": "You have no passkeys.",
+      "signedOut": "You are signed out.",
+      "passkey": "Sign in with a passkey",
+      "registerPasskey": "Add passkey",
+      "removePasskey": "Remove passkey",
+      "resetRequest": "Request password reset",
+      "reset": "Reset password",
+      "sendMail": "Send confirmation",
+      "confirmEmail": "Confirm email address"
+    },
+    "editor": {
+      "name": "Display name",
+      "hint": "Use 1 to 100 characters. Without a name, the app shows your email address.",
+      "saveName": "Save name",
+      "clear": "Clear name",
+      "picture": "Choose a picture",
+      "replace": "Choose another picture",
+      "remove": "Remove picture",
+      "savePicture": "Save picture",
+      "preview": "Preview of the picture",
+      "horizontal": "Horizontal position",
+      "vertical": "Vertical position",
+      "zoom": "Zoom",
+      "invalidName": "Enter 1 to 100 characters without line breaks.",
+      "invalidPicture": "Choose a JPEG, PNG or WebP picture that does not move.",
+      "large": "Choose a picture with at most 5 MiB and 8192 pixels per side."
+    },
+    "problems": {
+      "invalid": "Check your entries and try again.",
+      "unauthorized": "These sign-in details are wrong. Check them and any code you entered.",
+      "forbidden": "Your account may not do this.",
+      "fresh": "Your sign-in is older than ten minutes. Confirm it again to continue.",
+      "missing": "This entry no longer exists.",
+      "method": "This action is not available.",
+      "conflict": "This does not fit the current state. Your last way to sign in has to stay, and a person can have 20 keys. When you delete the account, check the list again.",
+      "large": "The file is too large.",
+      "media": "This format is not supported.",
+      "limited": "Too many attempts. Wait a few minutes, then try again.",
+      "internal": "The server reported an error. Try again in a moment.",
+      "stale": "This sign-in has expired. Start again.",
+      "failed": "The provider did not finish the sign-in. Try again in a few minutes.",
+      "refused": "Your address is not allowed here, or the provider has not verified it. Ask the operator to add it."
+    }
   }
 }

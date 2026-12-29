@@ -1,66 +1,6 @@
 // Generated from api/openapi.yaml by `task generate:web-client`. Do not edit.
 
 export interface paths {
-    "/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Start the sign-in
-         * @description Redirects the browser to the OpenID provider.
-         */
-        get: operations["startSignIn"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Finish the sign-in
-         * @description The redirect address of the OpenID provider. It sets the session cookie and redirects to the web app.
-         */
-        get: operations["finishSignIn"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sign out
-         * @description Ends the session of the cookie.
-         */
-        post: operations["signOut"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -73,6 +13,46 @@ export interface paths {
          * @description The person of the session with their organizations.
          */
         get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the account
+         * @description Everything that is stored about the signed-in person. It holds no password, key, code or hash of one, and nothing about other people.
+         */
+        get: operations["exportMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/deletion-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the deletion of the account removes
+         * @description The organizations of the signed-in person. Those with `deleted` go with the account, and the last request of the deletion has to name exactly them.
+         */
+        get: operations["getDeletionImpact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1051,6 +1031,715 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/current/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your profile
+         * @description Use the full email when unnamed and render initials locally when there is no picture.
+         */
+        get: operations["getProfile"];
+        /**
+         * Set or clear your name
+         * @description Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
+         */
+        put: operations["setDisplayName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/profile/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace your picture
+         * @description Send raw JPEG, PNG or static WebP up to 5 MiB, 8192 per side and 16 million pixels. JPEG files may contain up to 32 scans. Store a centered 256 by 256 JPEG up to 256 KiB.
+         */
+        put: operations["putPicture"];
+        post?: never;
+        /**
+         * Remove your picture
+         * @description Clear the picture and retire its URL.
+         */
+        delete: operations["deletePicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/pictures/{picture_version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a profile picture
+         * @description Use this mount-relative URL with the current version. Check permission even for cached pictures. Return 404 for denied, absent or stale pictures.
+         */
+        get: operations["getPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show available sign-in methods
+         * @description Ignore credentials. List usable providers by ID. Password signup requires both password and signup.
+         */
+        get: operations["signInMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/sign-in-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect your sign-in methods
+         * @description Page through linked identities in attachment order. Removal still requires fresh authentication.
+         */
+        get: operations["accountSignInMethods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request account deletion
+         * @description Supply the current password or a deletion challenge, any required second factor and the ID of every organization that is deleted with the account, as `getDeletionImpact` lists them. Any other set gets 409 and deletes nothing.
+         */
+        post: operations["deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/deletion/passkeys/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a passkey assertion for deletion
+         * @description Pass publicKey to navigator.credentials.get.
+         */
+        post: operations["beginDeletionPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/deletion/passkeys/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a passkey for deletion
+         * @description Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+         */
+        post: operations["finishDeletionPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/deletion/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reauthenticate for deletion
+         * @description Choose a linked provider and navigate to the returned authorization URL.
+         *     In direct mode the callback returns 202 with a challenge for DeleteAccount.
+         *     In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+         */
+        post: operations["startDeletionOIDC"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/credential-changes/passkeys/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a passkey assertion for a credential change
+         * @description Pass publicKey to navigator.credentials.get.
+         */
+        post: operations["beginCredentialPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/credential-changes/passkeys/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a passkey for a credential change
+         * @description Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+         */
+        post: operations["finishCredentialPasskey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/credential-changes/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reauthenticate for a credential change
+         * @description Choose a linked provider and navigate to the returned authorization URL.
+         *     In direct mode the callback returns 202 with a challenge for the chosen operation.
+         *     In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+         */
+        post: operations["startCredentialOIDC"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/totp/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace recovery codes
+         * @description Replace all codes for an active enrollment.
+         */
+        post: operations["regenerateRecoveryCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/oidc/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlink a provider identity
+         * @description Keep at least one usable sign-in method. Missing or invalid tenant selectors return 400.
+         */
+        post: operations["unlinkOIDC"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your API keys
+         * @description Return unrevoked keys in UUID order, including expired keys. Omit cursor for the first page.
+         */
+        get: operations["listAPIKeys"];
+        put?: never;
+        /**
+         * Create an API key
+         * @description Supply a nonblank name and scope without control characters and an optional future expiry.
+         *     Policy refusal returns 403. The account limit counts all unrevoked keys and returns 409 when full.
+         *     Supply the trusted Origin and session CSRF proof. Copy the secret once.
+         */
+        post: operations["createAPIKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/api-keys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API key
+         * @description Supply the trusted Origin and session CSRF proof. Ignore absent, revoked and foreign IDs.
+         */
+        delete: operations["revokeAPIKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an account
+         * @description Ordinary signup leaves the mailbox unverified. Only submit invited_signup after explicit confirmation. Return 403 if password login or signup is disabled.
+         */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in
+         * @description Enrolled accounts must complete a challenge before receiving cookies. Return 403 if password login is disabled.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current account
+         * @description Return only ID and email.
+         */
+        get: operations["currentAccount"];
+        put?: never;
+        post?: never;
+        /**
+         * Sign out
+         * @description Revoke this session and clear both cookies. A successful response is empty.
+         */
+        delete: operations["logout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the password
+         * @description Set or change the password and revoke every session. Success has no body.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete sign-in
+         * @description Spend one proof and the challenge together. A disabled password login returns 403 even for a pending challenge.
+         */
+        post: operations["completeLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/totp-enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start TOTP setup
+         * @description Replace pending setup. Keep any active factor until confirmation.
+         */
+        post: operations["beginTOTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/totp-enrollments/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm TOTP setup
+         * @description Spend the first step and revoke other sessions.
+         */
+        post: operations["confirmTOTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/totp/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn off TOTP
+         * @description Retire the current factor.
+         */
+        post: operations["disableTOTP"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/passkeys/registration/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start passkey registration
+         * @description Require a resident key and user verification. Pass publicKey to navigator.credentials.create.
+         */
+        post: operations["beginRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/passkeys/registration/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a passkey
+         * @description Send the browser credential JSON in the same session. Duplicate IDs return 409.
+         */
+        post: operations["finishRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/passkeys/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start discoverable sign-in
+         * @description Pass publicKey to navigator.credentials.get without choosing an account.
+         */
+        post: operations["beginPasskeyLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/passkeys/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with a passkey
+         * @description Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor.
+         */
+        post: operations["finishPasskeyLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your passkeys
+         * @description Return IDs and creation times in raw credential ID order. Omit cursor for the first page.
+         */
+        get: operations["listPasskeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/passkeys/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a passkey
+         * @description Keep at least one sign-in method. Removing the last returns 409.
+         */
+        delete: operations["removePasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start provider sign-in
+         * @description Choose a configured provider. Navigate to the returned authorization URL.
+         */
+        post: operations["startOIDC"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a provider to this session
+         * @description Choose a configured provider. Navigate to the returned authorization URL.
+         */
+        post: operations["startOIDCLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oidc/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem a provider result once
+         * @description Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+         *     and current browser proof. Link and confirmation require the original session
+         *     and CSRF cookie and header. Redeem before the earlier of five minutes from
+         *     start and one minute from verification. A 403 oidc_refused means access denied,
+         *     502 oidc_failed means provider failure and 410 oidc_stale means unavailable or spent.
+         */
+        post: operations["takeOIDCResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oidc/{provider}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider selected at start. */
+                provider: "sso";
+            };
+            cookie?: never;
+        };
+        /**
+         * Receive a provider redirect
+         * @description The only state-changing GET handles non-Apple login, links and credential or deletion proofs. It checks issuer and configuration, uses S256 PKCE and binds links and proofs to the original session. Supply state and either code or error once within 8192 query bytes. Closed signup returns 401 for unknown identities.
+         */
+        get: operations["oidcCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1175,7 +1864,12 @@ export interface components {
             name?: string;
             organizations: components["schemas"]["Organization"][];
         };
-        Organization: {
+        /** @description What happens to each organization of a person who deletes the account. */
+        DeletionImpact: {
+            /** @description Every organization of the person, in the order of the ID. */
+            organizations: components["schemas"]["AffectedOrganization"][];
+        };
+        AffectedOrganization: {
             /**
              * Format: uuid
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -1184,11 +1878,136 @@ export interface components {
             /** @example Production cluster */
             name: string;
             /**
-             * @example owner
-             * @enum {string}
+             * @description Nobody else owns it, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
+             * @example true
              */
-            role: "owner" | "admin" | "member";
+            deleted: boolean;
+            /**
+             * Format: int64
+             * @description The other people in it. They lose it when it is deleted.
+             * @example 0
+             */
+            other_members: number;
         };
+        /** @description The proof of the person and the organizations that are deleted with the account. */
+        ConfirmedDeletion: {
+            /** @description The ID of every organization with `deleted` in the answer of `getDeletionImpact`. Empty when there is none. */
+            organization_ids: string[];
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /** @example abcde-23456 */
+            recovery_code?: string;
+        };
+        AccountExport: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            /** @example user@example.com */
+            email: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            created_at: string;
+            /** @example Ada */
+            display_name?: string;
+            picture?: components["schemas"]["ExportedPicture"];
+            /** @description The linked sign-ins. */
+            identities: components["schemas"]["ExportedIdentity"][];
+            /** @description The personal keys, also the revoked ones. */
+            personal_keys: components["schemas"]["ExportedKey"][];
+            /** @description The organizations of the person. */
+            memberships: components["schemas"]["ExportedMembership"][];
+        };
+        /** @description The profile picture as it is stored. */
+        ExportedPicture: {
+            /** @example image/jpeg */
+            media_type: string;
+            /**
+             * Format: byte
+             * @description The bytes in base64.
+             * @example /9j/4AAQ
+             */
+            data: string;
+        };
+        ExportedIdentity: {
+            /** @example https://login.example.com */
+            issuer: string;
+            /** @example person */
+            subject: string;
+            /** @example user@example.com */
+            email?: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            linked_at: string;
+        };
+        ExportedKey: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            /** @example Laptop */
+            name: string;
+            /** @example read */
+            scope: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            last_used_at?: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            expires_at?: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            revoked_at?: string;
+        };
+        ExportedMembership: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            organization_id: string;
+            /** @example Production cluster */
+            organization_name: string;
+            role: components["schemas"]["OrganizationRole"];
+            /**
+             * Format: date-time
+             * @example 2026-12-24T08:00:00Z
+             */
+            since: string;
+        };
+        Organization: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            /** @example Production cluster */
+            name: string;
+            role: components["schemas"]["OrganizationRole"];
+        };
+        /**
+         * @example owner
+         * @enum {string}
+         */
+        OrganizationRole: "owner" | "admin" | "member";
         OrganizationList: {
             items: components["schemas"]["Organization"][];
             /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
@@ -1950,6 +2769,534 @@ export interface components {
             /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
+        /**
+         * @description Use one first factor and at most one code.
+         * @example {
+         *       "current_password": "synthetic example"
+         *     }
+         */
+        SharedDeletionProof: {
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+        };
+        /**
+         * @description Six decimal digits from an authenticator.
+         * @example 123456
+         */
+        SharedAuthenticatorCode: string;
+        /**
+         * @description Opaque proof bound to the first credential and operation.
+         * @example AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+         */
+        SharedChallengeValue: string;
+        /** @description Clients branch on code. Detail is for display. */
+        SharedProblem: {
+            /** @example 401 */
+            status: number;
+            /**
+             * @example unauthorized
+             * @enum {string}
+             */
+            code: "invalid" | "unauthorized" | "forbidden" | "fresh_authentication_required" | "missing" | "method" | "conflict" | "large" | "media" | "limited" | "internal" | "oidc_stale" | "oidc_failed" | "oidc_refused" | "invitation_invalid" | "invitation_expired" | "invitation_revoked" | "invitation_exhausted" | "invitation_mismatch" | "invitation_confirmation";
+            /** @example Authentication required. */
+            detail: string;
+        };
+        SharedReturnChallenge: {
+            /**
+             * @example credential
+             * @enum {string}
+             */
+            kind: "login" | "credential" | "deletion";
+            operation?: components["schemas"]["SharedCredentialOperation"];
+            challenge: components["schemas"]["SharedChallengeValue"];
+            /**
+             * Format: date-time
+             * @example 2026-01-01T12:05:00Z
+             */
+            expires_at: string;
+        };
+        /**
+         * @example register_passkey
+         * @enum {string}
+         */
+        SharedCredentialOperation: "register_passkey" | "remove_passkey" | "link_oidc" | "unlink_oidc" | "change_password" | "setup_totp" | "disable_totp" | "regenerate_codes" | "create_api_key";
+        /** @description Public account fields. The email may be unverified. */
+        SharedAccount: {
+            /**
+             * Format: uuid
+             * @example 01942af0-2450-7011-8802-818191919191
+             */
+            id: string;
+            /** @example reader@example.org */
+            email: string;
+        };
+        SharedAuthorization: {
+            /**
+             * Format: uuid
+             * @description Nonsecret UUIDv7 returned only for redirect mode. Keep in this tab until redemption.
+             * @example 01942ae0-65ad-7111-8111-123456789abc
+             */
+            attempt_id?: string;
+            /**
+             * Format: uri
+             * @example https://accounts.google.com/o/oauth2/v2/auth
+             */
+            authorization_url: string;
+        };
+        SharedLinkInput: {
+            /**
+             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @default false
+             * @example true
+             */
+            redirect: boolean;
+            /** @example google */
+            provider: string;
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+        };
+        SharedProviderLogin: {
+            invited_signup?: components["schemas"]["SharedInvitedSignup"];
+            /**
+             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @default false
+             * @example true
+             */
+            redirect: boolean;
+            /** @example google */
+            provider: string;
+        };
+        /** @description After preview and an explicit click, submit the fragment token and any independent confirmation. For existing identities finish login and any challenge, then preview and accept with an empty object in the new session. */
+        SharedInvitedSignup: {
+            /** @example AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA */
+            token: string;
+            confirmation?: string;
+        };
+        SharedCredentialProof: {
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+        };
+        /**
+         * @description Unpadded base64url credential ID.
+         * @example AQID
+         */
+        SharedCredentialID: string;
+        /** @description One page of credentials for the current account. */
+        SharedPasskeys: {
+            /**
+             * @description The last returned credential ID if more items remain. Empty on the final page.
+             * @example AQID
+             */
+            next_cursor: string;
+            items: components["schemas"]["SharedPasskey"][];
+        };
+        /** @description Public credential metadata for the current account. */
+        SharedPasskey: {
+            id: components["schemas"]["SharedCredentialID"];
+            /**
+             * Format: date-time
+             * @example 2030-01-01T00:00:00Z
+             */
+            created_at: string;
+        };
+        /** @description First factor accepted. Complete sign-in or submit the credential or deletion proof for the initiating session. */
+        SharedChallenge: {
+            challenge: components["schemas"]["SharedChallengeValue"];
+            /**
+             * Format: date-time
+             * @example 2027-01-01T10:05:00Z
+             */
+            expires_at: string;
+        };
+        /**
+         * @description Browser assertion with a 16-byte account UUID handle.
+         * @example {
+         *       "id": "AQID",
+         *       "rawId": "AQID",
+         *       "type": "public-key",
+         *       "response": {
+         *         "clientDataJSON": "e30",
+         *         "authenticatorData": "AQID",
+         *         "signature": "AQID",
+         *         "userHandle": "AAAAAAAAAAAAAAAAAAAAAA"
+         *       }
+         *     }
+         */
+        SharedAssertion: {
+            id: components["schemas"]["SharedCredentialID"];
+            rawId: components["schemas"]["SharedCredentialID"];
+            /** @enum {string} */
+            type: "public-key";
+            /** @description Authenticator response with unpadded base64url binary fields. */
+            response: {
+                clientDataJSON: string;
+                authenticatorData: string;
+                signature: string;
+                userHandle: string;
+            };
+        };
+        /**
+         * @description Discoverable sign-in has no allowCredentials list.
+         * @example {
+         *       "publicKey": {
+         *         "challenge": "AQID",
+         *         "rpId": "example.org",
+         *         "userVerification": "preferred"
+         *       }
+         *     }
+         */
+        SharedRequestOptions: {
+            /** @description WebAuthn options with binary fields encoded as unpadded base64url. */
+            publicKey: {
+                challenge: string;
+                rpId: string;
+                userVerification: string;
+            };
+        };
+        /**
+         * @description Browser response to credential creation.
+         * @example {
+         *       "id": "AQID",
+         *       "rawId": "AQID",
+         *       "type": "public-key",
+         *       "response": {
+         *         "clientDataJSON": "e30",
+         *         "attestationObject": "AQID",
+         *         "transports": [
+         *           "internal"
+         *         ]
+         *       }
+         *     }
+         */
+        SharedAttestation: {
+            id: components["schemas"]["SharedCredentialID"];
+            rawId: components["schemas"]["SharedCredentialID"];
+            /** @enum {string} */
+            type: "public-key";
+            /** @description Authenticator response with unpadded base64url binary fields. */
+            response: {
+                clientDataJSON: string;
+                transports?: string[];
+                attestationObject: string;
+            };
+        };
+        /**
+         * @description Pass the decoded options to navigator.credentials.create.
+         * @example {
+         *       "publicKey": {
+         *         "challenge": "AQID",
+         *         "rp": {
+         *           "id": "example.org",
+         *           "name": "Example"
+         *         },
+         *         "user": {
+         *           "id": "AAAAAAAAAAAAAAAAAAAAAA",
+         *           "name": "reader@example.org",
+         *           "displayName": "Reader"
+         *         },
+         *         "pubKeyCredParams": [
+         *           {
+         *             "type": "public-key",
+         *             "alg": -7
+         *           }
+         *         ],
+         *         "authenticatorSelection": {
+         *           "residentKey": "required",
+         *           "userVerification": "required"
+         *         },
+         *         "attestation": "none"
+         *       }
+         *     }
+         */
+        SharedCreationOptions: {
+            /** @description WebAuthn options with binary fields encoded as unpadded base64url. */
+            publicKey: {
+                challenge: string;
+                rp: Record<string, never>;
+                user: Record<string, never>;
+                pubKeyCredParams: Record<string, never>[];
+                authenticatorSelection: Record<string, never>;
+                attestation: string;
+            };
+        };
+        /** @description Single-use codes shown once on confirmation. */
+        SharedRecoveryCodes: {
+            /**
+             * @example [
+             *       "abcde-23456-789ab-cdef0",
+             *       "abcde-23456-789ab-cdef1",
+             *       "abcde-23456-789ab-cdef2",
+             *       "abcde-23456-789ab-cdef3",
+             *       "abcde-23456-789ab-cdef4",
+             *       "abcde-23456-789ab-cdef5",
+             *       "abcde-23456-789ab-cdef6",
+             *       "abcde-23456-789ab-cdef7",
+             *       "abcde-23456-789ab-cdef8",
+             *       "abcde-23456-789ab-cdef9"
+             *     ]
+             */
+            recovery_codes: string[];
+        };
+        /** @description First proof for the pending secret. */
+        SharedConfirmation: {
+            totp_code: components["schemas"]["SharedAuthenticatorCode"];
+        };
+        /** @description Private setup material for the authenticator. */
+        SharedProvisioning: {
+            /**
+             * Format: uri
+             * @example otpauth://totp/Example:reader?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+             */
+            provisioning_uri: string;
+            /**
+             * Format: date-time
+             * @example 2027-01-01T10:05:00Z
+             */
+            expires_at: string;
+        };
+        /** @description Supply exactly one authenticator or recovery code. */
+        SharedCompletion: {
+            challenge: components["schemas"]["SharedChallengeValue"];
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+        };
+        SharedReplacement: {
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+            /** @example different example */
+            new_password: string;
+        };
+        /** @description Password login input. */
+        SharedCredentials: {
+            email: components["schemas"]["SharedEmail"];
+            /** @example synthetic example */
+            password: string;
+        };
+        /**
+         * @description At most 254 UTF-8 bytes before trimming whitespace.
+         * @example reader@example.org
+         */
+        SharedEmail: string;
+        /** @description Password signup input. */
+        SharedRegistration: {
+            invited_signup?: components["schemas"]["SharedInvitedSignup"];
+            email: components["schemas"]["SharedEmail"];
+            /** @example synthetic example */
+            password: string;
+        };
+        SharedAPIKeyGrant: {
+            key: components["schemas"]["SharedAPIKey"];
+            /**
+             * @description Copy once. Never log this value.
+             * @example redacted
+             */
+            secret: string;
+        };
+        SharedAPIKey: {
+            /** @example Reports */
+            name: string;
+            /** @example reports */
+            scope: string;
+            /**
+             * Format: date-time
+             * @example 2031-01-01T00:00:00Z
+             */
+            expires_at?: string;
+            /**
+             * Format: uuid
+             * @example 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+             */
+            id: string;
+            /**
+             * Format: date-time
+             * @example 2030-01-01T00:00:00Z
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @example 2030-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /**
+             * Format: date-time
+             * @example 2030-01-01T00:00:00Z
+             */
+            last_used_at?: string;
+        };
+        SharedAPIKeyInput: {
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+            /** @example Reports */
+            name: string;
+            /** @example reports */
+            scope: string;
+            /**
+             * Format: date-time
+             * @example 2031-01-01T00:00:00Z
+             */
+            expires_at?: string;
+        };
+        SharedAPIKeys: {
+            items: components["schemas"]["SharedAPIKey"][];
+            /**
+             * @description Empty on the final page.
+             * @example
+             */
+            next_cursor: string;
+        };
+        SharedUnlinkInput: {
+            /** @example google */
+            provider: string;
+            /**
+             * @description Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias.
+             * @example https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0
+             */
+            issuer?: string;
+            /** @example member */
+            subject: string;
+            challenge?: components["schemas"]["SharedChallengeValue"];
+            /** @example synthetic example */
+            current_password?: string;
+            totp_code?: components["schemas"]["SharedAuthenticatorCode"];
+            /**
+             * @description Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+             * @example abcde-23456
+             */
+            recovery_code?: string;
+        };
+        SharedCredentialProvider: {
+            /**
+             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @default false
+             * @example true
+             */
+            redirect: boolean;
+            operation: components["schemas"]["SharedCredentialOperation"];
+            /** @example google */
+            provider: string;
+        };
+        SharedCredentialIntent: {
+            operation: components["schemas"]["SharedCredentialOperation"];
+        };
+        SharedProviderChoice: {
+            /**
+             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @default false
+             * @example true
+             */
+            redirect: boolean;
+            /** @example google */
+            provider: string;
+        };
+        SharedAccountMethods: {
+            /** @example true */
+            password_set: boolean;
+            /** @example false */
+            totp_enabled: boolean;
+            /**
+             * Format: int64
+             * @example 0
+             */
+            recovery_codes_remaining: number;
+            identities: {
+                items: components["schemas"]["SharedLinkedIdentity"][];
+                /** @example  */
+                next_cursor: string;
+            };
+        };
+        SharedLinkedIdentity: {
+            provider: components["schemas"]["SharedSignInProvider"] | null;
+            /**
+             * @description Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias.
+             * @example https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0
+             */
+            issuer?: string;
+            /**
+             * @description Supply this exact value and the configured provider ID to unlink.
+             * @example person
+             */
+            subject: string;
+            /** @example person@example.com */
+            email: string | null;
+            /**
+             * Format: date-time
+             * @example 2026-01-01T00:00:00Z
+             */
+            linked_at: string;
+            /** @example true */
+            removable: boolean;
+        };
+        SharedSignInProvider: {
+            /** @example work */
+            id: string;
+            /** @example Work */
+            display_name: string;
+        };
+        SharedOfferedMethods: {
+            /** @example true */
+            password: boolean;
+            /** @example true */
+            passkey: boolean;
+            /**
+             * @example open
+             * @enum {string}
+             */
+            signup_mode: "open" | "invitation_only" | "closed";
+            /** @example false */
+            signup: boolean;
+            /** @example false */
+            email_sign_in: boolean;
+            /** @example false */
+            password_reset: boolean;
+            providers: components["schemas"]["SharedSignInProvider"][];
+        };
+        SharedProfile: {
+            /** Format: uuid */
+            account_id: string;
+            email: string;
+            display_name: string | null;
+            /** Format: uuid */
+            picture_version: string | null;
+        };
     };
     responses: {
         /** @description An error. */
@@ -1994,6 +3341,26 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /**
+         * @description 400 invalid input, 401 invalid credentials or session, 403 forbidden,
+         *     404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too large,
+         *     410 stale provider result, 415 wrong content type, 429 throttled,
+         *     500 internal failure, 502 provider failure.
+         */
+        SharedError: {
+            headers: {
+                /**
+                 * @description A direct OIDC callback clears the proof with Max-Age=0 and past Expires
+                 *     only if it consumed the matching attempt. A passkey finish clears
+                 *     the ceremony cookie after the Origin check succeeds.
+                 */
+                "Set-Cookie"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["SharedProblem"];
+            };
+        };
     };
     parameters: {
         /**
@@ -2035,6 +3402,8 @@ export interface components {
         limit: number;
         /** @description The `next_cursor` of the page before. */
         cursor: string;
+        /** @description Exact trusted HTTPS origin without a trailing slash. */
+        SharedOrigin: string;
     };
     requestBodies: never;
     headers: never;
@@ -2042,77 +3411,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    startSignIn: {
-        parameters: {
-            query?: {
-                /** @description The language of the web app to return to. */
-                locale?: "en-US" | "de-DE";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description To the OpenID provider. */
-            302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            429: components["responses"]["Problem"];
-        };
-    };
-    finishSignIn: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The value the sign-in start sent to the provider.
-                 * @example k3n9
-                 */
-                state?: string;
-                /**
-                 * @description The one-time code of the provider.
-                 * @example 9d1f
-                 */
-                code?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description To the web app. A refused sign-in carries `error` in the address. */
-            302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            429: components["responses"]["Problem"];
-        };
-    };
-    signOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Signed out. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Problem"];
-        };
-    };
     getMe: {
         parameters: {
             query?: never;
@@ -2129,6 +3427,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    exportMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The export. No cache may keep it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    getDeletionImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organizations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionImpact"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -3848,6 +5188,1453 @@ export interface operations {
             };
             404: components["responses"]["Problem"];
             429: components["responses"]["TooManyUnknownPings"];
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedProfile"];
+                };
+            };
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    setDisplayName: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "display_name": "Ada"
+                 *     }
+                 */
+                "application/json": {
+                    display_name: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedProfile"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    putPicture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": "01945000-1234-7001-8000-012345678902"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedProfile"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    deletePicture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedProfile"];
+                };
+            };
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    getPicture: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Revalidate a cached version.
+                 * @example "01945000-1234-7000-8000-012345678901"
+                 */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /**
+                 * @description Value returned by the profile.
+                 * @example 01945000-1234-7000-8000-012345678901
+                 */
+                account_id: string;
+                /**
+                 * @description Value returned by the profile.
+                 * @example 01945000-1234-7000-8000-012345678901
+                 */
+                picture_version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current JPEG with nosniff. */
+            200: {
+                headers: {
+                    "X-Content-Type-Options"?: string;
+                    /** @description Quoted picture version */
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Authorized cached version still current. */
+            304: {
+                headers: {
+                    "X-Content-Type-Options"?: string;
+                    /** @description Quoted picture version */
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    signInMethods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Show available sign-in methods. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "password": false,
+                     *       "passkey": false,
+                     *       "signup": false,
+                     *       "signup_mode": "closed",
+                     *       "password_reset": false,
+                     *       "email_sign_in": false,
+                     *       "providers": [
+                     *         {
+                     *           "id": "work",
+                     *           "display_name": "Work"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedOfferedMethods"];
+                };
+            };
+            500: components["responses"]["SharedError"];
+        };
+    };
+    accountSignInMethods: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Maximum number of identities to return.
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description Use the nonempty next_cursor from the previous page.
+                 * @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                 */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Inspect your sign-in methods. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "password_set": false,
+                     *       "totp_enabled": true,
+                     *       "recovery_codes_remaining": 8,
+                     *       "identities": {
+                     *         "items": [
+                     *           {
+                     *             "provider": {
+                     *               "id": "work",
+                     *               "display_name": "Work"
+                     *             },
+                     *             "subject": "person",
+                     *             "email": "person@example.com",
+                     *             "linked_at": "2026-01-01T00:00:00Z",
+                     *             "removable": false
+                     *           }
+                     *         ],
+                     *         "next_cursor": ""
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SharedAccountMethods"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Supply the current password or a deletion challenge, any required second factor and the ID of every organization that is deleted with the account, as `getDeletionImpact` lists them. Any other set gets 409 and deletes nothing. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmedDeletion"];
+            };
+        };
+        responses: {
+            /** @description Account disabled and cleanup pending. */
+            202: {
+                headers: {
+                    /** @description Clear both Lax cookies with Max-Age=0 and past Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    beginDeletionPasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Start a passkey assertion for deletion. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRequestOptions"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    finishDeletionPasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PublicKeyCredential.toJSON() up to 65536 bytes. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAssertion"];
+            };
+        };
+        responses: {
+            /** @description Submit the challenge to DeleteAccount before expiry. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChallenge"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    startDeletionOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trusted provider ID. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedProviderChoice"];
+            };
+        };
+        responses: {
+            /** @description Authorization URL and a five-minute browser proof. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAuthorization"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    beginCredentialPasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Supply proof for this operation. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialIntent"];
+            };
+        };
+        responses: {
+            /** @description Start a passkey assertion for a credential change. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRequestOptions"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    finishCredentialPasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PublicKeyCredential.toJSON() up to 65536 bytes. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAssertion"];
+            };
+        };
+        responses: {
+            /** @description Submit the challenge with the intended change before expiry. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChallenge"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    startCredentialOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trusted provider ID. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProvider"];
+            };
+        };
+        responses: {
+            /** @description Authorization URL and a five-minute browser proof. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAuthorization"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    regenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Replace all codes for an active enrollment. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProof"];
+            };
+        };
+        responses: {
+            /** @description Save these codes now. They appear once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRecoveryCodes"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    unlinkOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Keep at least one usable sign-in method. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedUnlinkInput"];
+            };
+        };
+        responses: {
+            /** @description Identity removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    listAPIKeys: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Maximum number of keys to return.
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description The nonempty next_cursor from the previous page.
+                 * @example 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+                 */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of public metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAPIKeys"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    createAPIKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAPIKeyInput"];
+            };
+        };
+        responses: {
+            /** @description Public metadata and the one-time bearer. */
+            201: {
+                headers: {
+                    /** @description Prevent storage of the secret. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAPIKeyGrant"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    revokeAPIKey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path: {
+                /**
+                 * @description Key UUID.
+                 * @example 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No matching active key remains for this account. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Email and a new password. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedRegistration"];
+            };
+        };
+        responses: {
+            /** @description Account created with its first session. */
+            201: {
+                headers: {
+                    /** @description Fresh Lax session and CSRF cookies with Max-Age and Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            410: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Registered email and password. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentials"];
+            };
+        };
+        responses: {
+            /** @description Signed in with fresh cookies. */
+            200: {
+                headers: {
+                    /** @description Fresh Lax session and CSRF cookies with Max-Age and Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            /** @description Complete within five minutes. No cookies are set. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChallenge"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    currentAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current public identity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked. */
+            204: {
+                headers: {
+                    /** @description Clear both Lax cookies with Max-Age=0 and past Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description New password and optional proof. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedReplacement"];
+            };
+        };
+        responses: {
+            /** @description Password replaced and sessions revoked. */
+            204: {
+                headers: {
+                    /** @description Clear both Lax cookies with Max-Age=0 and past Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    completeLogin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Spend one proof and the challenge together. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedCompletion"];
+            };
+        };
+        responses: {
+            /** @description Signed in with fresh cookies. */
+            200: {
+                headers: {
+                    /** @description Fresh Lax session and CSRF cookies with Max-Age and Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    beginTOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Supply proof for this operation. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProof"];
+            };
+        };
+        responses: {
+            /** @description Confirm in this session within ten minutes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedProvisioning"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    confirmTOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Spend the first step and revoke other sessions. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Save these codes now. They appear once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRecoveryCodes"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    disableTOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Retire the current factor. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProof"];
+            };
+        };
+        responses: {
+            /** @description Enrollment retired. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    beginRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Supply proof for this operation. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProof"];
+            };
+        };
+        responses: {
+            /** @description Start passkey registration. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedCreationOptions"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    finishRegistration: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PublicKeyCredential.toJSON() up to 65536 bytes. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAttestation"];
+            };
+        };
+        responses: {
+            /** @description Register a passkey. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedPasskey"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    beginPasskeyLogin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Start discoverable sign-in. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedRequestOptions"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    finishPasskeyLogin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PublicKeyCredential.toJSON() up to 65536 bytes. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAssertion"];
+            };
+        };
+        responses: {
+            /** @description Sign in with a passkey. */
+            200: {
+                headers: {
+                    /** @description Fresh Lax session and CSRF cookies with Max-Age and Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            /** @description Complete the challenge within five minutes. No session cookies. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedChallenge"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    listPasskeys: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Maximum number of passkeys to return.
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description Use the nonempty next_cursor from the previous page.
+                 * @example AQID
+                 */
+                cursor?: components["schemas"]["SharedCredentialID"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your passkeys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedPasskeys"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    removePasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path: {
+                /** @description Unpadded base64url credential ID. */
+                credentialId: components["schemas"]["SharedCredentialID"];
+            };
+            cookie?: never;
+        };
+        /** @description Supply proof for this operation. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SharedCredentialProof"];
+            };
+        };
+        responses: {
+            /** @description Remove a passkey. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            404: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    startOIDC: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trusted provider ID. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedProviderLogin"];
+            };
+        };
+        responses: {
+            /** @description Authorization URL and a five-minute browser proof. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAuthorization"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            410: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    startOIDCLink: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Trusted provider ID. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedLinkInput"];
+            };
+        };
+        responses: {
+            /** @description Authorization URL and a five-minute browser proof. */
+            200: {
+                headers: {
+                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAuthorization"];
+                };
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+        };
+    };
+    takeOIDCResult: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["SharedOrigin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description ID from this tab's start. */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @example 01942ae0-65ad-7111-8111-123456789abc
+                     */
+                    attempt_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Signed in or signed up. */
+            200: {
+                headers: {
+                    /** @description Fresh Lax session and CSRF cookies with Max-Age and Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccount"];
+                };
+            };
+            /** @description Second factor required for login or proof for a pending action. Only credential includes operation. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedReturnChallenge"];
+                };
+            };
+            /** @description Linked identity. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["SharedError"];
+            401: components["responses"]["SharedError"];
+            403: components["responses"]["SharedError"];
+            409: components["responses"]["SharedError"];
+            410: components["responses"]["SharedError"];
+            413: components["responses"]["SharedError"];
+            415: components["responses"]["SharedError"];
+            429: components["responses"]["SharedError"];
+            500: components["responses"]["SharedError"];
+            502: components["responses"]["SharedError"];
+        };
+    };
+    oidcCallback: {
+        parameters: {
+            query: {
+                /** @description Authorization response state. */
+                state: string;
+                /** @description Authorization response code of at most 4096 bytes. */
+                code?: string;
+                /** @description Authorization response error. */
+                error?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Provider selected at start. */
+                provider: "sso";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect mode only. Follow with GET and redeem from the landing page. */
+            303: {
+                headers: {
+                    /** @description The page of the web app, without query or fragment. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            500: components["responses"]["SharedError"];
         };
     };
 }

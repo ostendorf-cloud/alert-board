@@ -456,6 +456,52 @@ func (e TokenScope) Valid() bool {
 	}
 }
 
+// AccountExport defines model for AccountExport.
+type AccountExport struct {
+	// CreatedAt Example: 2026-12-24T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// DisplayName Example: Ada
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Email Example: user@example.com
+	Email string `json:"email"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Identities The linked sign-ins.
+	Identities []ExportedIdentity `json:"identities"`
+
+	// Memberships The organizations of the person.
+	Memberships []ExportedMembership `json:"memberships"`
+
+	// PersonalKeys The personal keys, also the revoked ones.
+	PersonalKeys []ExportedKey `json:"personal_keys"`
+
+	// Picture The profile picture as it is stored.
+	Picture *ExportedPicture `json:"picture,omitempty"`
+}
+
+// AffectedOrganization defines model for AffectedOrganization.
+type AffectedOrganization struct {
+	// Deleted Nobody else owns it, so it is deleted with its monitoring, alerts, messages, integrations and tokens. Otherwise the person only leaves it.
+	//
+	// Example: true
+	Deleted bool `json:"deleted"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Example: Production cluster
+	Name string `json:"name"`
+
+	// OtherMembers The other people in it. They lose it when it is deleted.
+	//
+	// Example: 0
+	OtherMembers int64 `json:"other_members"`
+}
+
 // Alert defines model for Alert.
 type Alert struct {
 	// AcknowledgedAt When a person acknowledged the current or last episode. Absent when nobody did.
@@ -740,6 +786,12 @@ type ChannelUpdate struct {
 	Name *string `json:"name,omitempty"`
 }
 
+// DeletionImpact What happens to each organization of a person who deletes the account.
+type DeletionImpact struct {
+	// Organizations Every organization of the person, in the order of the ID.
+	Organizations []AffectedOrganization `json:"organizations"`
+}
+
 // Ending How an episode ended. `resolved` by the source, `manual` by a person, `stale` because it was
 // no longer reported, `removed` because its source or Heartbeat was deleted or paused.
 //
@@ -763,6 +815,71 @@ type Episode struct {
 
 	// StartedAt Example: 2026-01-01T10:00:00Z
 	StartedAt time.Time `json:"started_at"`
+}
+
+// ExportedIdentity defines model for ExportedIdentity.
+type ExportedIdentity struct {
+	// Email Example: user@example.com
+	Email *string `json:"email,omitempty"`
+
+	// Issuer Example: https://login.example.com
+	Issuer string `json:"issuer"`
+
+	// LinkedAt Example: 2026-12-24T08:00:00Z
+	LinkedAt time.Time `json:"linked_at"`
+
+	// Subject Example: person
+	Subject string `json:"subject"`
+}
+
+// ExportedKey defines model for ExportedKey.
+type ExportedKey struct {
+	// CreatedAt Example: 2026-12-24T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt Example: 2026-12-24T08:00:00Z
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// LastUsedAt Example: 2026-12-24T08:00:00Z
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name Example: Laptop
+	Name string `json:"name"`
+
+	// RevokedAt Example: 2026-12-24T08:00:00Z
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+
+	// Scope Example: read
+	Scope string `json:"scope"`
+}
+
+// ExportedMembership defines model for ExportedMembership.
+type ExportedMembership struct {
+	// OrganizationId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+
+	// OrganizationName Example: Production cluster
+	OrganizationName string `json:"organization_name"`
+
+	// Role Example: owner
+	Role OrganizationRole `json:"role"`
+
+	// Since Example: 2026-12-24T08:00:00Z
+	Since time.Time `json:"since"`
+}
+
+// ExportedPicture The profile picture as it is stored.
+type ExportedPicture struct {
+	// Data The bytes in base64.
+	//
+	// Example: /9j/4AAQ
+	Data []byte `json:"data"`
+
+	// MediaType Example: image/jpeg
+	MediaType string `json:"media_type"`
 }
 
 // GitHubAuthorization defines model for GitHubAuthorization.
@@ -1073,9 +1190,6 @@ type Organization struct {
 	Role OrganizationRole `json:"role"`
 }
 
-// OrganizationRole Example: owner
-type OrganizationRole string
-
 // OrganizationList defines model for OrganizationList.
 type OrganizationList struct {
 	Items []Organization `json:"items"`
@@ -1083,6 +1197,9 @@ type OrganizationList struct {
 	// NextCursor Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
+
+// OrganizationRole Example: owner
+type OrganizationRole string
 
 // OwnModelInput Retain the saved key only for an unchanged protocol and endpoint. Otherwise provide a replacement. DELETE clears both model and key.
 type OwnModelInput struct {
@@ -1687,6 +1804,12 @@ type ServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetDeletionImpact What the deletion of the account removes
+	// (GET /v1/me/deletion-impact)
+	GetDeletionImpact(w http.ResponseWriter, r *http.Request)
+	// ExportMe Export the account
+	// (GET /v1/me/export)
+	ExportMe(w http.ResponseWriter, r *http.Request)
 	// ListOrganizations List the organizations
 	// (GET /v1/organizations)
 	ListOrganizations(w http.ResponseWriter, r *http.Request, params ListOrganizationsParams)
@@ -1823,6 +1946,34 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDeletionImpact operation middleware
+func (siw *ServerInterfaceWrapper) GetDeletionImpact(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDeletionImpact(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMe operation middleware
+func (siw *ServerInterfaceWrapper) ExportMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3479,6 +3630,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/export", wrapper.ExportMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion-impact", wrapper.GetDeletionImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations", wrapper.ListOrganizations)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.RemoveOwnModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.GetModelSettings)
@@ -3569,6 +3722,80 @@ type GetMe401ApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeletionImpactRequestObject struct {
+}
+
+type GetDeletionImpactResponseObject interface {
+	VisitGetDeletionImpactResponse(w http.ResponseWriter) error
+}
+
+type GetDeletionImpact200JSONResponse DeletionImpact
+
+func (response GetDeletionImpact200JSONResponse) VisitGetDeletionImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDeletionImpact401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetDeletionImpact401ApplicationProblemPlusJSONResponse) VisitGetDeletionImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMeRequestObject struct {
+}
+
+type ExportMeResponseObject interface {
+	VisitExportMeResponse(w http.ResponseWriter) error
+}
+
+type ExportMe200JSONResponse AccountExport
+
+func (response ExportMe200JSONResponse) VisitExportMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMe401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ExportMe401ApplicationProblemPlusJSONResponse) VisitExportMeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
@@ -7471,6 +7698,12 @@ type StrictServerInterface interface {
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetDeletionImpact What the deletion of the account removes
+	// (GET /v1/me/deletion-impact)
+	GetDeletionImpact(ctx context.Context, request GetDeletionImpactRequestObject) (GetDeletionImpactResponseObject, error)
+	// ExportMe Export the account
+	// (GET /v1/me/export)
+	ExportMe(ctx context.Context, request ExportMeRequestObject) (ExportMeResponseObject, error)
 	// ListOrganizations List the organizations
 	// (GET /v1/organizations)
 	ListOrganizations(ctx context.Context, request ListOrganizationsRequestObject) (ListOrganizationsResponseObject, error)
@@ -7652,6 +7885,54 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDeletionImpact operation middleware
+func (sh *strictHandler) GetDeletionImpact(w http.ResponseWriter, r *http.Request) {
+	var request GetDeletionImpactRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDeletionImpact(ctx, request.(GetDeletionImpactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDeletionImpact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDeletionImpactResponseObject); ok {
+		if err := validResponse.VisitGetDeletionImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMe operation middleware
+func (sh *strictHandler) ExportMe(w http.ResponseWriter, r *http.Request) {
+	var request ExportMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportMe(ctx, request.(ExportMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMeResponseObject); ok {
+		if err := validResponse.VisitExportMeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

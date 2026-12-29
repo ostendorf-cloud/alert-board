@@ -81,6 +81,12 @@ spec:
                 secretKeyRef:
                   name: {{ required "set oidcClientSecretName" .Values.oidcClientSecretName | quote }}
                   key: {{ .Values.oidcClientSecretKey | quote }}
+            - name: API_OIDC_NAME
+              value: {{ .Values.oidcName | quote }}
+            {{- with .Values.webauthnRpId }}
+            - name: API_WEBAUTHN_RP_ID
+              value: {{ . | quote }}
+            {{- end }}
             - name: API_ALLOWED_EMAILS
               value: {{ required "set allowedEmails" (join "," .Values.allowedEmails) | quote }}
             - name: API_SECRETS_ENCRYPTION_KEY
@@ -88,6 +94,11 @@ spec:
                 secretKeyRef:
                   name: {{ required "set encryptionKeySecretName" .Values.encryptionKeySecretName | quote }}
                   key: {{ .Values.encryptionKeySecretKey | quote }}
+            - name: API_TOTP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set totpKeySecretName" .Values.totpKeySecretName | quote }}
+                  key: {{ .Values.totpKeySecretKey | quote }}
             {{- with .Values.sessionTtl }}
             - name: API_SESSION_TTL
               value: {{ . | quote }}

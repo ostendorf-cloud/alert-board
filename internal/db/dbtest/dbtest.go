@@ -359,7 +359,7 @@ func (i *instance) createTemplate(ctx context.Context) error {
 	}
 	i.template = name
 	logger := slog.New(slog.DiscardHandler)
-	if err := db.Migrate(ctx, i.url(name), logger); err != nil {
+	if err := db.Prepare(ctx, i.url(name), logger); err != nil {
 		return fmt.Errorf("migrate template database: %w", err)
 	}
 	return nil

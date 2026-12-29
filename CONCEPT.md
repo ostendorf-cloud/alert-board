@@ -6,7 +6,7 @@ Alerts arrive in several places: Alertmanager, Uptime Kuma and the scripts that 
 
 ## Users
 
-People who run their own systems and want one overview of what is wrong. Anyone can host Alert Board. An allow list of e-mail addresses decides who signs in, and each account has an organization of its own.
+People who run their own systems and want one overview of what is wrong. Anyone can host Alert Board. An allow list of e-mail addresses decides who signs in, and each account has an organization of its own. The first sign-in goes through an OpenID Connect provider.
 
 ## What it does
 
@@ -22,6 +22,8 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 - Lets a token of the scope `manage` set up sources, Heartbeats and channels, so that a tool can keep them as code. Such a token reads no alert, but it can send the messages to another chat.
 - Has an OpenTofu provider that manages sources, Heartbeats and channels with such a token and keeps their secrets out of the state.
 - Lets a token read the same through an MCP server, which only reads.
+- Lets a person manage the account: name and picture, provider, password, passkeys and authenticator app, all from the shared library accounts-go. A personal key reads every organization of its person and writes nothing.
+- Lets a person download their data and delete the account. An organization without another owner is deleted with it, after the person confirmed exactly that list.
 
 ## What it does not do
 

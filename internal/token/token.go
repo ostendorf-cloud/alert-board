@@ -13,10 +13,11 @@ import (
 
 // The prefixes say what a token is for, so that a leaked one can be recognized.
 const (
-	PrefixAPI     = "abr_"
-	PrefixSource  = "abs_"
-	PrefixPing    = "abp_"
-	PrefixSession = ""
+	PrefixAPI = "abr_"
+	// PrefixPersonal starts the read-only key of a person.
+	PrefixPersonal = "abk_"
+	PrefixSource   = "abs_"
+	PrefixPing     = "abp_"
 )
 
 // New returns prefix followed by 32 random bytes as unpadded base64url.

@@ -7,9 +7,11 @@ SELECT EXISTS (
  AND (($1::text IS NULL AND session_user = current_user) OR r.rolname <> session_user)
  AND NOT has_database_privilege(r.oid,current_database(),'CREATE')
  AND NOT has_schema_privilege(r.oid,'public','CREATE')
- AND NOT EXISTS (SELECT FROM pg_namespace n WHERE n.nspname IN ('ai_rollback','ai_budget_rollback','model_rollback')
+ AND NOT EXISTS (SELECT FROM pg_namespace n WHERE (n.nspname IN ('ai_rollback','ai_budget_rollback','model_rollback','account_rollback') OR starts_with(n.nspname,'ag_rb_'))
  AND has_schema_privilege(r.oid,n.oid,'USAGE,CREATE'))
- AND NOT EXISTS (SELECT FROM pg_class c WHERE c.relnamespace='public'::regnamespace
- AND (c.relowner=r.oid OR (c.relname IN ('goose_db_version','ai_go_version')
+ AND NOT EXISTS (SELECT FROM pg_namespace n WHERE n.nspname='accounts_go'
+ AND (n.nspowner=r.oid OR has_schema_privilege(r.oid,n.oid,'CREATE')))
+ AND NOT EXISTS (SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','accounts_go')
+ AND (c.relowner=r.oid OR (c.relname IN ('goose_db_version','ai_go_version','accounts_go_version')
  AND has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))))
  );

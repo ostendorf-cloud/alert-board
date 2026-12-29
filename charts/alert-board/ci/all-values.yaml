@@ -11,6 +11,11 @@ migrationDatabaseUrlSecretName: "alert-board-owner"
 databaseRuntimeRole: "board_runtime"
 oidcClientSecretName: "alert-board-oidc"
 encryptionKeySecretName: "alert-board-key"
+totpKeySecretName: "alert-board-totp"
+totpKeySecretKey: "totpKey"
+oidcName: "Example Login"
+webauthnRpId: "example.com"
+migrationActivateAccounts: true
 allowedHosts: [alert-board-api.example.com]
 sessionTtl: "24h"
 aiProvider: "claude"

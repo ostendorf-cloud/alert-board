@@ -2,7 +2,8 @@
 
 import { createApiClient } from '@alert-board/api-client'
 
-// Loads /config.json before the app starts and builds the API client from it.
+// Loads /config.json before the app starts and builds the API client. The app calls the API at its own
+// address, where the session cookie belongs.
 export default defineNuxtPlugin({
   name: 'alert-board-settings',
   async setup(nuxtApp) {
@@ -28,6 +29,7 @@ export default defineNuxtPlugin({
         void navigateTo(`/${locale}/sign-in`)
       })
     }
-    return { provide: { settings, api: createApiClient(settings.api_url, { onUnauthenticated }) } }
+    const api = createApiClient(location.origin, { onUnauthenticated, csrf: () => readCookie(csrfCookie()) })
+    return { provide: { settings, api, accounts: accountConfig() } }
   },
 })

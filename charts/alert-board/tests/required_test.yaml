@@ -20,6 +20,7 @@ tests:
       databaseUrlSecretName: database
       oidcClientSecretName: oidc
       encryptionKeySecretName: key
+      totpKeySecretName: totp
       githubAppSlug: board
       githubAppSecretName: github
     asserts:
@@ -35,6 +36,7 @@ tests:
       databaseUrlSecretName: database
       oidcClientSecretName: oidc
       encryptionKeySecretName: key
+      totpKeySecretName: totp
       githubAppSlug: board
       githubAppClientId: Iv1.example
     asserts:
@@ -49,5 +51,12 @@ tests:
       databaseUrlSecretName: database
       oidcClientSecretName: oidc
       encryptionKeySecretName: key
+      totpKeySecretName: totp
     asserts:
       - failedTemplate: { errorMessage: "set allowedEmails" }
+
+  - it: fails without the key of the authenticator apps
+    values: [../ci/minimal-values.yaml]
+    set: { totpKeySecretName: "" }
+    asserts:
+      - failedTemplate: { errorMessage: "set totpKeySecretName" }

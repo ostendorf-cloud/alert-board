@@ -9,6 +9,8 @@ export type Problem = Schemas['Problem']
 export type ErrorCode = Problem['code']
 export type Me = Schemas['Me']
 export type Organization = Schemas['Organization']
+export type AffectedOrganization = Schemas['AffectedOrganization']
+export type AccountExport = Schemas['AccountExport']
 export type Alert = Schemas['Alert']
 export type AlertDetail = Schemas['AlertDetail']
 export type Episode = Schemas['Episode']
@@ -79,14 +81,15 @@ function trimSlashes(value: string): string {
 export interface ClientOptions {
   /** Replaces the global `fetch`, for tests. */
   fetch?: typeof fetch
+  /** Returns the value that a writing request repeats in `X-CSRF-Token`. */
+  csrf?: () => string | undefined
   /** Called for an answer that says the session is missing. */
   onUnauthenticated?: () => void
 }
 
 /**
- * Builds the API client. `apiUrl` is the origin of the API from the runtime settings, empty for
- * the origin of the page. The paths of the contract start with `/v1`. Requests carry the session
- * cookie, also when the API has another origin. The client throws an `ApiError` for every answer
+ * Builds the API client. `apiUrl` is the origin of the API, empty for the origin of the page. The
+ * paths of the contract start with `/v1`. Requests carry the session cookie. The client throws an `ApiError` for every answer
  * that is not successful.
  */
 export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
@@ -95,6 +98,14 @@ export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
     credentials: 'include',
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
+  const prove: Middleware = {
+    onRequest({ request }) {
+      const value = request.method === 'GET' ? undefined : options.csrf?.()
+      if (value) request.headers.set('X-CSRF-Token', value)
+      return request
+    },
+  }
+  client.use(prove)
   const throwOnProblem: Middleware = {
     async onResponse({ response }) {
       if (response.ok) return undefined

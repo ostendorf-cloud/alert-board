@@ -165,11 +165,11 @@ func TestOwnModelEdits(t *testing.T) {
 	if err := m.SaveOwn(ctx, org, draft, "DE"); err != nil {
 		t.Fatal(err)
 	}
-	user, err := q.InsertUser(ctx, sqlcgen.InsertUserParams{ID: org, Issuer: "example", Subject: "person", Email: "owner@example.com", Name: "Owner"})
+	_, err = q.InsertUser(ctx, sqlcgen.InsertUserParams{ID: org, Issuer: "example", Subject: "person", Email: "owner@example.com", Name: "Owner"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := q.InsertMembership(ctx, sqlcgen.InsertMembershipParams{OrganizationID: org, UserID: user, Role: "owner"}); err != nil {
+	if err := q.InsertMembership(ctx, sqlcgen.InsertMembershipParams{OrganizationID: org, UserID: org, Role: "owner"}); err != nil {
 		t.Fatal(err)
 	}
 	m.Policy = config.ModelPolicy{ProviderName: "Shared", ProviderCountry: "DE"}
