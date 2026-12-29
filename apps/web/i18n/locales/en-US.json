@@ -444,7 +444,8 @@
         "title": "Your data",
         "text": "Download what is stored about you as a file: your profile with the picture, your sign-ins, the names of your personal keys and your organizations. It holds no password and no key.",
         "action": "Download my data"
-      }
+      },
+      "organizationId": "Organization ID"
     },
     "appearance": {
       "title": "Appearance",

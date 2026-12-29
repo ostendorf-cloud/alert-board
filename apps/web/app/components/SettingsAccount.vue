@@ -28,6 +28,8 @@ async function save() {
         <dd class="break-words">{{ session.me?.email || t('settings.account.none') }}</dd>
         <dt class="text-muted-foreground">{{ t('settings.account.organization') }}</dt>
         <dd class="break-words">{{ session.organization?.name }}</dd>
+        <dt class="text-muted-foreground">{{ t('settings.account.organizationId') }}</dt>
+        <dd class="break-all">{{ session.organization?.id }}</dd>
       </dl>
       <AccountPanel mode="settings" />
       <section class="grid min-w-0 gap-3" aria-labelledby="account-export">
