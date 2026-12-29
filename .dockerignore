@@ -11,6 +11,7 @@
 !apps
 !packages
 !docs
+!charts/alert-board/countries.json
 !build/*/build.env
 !build/*/static-server.yaml
 **/*_test.go

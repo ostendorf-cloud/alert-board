@@ -93,7 +93,7 @@ test.describe('organization model', () => {
   test('test, save and consent are separate', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/en-US/settings?tab=ai')
-    await page.getByLabel('Processing country').fill('DE')
+    await page.getByRole('combobox', { name: /Processing country/ }).selectOption({ label: 'Germany' })
     await page.getByLabel('Provider URL').fill('https://model.example.org/v1')
     await page.getByLabel('Model name').fill('sample')
     await page.getByRole('link', { name: 'General', exact: true }).click()
@@ -107,12 +107,111 @@ test.describe('organization model', () => {
     await page.getByRole('button', { name: 'Save model' }).click()
     await expect(key).toHaveValue('')
     await expect(page.getByText(/These fields may contain personal data/)).toBeVisible()
+    await key.fill('replacement')
+    await page.getByRole('button', { name: 'Save model' }).press('Enter')
+    await expect(key).toHaveValue('')
+    await expect(page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')).toHaveText(
+      'Settings updated.',
+    )
+    await expectNoSidewaysScroll(page)
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Enable sorting' }).click()
     await expect(page.getByText('Sorting is on.')).toBeVisible()
     await page.getByRole('button', { name: 'Remove model and key' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
     await expect(page.getByText('Sorting is off.')).toBeVisible()
+  })
+  test('draft actions require a manual country and valid model fields', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const endpoint = 'https://model.example.org/v1'
+    await page.route('**/model-settings', (route) =>
+      route.fulfill({
+        json: {
+          edit: true,
+          allow_own: true,
+          own_saved: false,
+          has_key: false,
+          enabled: false,
+          budget_limited: false,
+          source: 'none',
+          shared_eligible: true,
+          shared_name: 'Sample',
+          shared_recipient: 'Provider',
+          shared_country: 'DE',
+        },
+      }),
+    )
+    let writes = 0
+    await page.route('**/model-settings**', async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      writes++
+      await route.fulfill({ json: { result: writes === 1 ? 'key_refused' : 'unclear' } })
+    })
+    await page.goto('/en-US/settings?tab=ai')
+    const country = page.getByRole('combobox', { name: /Processing country/ })
+    const address = page.getByLabel('Provider URL')
+    await expect(country).toHaveValue('')
+    await address.fill(endpoint)
+    await expect(country).toHaveValue('')
+    const modelName = page.getByLabel('Model name')
+    await modelName.fill('sample')
+    const key = page.getByLabel('API key', { exact: true })
+    await key.fill('test-credential')
+    const testDraft = page.getByRole('button', { name: 'Test draft' })
+    const saveModel = page.getByRole('button', { name: 'Save model' })
+    for (const action of [testDraft, saveModel]) {
+      await action.press('Enter')
+      await expect(country).toBeFocused()
+      await expect(country).toHaveAccessibleDescription(
+        'Choose the country where the provider processes data.',
+      )
+      expect(writes).toBe(0)
+    }
+
+    await country.press('Tab')
+    await expect(address).toBeFocused()
+    await address.clear()
+    await country.selectOption({ label: 'France' })
+    await address.pressSequentially(endpoint)
+    await expect(country).toHaveValue('FR')
+
+    for (const invalid of [
+      'https://model.example.org/%ZZ',
+      'https://%65xample.org/v1',
+      endpoint + '/' + 'é'.repeat(1024),
+    ]) {
+      await address.fill(invalid)
+      await key.fill('test-credential')
+      for (const action of [testDraft, saveModel]) {
+        await action.press('Enter')
+        await expect(address).toBeFocused()
+        await expect(address).toHaveAccessibleDescription(
+          'Enter a public HTTPS base URL without credentials or query parameters.',
+        )
+        expect(writes).toBe(0)
+      }
+    }
+
+    await address.fill(endpoint + '/model%20gateway')
+    await expect(country).toHaveValue('FR')
+    await key.fill('test-credential')
+    await modelName.fill('\u0085')
+    for (const action of [testDraft, saveModel]) {
+      await action.press('Enter')
+      await expect(modelName).toBeFocused()
+      await expect(modelName).toHaveAccessibleDescription('Enter a model name of up to 256 bytes.')
+      expect(writes).toBe(0)
+    }
+
+    await modelName.fill('sample')
+    await expectNoSidewaysScroll(page)
+    await testDraft.press('Enter')
+    const result = page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')
+    await expect(result).toHaveText('The provider rejected the key.')
+    await testDraft.press('Enter')
+    await expect(result).toContainText('Check the provider URL and model name.')
+    expect(writes).toBe(2)
   })
   test('members see the active organization model without its private endpoint', async ({ page }) => {
     await page.route('**/model-settings', (route) =>

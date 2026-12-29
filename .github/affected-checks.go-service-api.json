@@ -68,6 +68,7 @@
     "!terraform-provider-alertboard/**"
   ],
   "image-build": [
+    "charts/alert-board/countries.json",
     "build/api/**",
     "cmd/**",
     "internal/**",
