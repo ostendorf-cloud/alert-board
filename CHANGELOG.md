@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.7.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+### Breaking Changes
+
+- move sign-in and account management to accounts-go ([#40](https://github.com/ostendorf-cloud/alert-board/pull/40))
+
+### Features
+
+- shared settings, provider sign-in and email-confirmed deletion ([#45](https://github.com/ostendorf-cloud/alert-board/pull/45))
+- **provider:** add an OpenTofu provider for Alert Board ([#38](https://github.com/ostendorf-cloud/alert-board/pull/38))
+
 ## [v0.6.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 ### Features
