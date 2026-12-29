@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { Schemas } from '@alert-board/api-client'
-import type { AiRequest, AiSave, AiTarget, AiTest, AiStatus, AiDiagnostic } from '#ui/ai-settings'
+import { ApiError, type Schemas } from '@alert-board/api-client'
+import type { AiEntry, AiDiagnostic } from '#ui/ai-settings'
 
 const path = '/v1/organizations/{organization_id}/model-settings'
-const results: Record<Schemas['ModelDiagnostic']['result'], AiDiagnostic> = {
+export type ModelDiagnostic = Exclude<AiDiagnostic, 'invalidAddress' | 'tools'> | 'testLimited'
+
+const results: Record<Schemas['ModelDiagnostic']['result'], ModelDiagnostic> = {
   supported: 'success',
   key_refused: 'refused',
   model_unknown: 'unknown',
@@ -20,9 +22,8 @@ export function useModelSettings(subject: string) {
   const { $api } = useNuxtApp()
   const params = { path: { organization_id: subject } }
   const view = shallowRef<Schemas['ModelSettings']>()
-  const status = shallowRef<AiStatus>()
+  const status = shallowRef<{ id: string; result: ModelDiagnostic | 'pending' | 'updated' | 'failed' }>()
   const failed = ref(false)
-  const country = ref('')
   const controller = new AbortController()
   const signal = controller.signal
   onScopeDispose(() => controller.abort())
@@ -30,63 +31,68 @@ export function useModelSettings(subject: string) {
     failed.value = false
     try {
       const data = body(await $api.GET(path, { params, signal }))
+      if (data === null) throw new Error('The API answered without model settings')
       if (signal.aborted) return
       view.value = data
-      country.value = data.source === 'own' ? (data.country ?? '') : ''
     } catch {
       if (!signal.aborted) failed.value = true
     }
   }
   onMounted(load)
 
-  async function run(req: AiRequest, action: () => Promise<AiDiagnostic | undefined>) {
-    if (req.subject !== subject || signal.aborted) return
-    const id = req.id
-    status.value = { id, subject, result: 'pending' }
+  async function run(action: () => Promise<ModelDiagnostic | undefined>) {
+    if (signal.aborted || status.value?.result === 'pending') return
+    const id = crypto.randomUUID()
+    status.value = { id, result: 'pending' }
     try {
       const result = await action()
       if (signal.aborted || status.value?.id !== id) return
       if (!result) await load()
+      if (!signal.aborted && status.value?.id === id) status.value = { id, result: result ?? 'updated' }
+    } catch (error) {
       if (!signal.aborted && status.value?.id === id)
-        status.value = { id, subject, result: result ?? 'updated' }
-    } catch {
-      if (!signal.aborted && status.value?.id === id) status.value = { id, subject, result: 'failed' }
+        status.value = {
+          id,
+          result: error instanceof ApiError && error.status === 429 ? 'testLimited' : 'failed',
+        }
     }
   }
-  const entry = (req: AiSave) => modelEntry(req.entry, country.value)
-  function save(req: AiSave) {
-    return run(req, async () => {
-      await $api.PUT(path, { params, signal, body: entry(req) })
+  function save(entry: AiEntry, country: string) {
+    return run(async () => {
+      await $api.PUT(path, { params, signal, body: modelEntry(entry, country) })
       return undefined
     })
   }
-  function remove(req: AiRequest) {
-    return run(req, async () => {
+  function remove() {
+    return run(async () => {
       await $api.DELETE(path, { params, signal })
       return undefined
     })
   }
-  function activate(req: AiRequest | AiTarget) {
-    return run(req, async () => {
+  function activate(selection?: string) {
+    return run(async () => {
       await $api.PUT('/v1/organizations/{organization_id}/model-settings/activation', {
         params,
         signal,
-        body: 'selection' in req ? { enabled: true, selection: req.selection } : { enabled: false },
+        body: selection ? { enabled: true, selection } : { enabled: false },
       })
       return undefined
     })
   }
-  function test(req: AiTest) {
-    return run(req, async () => {
+  function test(input: Schemas['ModelTest']) {
+    return run(async () => {
       const data = body(
         await $api.POST('/v1/organizations/{organization_id}/model-settings/test', {
           params,
           signal,
-          body: 'entry' in req ? { draft: entry(req) } : { selection: req.selection },
+          body: input,
         }),
       )
       return results[data.result]
     })
   }
-  return { view, failed, status, country, load, save, remove, activate, test }
+  function clearStatus() {
+    if (status.value?.result !== 'pending') status.value = undefined
+  }
+  return { view, failed, status, load, save, remove, activate, test, clearStatus }
 }

@@ -1163,17 +1163,20 @@ type ModelSettings struct {
 	Endpoint *string `json:"endpoint,omitempty"`
 
 	// HasKey Whether an organization key is stored.
-	HasKey          bool                `json:"has_key"`
-	Name            *string             `json:"name,omitempty"`
-	OwnSaved        bool                `json:"own_saved"`
-	Protocol        *string             `json:"protocol,omitempty"`
-	Recipient       *string             `json:"recipient,omitempty"`
-	Selection       *string             `json:"selection,omitempty"`
-	SharedCountry   *string             `json:"shared_country,omitempty"`
-	SharedEligible  bool                `json:"shared_eligible"`
-	SharedName      *string             `json:"shared_name,omitempty"`
-	SharedRecipient *string             `json:"shared_recipient,omitempty"`
-	Source          ModelSettingsSource `json:"source"`
+	HasKey         bool    `json:"has_key"`
+	Name           *string `json:"name,omitempty"`
+	OwnSaved       bool    `json:"own_saved"`
+	Protocol       *string `json:"protocol,omitempty"`
+	Recipient      *string `json:"recipient,omitempty"`
+	Selection      *string `json:"selection,omitempty"`
+	SharedCountry  *string `json:"shared_country,omitempty"`
+	SharedEligible bool    `json:"shared_eligible"`
+
+	// SharedEndpointFingerprint For eligible owners editing their own model, SHA-256 in hexadecimal of the shared protocol, a newline, and the HTTPS base URL without trailing slashes. Used to match the shared country without publishing the base URL.
+	SharedEndpointFingerprint *string             `json:"shared_endpoint_fingerprint,omitempty"`
+	SharedName                *string             `json:"shared_name,omitempty"`
+	SharedRecipient           *string             `json:"shared_recipient,omitempty"`
+	Source                    ModelSettingsSource `json:"source"`
 }
 
 // ModelSettingsSource defines model for ModelSettings.Source.

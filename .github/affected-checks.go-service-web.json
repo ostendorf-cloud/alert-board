@@ -115,6 +115,7 @@
     ".npmrc"
   ],
   "web-build": [
+    "charts/alert-board/countries.json",
     "apps/web/**",
     "packages/theme/**",
     "packages/api-client/**",
@@ -125,6 +126,7 @@
     "build/web/**"
   ],
   "web-e2e": [
+    "charts/alert-board/countries.json",
     "apps/web/**",
     "packages/theme/**",
     "packages/api-client/**",
@@ -161,6 +163,7 @@
     ".npmrc"
   ],
   "web-lint": [
+    "charts/alert-board/countries.json",
     "apps/web/**",
     "packages/theme/**",
     "packages/api-client/**",
@@ -181,6 +184,7 @@
     ".npmrc"
   ],
   "web-typecheck": [
+    "charts/alert-board/countries.json",
     "apps/web/**",
     "packages/theme/**",
     "packages/api-client/**",

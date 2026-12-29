@@ -1893,6 +1893,8 @@ export interface components {
             shared_name?: string;
             shared_recipient?: string;
             shared_country?: string;
+            /** @description For eligible owners editing their own model, SHA-256 in hexadecimal of the shared protocol, a newline, and the HTTPS base URL without trailing slashes. Used to match the shared country without publishing the base URL. */
+            shared_endpoint_fingerprint?: string;
             own_saved: boolean;
             enabled: boolean;
             /** @enum {string} */

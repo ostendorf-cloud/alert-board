@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { createHash } from 'node:crypto'
 import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.describe('channels and tokens', () => {
@@ -93,7 +94,7 @@ test.describe('organization model', () => {
   test('test, save and consent are separate', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/en-US/settings?tab=ai')
-    await page.getByLabel('Processing country').fill('DE')
+    await page.getByRole('combobox', { name: /Processing country/ }).selectOption({ label: 'Germany' })
     await page.getByLabel('Provider URL').fill('https://model.example.org/v1')
     await page.getByLabel('Model name').fill('sample')
     await page.getByRole('link', { name: 'General', exact: true }).click()
@@ -113,6 +114,58 @@ test.describe('organization model', () => {
     await page.getByRole('button', { name: 'Remove model and key' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
     await expect(page.getByText('Sorting is off.')).toBeVisible()
+  })
+  test('changing the declared address clears its country and blocks both draft actions', async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    const endpoint = 'https://model.example.org/v1'
+    await page.route('**/model-settings', (route) =>
+      route.fulfill({
+        json: {
+          edit: true,
+          allow_own: true,
+          own_saved: false,
+          has_key: false,
+          enabled: false,
+          budget_limited: false,
+          source: 'none',
+          shared_eligible: true,
+          shared_name: 'Sample',
+          shared_recipient: 'Provider',
+          shared_country: 'DE',
+          shared_endpoint_fingerprint: createHash('sha256')
+            .update('openai\n' + endpoint)
+            .digest('hex'),
+        },
+      }),
+    )
+    let writes = 0
+    await page.route('**/model-settings**', async (route) => {
+      if (route.request().method() === 'GET') return route.fallback()
+      writes++
+      await route.fulfill({ json: { result: writes === 1 ? 'key_refused' : 'unclear' } })
+    })
+    await page.goto('/en-US/settings?tab=ai')
+    const country = page.getByRole('combobox', { name: /Processing country/ })
+    const address = page.getByLabel('Provider URL')
+    await expect(country).toHaveValue('')
+    await address.fill(endpoint + '/')
+    await expect(country).toHaveValue('DE')
+    await address.fill('https://model.example.org/other')
+    await expect(country).toHaveValue('')
+    await page.getByLabel('Model name').fill('sample')
+    await page.getByLabel('API key', { exact: true }).fill('test-credential')
+    await page.getByRole('button', { name: 'Test draft' }).click()
+    await expect(country).toHaveAccessibleDescription('Choose the country where the provider processes data.')
+    await page.getByRole('button', { name: 'Save model' }).click()
+    await expect(country).toHaveAttribute('aria-invalid', 'true')
+    expect(writes).toBe(0)
+    await country.selectOption({ label: 'France' })
+    await page.getByRole('button', { name: 'Test draft' }).click()
+    const result = page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')
+    await expect(result).toHaveText('The provider rejected the key.')
+    await page.getByRole('button', { name: 'Test draft' }).press('Enter')
+    await expect(result).toContainText('Check the provider URL and model name.')
+    expect(writes).toBe(2)
   })
   test('members see the active organization model without its private endpoint', async ({ page }) => {
     await page.route('**/model-settings', (route) =>

@@ -4,6 +4,8 @@ package httpserver
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -32,6 +34,11 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 		out.SharedName = optional(a.Models.Config.Operator.Model.Name)
 		out.SharedRecipient = optional(a.Models.Policy.ProviderName)
 		out.SharedCountry = optional(a.Models.Policy.ProviderCountry)
+		operator := a.Models.Config.Operator.Model
+		if edit && out.AllowOwn && countryCode.MatchString(a.Models.Policy.ProviderCountry) && strings.HasPrefix(operator.Endpoint, "https://") {
+			digest := sha256.Sum256([]byte(string(operator.Provider) + "\n" + strings.TrimRight(operator.Endpoint, "/")))
+			out.SharedEndpointFingerprint = optional(hex.EncodeToString(digest[:]))
+		}
 	}
 	if v.Choice.Source != "" {
 		out.Source = gen.ModelSettingsSource(v.Choice.Source)
@@ -42,7 +49,6 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 		out.Selection = optional(v.ID)
 		out.BudgetLimited = a.Models.Admission.OperatorLimit != nil || a.Models.Admission.InstallationLimit != nil
 		if v.Choice.Source == ai.Own {
-
 			out.BudgetLimited = a.Models.Admission.OwnLimit != nil
 			if edit {
 				out.Endpoint = optional(v.Choice.Model.Endpoint)
