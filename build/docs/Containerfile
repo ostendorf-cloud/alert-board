@@ -8,6 +8,7 @@ ARG BASE=ghcr.io/ostendorf-cloud/static-server:0.4.2@sha256:5a0d1fafd0b2281d8e33
 # hadolint ignore=DL3029
 FROM --platform=$BUILDPLATFORM node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS site
 
+RUN apk add --no-cache optipng
 RUN npm install --global pnpm@12.29.0
 
 WORKDIR /src
@@ -36,6 +37,8 @@ RUN mkdir .git && set -a && . /tmp/build.env && set +a && \
     cat /tmp/generate.log; \
     test "$status" -eq 0 && ! grep -Eq '^(\[[^]]+\])?[[:space:]]*ERROR' /tmp/generate.log
 
+RUN find apps/docs/.output/public/_og -type f -name '*.png' -exec optipng -quiet -o2 {} +
+
 FROM ${BASE}
 
 ARG VERSION=dev
@@ -53,5 +56,5 @@ COPY build/docs/static-server.yaml /static-server.yaml
 
 # Set STATIC_SERVER_PUBLIC_URL when you start the container. Without it the site answers on
 # http://localhost:3000.
-# Fail the build when the manifest or a file is wrong, or when the site ships a source map.
-RUN ["/static-server", "check", "--deny-source-maps"]
+# The server loads the uncompressed site files into memory at startup.
+RUN ["/static-server", "check", "--deny-source-maps", "--max-site-mib", "78"]
