@@ -181,7 +181,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 
 	signIn, err := auth.New(auth.Options{
 		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		ProviderName: service.OIDCName, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL, RelyingParty: service.RelyingParty,
+		ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL, RelyingParty: service.RelyingParty,
 		TOTPKey: service.TOTPKey, SessionTTL: service.SessionTTL, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 	if err != nil {

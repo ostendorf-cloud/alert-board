@@ -58,8 +58,9 @@ tests:
 
   - it: names the provider and the domain of the passkeys
     template: templates/deployment.yaml
-    set: { oidcName: Example Login, webauthnRpId: example.com }
+    set: { oidcIcon: keycloak, oidcName: Example Login, webauthnRpId: example.com }
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_ICON, value: keycloak } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_NAME, value: Example Login } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_WEBAUTHN_RP_ID, value: example.com } }
 
@@ -109,3 +110,9 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: lets the server detect the provider name and icon by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_NAME, value: "" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_ICON, value: "" } }

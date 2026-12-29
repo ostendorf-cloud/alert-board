@@ -122,7 +122,7 @@ export async function accounts(
       signup_mode: 'closed',
       password_reset: false,
       email_sign_in: false,
-      providers: [{ id: 'sso', display_name: 'Example Login' }],
+      providers: [{ id: 'sso', display_name: 'Example Login', kind: 'keycloak' }],
     })
 
   const origin = request.headers.origin
@@ -228,7 +228,7 @@ export async function accounts(
         recovery_codes_remaining: state.totp ? 10 : 0,
         identities: page(
           state.linked.map((subject) => ({
-            provider: { id: 'sso', display_name: 'Example Login' },
+            provider: { id: 'sso', display_name: 'Example Login', kind: 'keycloak' },
             subject,
             email: me.email,
             linked_at: '2026-12-01T08:00:00Z',

@@ -64,6 +64,7 @@ type Options struct {
 	ClientSecret secret.String
 	// ProviderName is the text on the sign-in button.
 	ProviderName string
+	ProviderKind string
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
 	// AppURL is the origin of the web app, which also serves the accounts. Plain HTTP is for a

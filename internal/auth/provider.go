@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -215,7 +216,7 @@ func (s *Service) csrf(r *http.Request) string {
 }
 
 func (s *Service) label() map[string]string {
-	return map[string]string{"id": ProviderID, "display_name": s.o.ProviderName}
+	return map[string]string{"id": ProviderID, "display_name": s.o.ProviderName, "kind": cmp.Or(s.o.ProviderKind, "oidc")}
 }
 
 // binding ties a started sign-in to this configuration of the provider.

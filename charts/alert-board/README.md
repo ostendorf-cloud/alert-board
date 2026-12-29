@@ -138,8 +138,9 @@ Kubernetes: `>=1.30.0-0`
 | oidcClientId | string | `""` | Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/oidc/sso/callback`. |
 | oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required. |
+| oidcIcon | string | `""` | Set keycloak for a Keycloak realm. Leave empty for automatic detection. |
 | oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required. |
-| oidcName | string | `"SSO"` | Name of the provider on the sign-in button (`API_OIDC_NAME`). |
+| oidcName | string | `""` | Name of the provider on the sign-in button (`API_OIDC_NAME`). |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.country | string | `""` | Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |

@@ -206,3 +206,30 @@ test.describe('account', () => {
     await expect(dialog(page).getByRole('checkbox')).not.toBeChecked()
   })
 })
+
+for (const kind of ['google', 'microsoft', 'keycloak', 'oidc']) {
+  test('provider button for ' + kind, async ({ page }) => {
+    await page.route('**/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), providers: [{ id: 'sso', display_name: 'Work', kind }] },
+      })
+    })
+    await page.goto('/en-US/sign-in')
+    const button = page.getByRole('button', { name: 'Sign in with Work' })
+    await expect(button).toBeVisible()
+    await expect(button.locator('img:visible')).toHaveCount(kind === 'oidc' ? 0 : 1)
+  })
+}
+
+test('retry a failed provider list', async ({ page }) => {
+  await page.route(
+    '**/v1/sign-in-methods',
+    (route) => route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+    { times: 1 },
+  )
+  await page.goto('/en-US/sign-in')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in with Example Login' })).toBeVisible()
+})

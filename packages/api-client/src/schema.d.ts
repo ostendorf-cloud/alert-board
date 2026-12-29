@@ -3266,6 +3266,11 @@ export interface components {
             removable: boolean;
         };
         SharedSignInProvider: {
+            /**
+             * @example oidc
+             * @enum {string}
+             */
+            kind: "oidc" | "google" | "apple" | "microsoft" | "keycloak";
             /** @example work */
             id: string;
             /** @example Work */
@@ -5435,7 +5440,8 @@ export interface operations {
                      *       "providers": [
                      *         {
                      *           "id": "work",
-                     *           "display_name": "Work"
+                     *           "display_name": "Work",
+                     *           "kind": "oidc"
                      *         }
                      *       ]
                      *     }
@@ -5482,7 +5488,8 @@ export interface operations {
                      *           {
                      *             "provider": {
                      *               "id": "work",
-                     *               "display_name": "Work"
+                     *               "display_name": "Work",
+                     *               "kind": "oidc"
                      *             },
                      *             "subject": "person",
                      *             "email": "person@example.com",

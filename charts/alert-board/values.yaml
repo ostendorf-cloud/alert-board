@@ -24,7 +24,9 @@ oidcIssuer: ""
 # -- Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/oidc/sso/callback`.
 oidcClientId: ""
 # -- Name of the provider on the sign-in button (`API_OIDC_NAME`).
-oidcName: "SSO"
+oidcName: ""
+# -- Set keycloak for a Keycloak realm. Leave empty for automatic detection.
+oidcIcon: ""
 # -- Domain that passkeys belong to (`API_WEBAUTHN_RP_ID`): the host of `appUrl` or a domain above it. Empty means the host of `appUrl`. A changed domain makes every existing passkey useless.
 webauthnRpId: ""
 # -- E-mail addresses that may sign in (`API_ALLOWED_EMAILS`). Required.

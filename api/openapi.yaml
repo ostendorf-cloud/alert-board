@@ -1464,6 +1464,7 @@ paths:
                 providers:
                   - id: work
                     display_name: Work
+                    kind: oidc
         '500':
           $ref: "#/components/responses/SharedError"
   /v1/accounts/current/sign-in-methods:
@@ -1508,6 +1509,7 @@ paths:
                     - provider:
                         id: work
                         display_name: Work
+                        kind: oidc
                       subject: person
                       email: person@example.com
                       linked_at: '2026-01-01T00:00:00Z'
@@ -4376,8 +4378,12 @@ components:
           example: true
     SharedSignInProvider:
       type: object
-      required: [id, display_name]
+      required: [id, display_name, kind]
       properties:
+        kind:
+          type: string
+          enum: [oidc, google, apple, microsoft, keycloak]
+          example: oidc
         id:
           type: string
           example: work

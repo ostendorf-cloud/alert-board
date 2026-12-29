@@ -87,7 +87,7 @@ func TestSignInMethods(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	got := decode[offeredMethods](t, f.do(t, http.MethodGet, "/v1/sign-in-methods", nil), http.StatusOK)
-	expected := offeredMethods{Password: true, Passkey: true, Providers: []map[string]string{{"id": "sso", "display_name": "Example"}}}
+	expected := offeredMethods{Password: true, Passkey: true, Providers: []map[string]string{{"id": "sso", "display_name": "Example", "kind": "oidc"}}}
 	if diff := cmp.Diff(expected, got); diff != "" {
 		t.Error(diff)
 	}

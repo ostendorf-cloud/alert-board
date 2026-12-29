@@ -38,7 +38,7 @@ func TestLoadService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.PublicURL != "https://api.example.com" || got.OIDCName != config.DefaultOIDCName || got.RelyingParty != "" {
+	if got.PublicURL != "https://api.example.com" || got.OIDCName != "id.example.com" || got.RelyingParty != "" {
 		t.Errorf("public URL = %q, provider %q, relying party %q", got.PublicURL, got.OIDCName, got.RelyingParty)
 	}
 	if diff := cmp.Diff([]string{"a@example.com", "b@example.com"}, got.AllowedEmails); diff != "" {
@@ -211,5 +211,30 @@ func TestLoadServiceMonitor(t *testing.T) {
 		if err != nil || got.MonitorURL.Reveal() != tc.want || strings.Contains(fmt.Sprintf("%v %+v", got, got), "uptime.example.com") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestProviderPresentation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ issuer, icon, kind string }{
+		{"accounts.google.com", "", "google"}, {"appleid.apple.com", "", "apple"}, {"login.microsoftonline.com/tenant/v2.0", "", "microsoft"}, {"accounts.google.com.invalid", "", "oidc"}, {"accounts.google.com/path", "", "oidc"}, {"login.microsoftonline.com.invalid/t", "", "oidc"}, {"id.example.com/realms/x", "keycloak", "keycloak"}, {"accounts.google.com", "keycloak", ""}, {"id.example.com", "invalid", ""},
+	} {
+		t.Run(tc.issuer+tc.icon, func(t *testing.T) {
+			t.Parallel()
+			env := complete()
+			env["API_OIDC_NAME"] = " Example "
+			env["API_OIDC_ISSUER"] = "https://" + tc.issuer
+			env["API_OIDC_ICON"] = tc.icon
+			got, err := load(env)
+			if tc.kind == "" {
+				if err == nil || !strings.Contains(err.Error(), "API_OIDC_ICON") {
+					t.Errorf("want an icon error, got %v", err)
+				}
+				return
+			}
+			if err != nil || got.OIDCKind != tc.kind || got.OIDCName != "Example" {
+				t.Errorf("kind %q, name %q, error %v", got.OIDCKind, got.OIDCName, err)
+			}
+		})
 	}
 }

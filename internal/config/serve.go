@@ -26,8 +26,7 @@ import (
 const (
 	DefaultSessionTTL = 7 * 24 * time.Hour
 	DefaultDBWait     = time.Minute
-	// DefaultOIDCName is on the sign-in button when the provider has no name.
-	DefaultOIDCName = "SSO"
+
 	// DefaultDailyTokenBudget is the most tokens of the model per organization and UTC day.
 	DefaultDailyTokenBudget = 1_000_000
 	// DefaultSummaryTime is the time of the day in UTC at which the daily summary is sent.
@@ -53,6 +52,7 @@ type Service struct {
 	AllowedHosts []string
 	// OIDCName is the name of the provider on the sign-in button.
 	OIDCName         string
+	OIDCKind         string
 	OIDCIssuer       string
 	OIDCClientID     string
 	OIDCClientSecret secret.String
@@ -308,7 +308,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		OIDCClientID:        r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:    r.secret("OIDC_CLIENT_SECRET"),
 		OIDCIssuer:          r.required("OIDC_ISSUER"),
-		OIDCName:            cmp.Or(strings.TrimSpace(r.value("OIDC_NAME")), DefaultOIDCName),
+		OIDCName:            strings.TrimSpace(r.value("OIDC_NAME")),
 		SessionTTL:          r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader:  r.value("TRUSTED_PROXY_HEADER"),
 		AI:                  r.model(),
@@ -329,6 +329,16 @@ func LoadService(getenv Getenv) (Service, error) {
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
 		r.fail("OIDC_ISSUER", "needs https, except while %sAPP_URL is a loopback address", Prefix)
+	} else if issuer != nil {
+		s.OIDCName = cmp.Or(s.OIDCName, issuer.Hostname())
+		s.OIDCKind = providerKind(issuer)
+		if icon := r.value("OIDC_ICON"); icon != "" {
+			if icon != "keycloak" || s.OIDCKind != "oidc" {
+				r.fail("OIDC_ICON", "must be empty or keycloak for an unbranded issuer")
+			} else {
+				s.OIDCKind = icon
+			}
+		}
 	}
 	for e := range strings.SplitSeq(r.value("ALLOWED_EMAILS"), ",") {
 		if e = strings.TrimSpace(e); e != "" {
@@ -366,4 +376,21 @@ func LoadService(getenv Getenv) (Service, error) {
 		return Service{}, err
 	}
 	return s, nil
+}
+
+// providerKind only changes the sign-in button. The configured issuer still identifies the provider.
+func providerKind(issuer *url.URL) string {
+	switch issuer.String() {
+	case "https://accounts.google.com":
+		return "google"
+	case "https://appleid.apple.com":
+		return "apple"
+	}
+	if issuer.Scheme == "https" && issuer.Host == "login.microsoftonline.com" && issuer.User == nil && issuer.RawQuery == "" && issuer.Fragment == "" && issuer.RawPath == "" {
+		tenant, version, _ := strings.Cut(strings.TrimPrefix(issuer.Path, "/"), "/")
+		if tenant != "" && tenant != "." && tenant != ".." && (version == "" || version == "v2.0") {
+			return "microsoft"
+		}
+	}
+	return "oidc"
 }

@@ -83,6 +83,8 @@ spec:
                   key: {{ .Values.oidcClientSecretKey | quote }}
             - name: API_OIDC_NAME
               value: {{ .Values.oidcName | quote }}
+            - name: API_OIDC_ICON
+              value: {{ .Values.oidcIcon | quote }}
             {{- with .Values.webauthnRpId }}
             - name: API_WEBAUTHN_RP_ID
               value: {{ . | quote }}

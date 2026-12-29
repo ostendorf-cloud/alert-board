@@ -613,7 +613,7 @@
       "login": "Sign in with a password",
       "signup": "Create account",
       "logout": "Sign out",
-      "provider": "Sign in with",
+      "provider": "Sign in with {provider}",
       "complete": "Confirm sign-in",
       "confirmTotp": "Confirm setup",
       "changePassword": "Set a new password",

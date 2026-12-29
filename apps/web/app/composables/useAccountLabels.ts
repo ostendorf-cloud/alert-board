@@ -9,7 +9,7 @@ export function useAccountLabels() {
     login: t('accounts.labels.login'),
     signup: t('accounts.labels.signup'),
     logout: t('accounts.labels.logout'),
-    provider: t('accounts.labels.provider'),
+    provider: t('accounts.labels.provider', { provider: '{provider}' }),
     complete: t('accounts.labels.complete'),
     confirmTotp: t('accounts.labels.confirmTotp'),
     change_password: t('accounts.labels.changePassword'),

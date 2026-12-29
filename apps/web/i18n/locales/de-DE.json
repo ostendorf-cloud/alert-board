@@ -613,7 +613,7 @@
       "login": "Mit Passwort anmelden",
       "signup": "Konto erstellen",
       "logout": "Abmelden",
-      "provider": "Anmelden mit",
+      "provider": "Anmelden mit {provider}",
       "complete": "Anmeldung bestätigen",
       "confirmTotp": "Einrichtung bestätigen",
       "changePassword": "Neues Passwort setzen",

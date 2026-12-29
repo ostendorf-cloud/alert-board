@@ -58,7 +58,14 @@ const visible = computed(() =>
 const signIn = computed(() =>
   [...visible.value].sort((a, b) => Number(b.action === 'provider') - Number(a.action === 'provider')),
 )
-const security = computed(() => visible.value.filter((c) => !ofKeys(c) && c.action !== 'deletion'))
+const links = computed(() => visible.value.filter((c) => c.action === 'link_oidc'))
+function linkProvider(id: string) {
+  const command = links.value.find((c) => c.target === id)
+  if (command) state.choose(command)
+}
+const security = computed(() =>
+  visible.value.filter((c) => !ofKeys(c) && c.action !== 'deletion' && c.action !== 'link_oidc'),
+)
 const keys = computed(() => visible.value.filter(ofKeys))
 const deletion = computed(() => visible.value.filter((c) => c.action === 'deletion'))
 const secret = computed(() => state.result.secret)
@@ -179,6 +186,17 @@ function keepValue(event: Event) {
         <p v-if="methods?.totp_enabled" class="text-sm">
           {{ t('accounts.remainingCodes', { count: methods.recovery_codes_remaining }) }}
         </p>
+        <CustomSignInButtons
+          v-if="links.length"
+          :providers="
+            (state.snapshot?.offered.providers ?? [])
+              .filter((p) => links.some((c) => c.target === p.id))
+              .map((p) => ({ id: p.id, name: p.display_name, kind: p.kind }))
+          "
+          :label="labels.link_oidc"
+          :disabled="state.pending"
+          @choose="linkProvider"
+        />
         <CustomAccountActions
           :commands="security"
           :labels="labels"
