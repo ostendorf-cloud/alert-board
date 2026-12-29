@@ -20,6 +20,12 @@ export default defineNuxtConfig({
         }
       }
     },
+    'components:extend'(components) {
+      // The request builder needs JavaScript to run. Rendering it in the browser avoids storing
+      // its controls and highlighted samples for every operation and language.
+      const requestBuilder = components.find(({ pascalName }) => pascalName === 'DuxtOpenApiClient')
+      if (requestBuilder) requestBuilder.mode = 'client'
+    },
   },
   appConfig: {
     duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
