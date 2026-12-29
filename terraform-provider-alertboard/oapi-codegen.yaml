@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+package: client
+generate:
+  models: true
+  client: true
+output-options:
+  # Only what the resources and data sources call. Everything else of the API stays out.
+  include-operation-ids:
+    - listSources
+    - createSource
+    - getSource
+    - updateSource
+    - deleteSource
+    - replaceSourceToken
+    - listHeartbeats
+    - createHeartbeat
+    - getHeartbeat
+    - updateHeartbeat
+    - deleteHeartbeat
+    - replaceHeartbeatToken
+    - listChannels
+    - createChannel
+    - getChannel
+    - updateChannel
+    - deleteChannel

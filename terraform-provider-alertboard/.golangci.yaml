@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - revive
+    - gosec
+    - errorlint
+    - bodyclose
+    - sqlclosecheck
+    - contextcheck
+    - gocritic
+    - goheader
+    - misspell
+    - ineffassign
+    - unused
+    - exhaustive
+    - noctx
+    - sloglint
+    - unconvert
+    - unparam
+  settings:
+    goheader:
+      template: "SPDX-License-Identifier: Apache-2.0"
+  exclusions:
+    generated: strict
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/ostendorf-cloud/terraform-provider-alertboard
+  exclusions:
+    generated: strict

@@ -37,6 +37,11 @@ tasks:
       - check:go-vuln
       - check:image-build
       - check:image-run
+      - check:provider-acceptance
+      - check:provider-generate
+      - check:provider-lint
+      - check:provider-test
+      - check:provider-vuln
 
       - check:docs-build
       - check:docs-e2e
@@ -239,10 +244,56 @@ tasks:
     cmds:
       - python scripts/image_run.py "{{.COMPOSE}}"
 
+  check:provider-acceptance:
+    desc: Starts this Alert Board on a PostgreSQL as in check:go-test and runs the acceptance tests of the OpenTofu provider against it
+    env:
+      COMPOSE: '{{.COMPOSE | default "podman compose"}}'
+    cmds:
+      # -v prints the names of the passed tests.
+      - go test -v -tags provider_acceptance -count=1 ./internal/provideracceptance
+
+  check:provider-generate:
+    desc: Fails when the API client of the OpenTofu provider is not the one that api/openapi.yaml produces
+    dir: terraform-provider-alertboard
+    vars:
+      TMP:
+        sh: mktemp -d -t provider-generate.XXXXXX
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - oapi-codegen -config oapi-codegen.yaml -o "{{.TMP}}/client.gen.go" ../api/openapi.yaml
+      - git diff --no-index --exit-code -- internal/client/client.gen.go "{{.TMP}}/client.gen.go"
+
+  check:provider-lint:
+    desc: Lint and format check of the OpenTofu provider and its examples
+    dir: terraform-provider-alertboard
+    cmds:
+      - golangci-lint run --allow-parallel-runners ./...
+      - golangci-lint fmt --diff ./...
+      - tofu fmt -check -recursive examples
+
+  check:provider-test:
+    desc: Go tests of the OpenTofu provider with the race detector. The acceptance tests have the check provider-acceptance
+    dir: terraform-provider-alertboard
+    cmds:
+      - go test -race -count=1 ./...
+
+  check:provider-vuln:
+    desc: Known vulnerabilities in the Go dependencies of the OpenTofu provider
+    dir: terraform-provider-alertboard
+    cmds:
+      - govulncheck ./...
+
   fmt:go:
     desc: Format the Go code with gofumpt and goimports
     cmds:
       - golangci-lint fmt ./...
+
+  fmt:provider:
+    desc: Format the Go code and the examples of the OpenTofu provider
+    dir: terraform-provider-alertboard
+    cmds:
+      - golangci-lint fmt ./...
+      - tofu fmt -recursive examples
 
   generate:
     desc: Run every generator
@@ -251,6 +302,7 @@ tasks:
       - task: generate:sqlc
       - task: generate:chart
       - task: generate:web-client
+      - task: generate:provider
 
   generate:api:
     desc: Generate the Go server code from api/openapi.yaml into internal/api/gen
@@ -261,6 +313,12 @@ tasks:
     desc: Generate the typed queries from internal/db into internal/db/sqlcgen
     cmds:
       - sqlc generate
+
+  generate:provider:
+    desc: Generate the API client of the OpenTofu provider from api/openapi.yaml
+    dir: terraform-provider-alertboard
+    cmds:
+      - oapi-codegen -config oapi-codegen.yaml -o internal/client/client.gen.go ../api/openapi.yaml
 
   generate:chart:
     desc: Write the README of the chart with helm-docs
@@ -273,6 +331,7 @@ tasks:
       - build:api
       - build:docs
       - build:landing
+      - build:provider
       - build:web
 
   build:api:
@@ -283,6 +342,25 @@ tasks:
         sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
     cmds:
       - go build -trimpath -ldflags "-X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o .tmp/bin/alert-board ./cmd/alert-board
+
+  build:provider:
+    desc: Build the OpenTofu provider into .tmp/bin/
+    dir: terraform-provider-alertboard
+    vars:
+      VERSION: '{{.VERSION | default "dev"}}'
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}}" -o "{{.ROOT_DIR}}/.tmp/bin/terraform-provider-alertboard" ./cmd/terraform-provider-alertboard
+
+  install:provider:
+    desc: Build the OpenTofu provider into a filesystem mirror, by default .tmp/provider-mirror. VERSION and MIRROR change the version and the directory
+    dir: terraform-provider-alertboard
+    vars:
+      VERSION: '{{.VERSION | default "0.0.1"}}'
+      MIRROR: '{{.MIRROR | default (printf "%s/.tmp/provider-mirror" .ROOT_DIR)}}'
+      PLATFORM:
+        sh: echo "$(go env GOOS)_$(go env GOARCH)"
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}}" -o "{{.MIRROR}}/registry.opentofu.org/ostendorf-cloud/alertboard/{{.VERSION}}/{{.PLATFORM}}/terraform-provider-alertboard_v{{.VERSION}}" ./cmd/terraform-provider-alertboard
 
   image:
     desc: Build every container image
