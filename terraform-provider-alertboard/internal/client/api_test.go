@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -216,18 +217,55 @@ func TestOtherErrorsAreNotRepeated(t *testing.T) {
 	}
 }
 
-// The real clock runs here: only the canceled context ends the wait of 60 seconds.
 func TestACanceledContextEndsTheWait(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusTooManyRequests)
-		cancel()
 	}))
 	t.Cleanup(server.Close)
-	if _, err := newAPI(t, server.URL, nil).GetSource(ctx, id(t, idText)); !errors.Is(err, context.Canceled) {
+
+	entered := make(chan time.Duration)
+	api := newAPI(t, server.URL, func(waitCtx context.Context, d time.Duration) error {
+		select {
+		case entered <- d:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		select {
+		case <-waitCtx.Done():
+			return waitCtx.Err()
+		case <-time.After(5 * time.Second):
+			return errors.New("retry wait did not receive cancellation")
+		}
+	})
+	sourceID := id(t, idText)
+	done := make(chan error, 1)
+	go func() {
+		_, err := api.GetSource(ctx, sourceID)
+		done <- err
+	}()
+
+	select {
+	case d := <-entered:
+		if d != time.Minute {
+			t.Errorf("wait = %v, want 1m", d)
+		}
+		cancel()
+	case err := <-done:
+		t.Fatalf("GetSource returned before the retry wait: %v", err)
+	case <-ctx.Done():
+		t.Fatal("retry wait never started")
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want the canceled context", err)
+	}
+	if got := requests.Load(); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
 	}
 }
 
