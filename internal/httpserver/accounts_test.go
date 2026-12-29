@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	accounts "github.com/ostendorf-cloud/accounts-go"
+
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
@@ -87,7 +89,7 @@ func TestSignInMethods(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	got := decode[offeredMethods](t, f.do(t, http.MethodGet, "/v1/sign-in-methods", nil), http.StatusOK)
-	expected := offeredMethods{Password: true, Passkey: true, Providers: []map[string]string{{"id": "sso", "display_name": "Example"}}}
+	expected := offeredMethods{Password: true, Passkey: true, Providers: []map[string]string{{"id": "sso", "display_name": "Example", "kind": "oidc"}}}
 	if diff := cmp.Diff(expected, got); diff != "" {
 		t.Error(diff)
 	}
@@ -108,12 +110,21 @@ func TestAddressChanges(t *testing.T) {
 	t.Parallel()
 	const renamed = "ada.new@example.com"
 	f := newFixture(t)
+	m := f.enableMail(t)
 	f.handler = f.build(ada, grace, renamed)
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	f.stub.SetClaims(claims(ada))
+	p.verify(t, m)
+	p.requestDeletion(t, []uuid.UUID{p.org}, 202)
+	old := m.link(t, accounts.DeletionConfirmation)
 
 	moved := claims(ada)
 	moved["email"] = renamed
 	again := f.signInWith(t, moved)
+	want(t, f.post(t, jar{}, previewPath, old), 400)
+	if !decode[gen.DeletionImpact](t, again.send(t, http.MethodGet, "/v1/me/deletion-impact", nil), 200).AddressConfirmationRequired {
+		t.Fatal("new address already confirmed")
+	}
 	if me := decode[gen.Me](t, again.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK); *me.Email != renamed || again.org != p.org {
 		t.Errorf("after the change = %s in %s", *me.Email, again.org)
 	}
@@ -465,6 +476,7 @@ func TestOwnersLeaveAtOnce(t *testing.T) {
 	}
 	codes := make([]int, 2)
 	var all sync.WaitGroup
+	consent := make([][]uuid.UUID, len(people))
 	for i, p := range people {
 		// Each confirms only what was shown: the shared organization stays with the other owner.
 		ids := []uuid.UUID{}
@@ -473,8 +485,11 @@ func TestOwnersLeaveAtOnce(t *testing.T) {
 				ids = append(ids, o.Id)
 			}
 		}
+		consent[i] = ids
+	}
+	for i, p := range people {
 		all.Go(func() {
-			codes[i] = f.post(t, p.jar, deletionPath, map[string]any{"challenge": proofs[i], "organization_ids": ids}).Code
+			codes[i] = f.post(t, p.jar, deletionPath, map[string]any{"challenge": proofs[i], "organization_ids": consent[i]}).Code
 		})
 	}
 	all.Wait()

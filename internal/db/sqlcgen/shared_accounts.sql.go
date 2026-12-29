@@ -25,6 +25,17 @@ func (q *Queries) AccountsActivated(ctx context.Context) (bool, error) {
 	return exists, err
 }
 
+const addressVerified = `-- name: AddressVerified :one
+SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) AddressVerified(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, addressVerified, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
 DELETE FROM accounts_go.sessions s
 WHERE s.expires_at <= $1::timestamptz
@@ -552,7 +563,11 @@ func (q *Queries) SharedAccountIDs(ctx context.Context, maxRows int32) ([]uuid.U
 }
 
 const updateAccountEmail = `-- name: UpdateAccountEmail :exec
-UPDATE accounts_go.accounts SET email = $1, email_key = $2, updated_at = $3 WHERE id = $4
+WITH changed AS (
+    UPDATE accounts_go.accounts SET email = $1, email_key = $2, updated_at = $3, email_verified_at = NULL
+    WHERE id = $4 AND email <> $1 RETURNING id
+)
+DELETE FROM accounts_go.account_mail_tokens WHERE account_id IN (SELECT id FROM changed)
 `
 
 type UpdateAccountEmailParams struct {

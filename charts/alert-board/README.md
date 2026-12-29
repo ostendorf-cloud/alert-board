@@ -138,8 +138,9 @@ Kubernetes: `>=1.30.0-0`
 | oidcClientId | string | `""` | Client ID at the provider (`API_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/oidc/sso/callback`. |
 | oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`API_OIDC_CLIENT_SECRET`). Required. |
+| oidcIcon | string | `""` | Set keycloak for a Keycloak realm. Leave empty for automatic detection. |
 | oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`API_OIDC_ISSUER`). Required. |
-| oidcName | string | `"SSO"` | Name of the provider on the sign-in button (`API_OIDC_NAME`). |
+| oidcName | string | `""` | Name of the provider on the sign-in button (`API_OIDC_NAME`). |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
 | operator.country | string | `""` | Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. |
@@ -174,6 +175,13 @@ Kubernetes: `>=1.30.0-0`
 | serviceType | string | `"ClusterIP"` | Type of the Service. |
 | sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`API_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`API_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| smtpFrom | string | `""` | Sender address, optionally with a display name. Required with smtpHost. |
+| smtpHost | string | `""` | SMTP relay hostname. Leave empty to delete after fresh sign-in. For a private relay add its address and port to aiEgressRules when egress is restricted. |
+| smtpPasswordKey | string | `"password"` | Password key in the SMTP Secret. |
+| smtpPort | int | `587` | TCP port of the SMTP relay. |
+| smtpSecretName | string | `""` | Existing Secret for SMTP login. Leave empty for a relay without authentication. |
+| smtpTls | string | `"starttls"` | Upgrade with starttls or start with tls. |
+| smtpUserKey | string | `"user"` | Username key in the SMTP Secret. |
 | summaryTime | string | `"08:00"` | Time of the daily summary of the alerts that sent no message, as `HH:MM` in UTC (`API_SUMMARY_TIME`). Applies to shared and organization models. |
 | tolerations | list | `[]` | Tolerations of the pod. |
 | topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |

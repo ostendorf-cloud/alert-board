@@ -38,7 +38,7 @@ func TestLoadService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.PublicURL != "https://api.example.com" || got.OIDCName != config.DefaultOIDCName || got.RelyingParty != "" {
+	if got.PublicURL != "https://api.example.com" || got.OIDCName != "id.example.com" || got.RelyingParty != "" {
 		t.Errorf("public URL = %q, provider %q, relying party %q", got.PublicURL, got.OIDCName, got.RelyingParty)
 	}
 	if diff := cmp.Diff([]string{"a@example.com", "b@example.com"}, got.AllowedEmails); diff != "" {
@@ -211,5 +211,72 @@ func TestLoadServiceMonitor(t *testing.T) {
 		if err != nil || got.MonitorURL.Reveal() != tc.want || strings.Contains(fmt.Sprintf("%v %+v", got, got), "uptime.example.com") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestProviderPresentation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ issuer, icon, kind string }{
+		{"accounts.google.com", "", "google"}, {"appleid.apple.com", "", "apple"}, {"login.microsoftonline.com/tenant/v2.0", "", "microsoft"}, {"accounts.google.com.invalid", "", "oidc"}, {"accounts.google.com/path", "", "oidc"}, {"login.microsoftonline.com.invalid/t", "", "oidc"}, {"id.example.com/realms/x", "keycloak", "keycloak"}, {"accounts.google.com", "keycloak", ""}, {"id.example.com", "invalid", ""},
+	} {
+		t.Run(tc.issuer+tc.icon, func(t *testing.T) {
+			t.Parallel()
+			env := complete()
+			env["API_OIDC_NAME"] = " Example "
+			env["API_OIDC_ISSUER"] = "https://" + tc.issuer
+			env["API_OIDC_ICON"] = tc.icon
+			got, err := load(env)
+			if tc.kind == "" {
+				if err == nil || !strings.Contains(err.Error(), "API_OIDC_ICON") {
+					t.Errorf("want an icon error, got %v", err)
+				}
+				return
+			}
+			if err != nil || got.OIDCKind != tc.kind || got.OIDCName != "Example" {
+				t.Errorf("kind %q, name %q, error %v", got.OIDCKind, got.OIDCName, err)
+			}
+		})
+	}
+}
+
+func TestSMTP(t *testing.T) {
+	t.Parallel()
+	env := complete()
+	env["API_SMTP_HOST"] = "relay.example.org"
+	env["API_SMTP_FROM"] = "notify@example.org"
+	got, err := load(env)
+	if err != nil || got.SMTP.Port != "587" || got.SMTP.TLS != "starttls" || got.SMTP.From.Name != "Alert Board" {
+		t.Fatalf("incorrect defaults: %v", err)
+	}
+	for _, tc := range []struct{ name, value string }{
+		{"HOST", ""}, {"HOST", "relay:25"}, {"PORT", "0"}, {"PORT", "65536"}, {"PORT", "invalid"}, {"TLS", "none"}, {"USER", "alone"}, {"PASSWORD", "alone"}, {"PASSWORD_FILE", "/missing/private"}, {"FROM", ""}, {"FROM", "A <a@example.org>, B <b@example.org>"}, {"FROM", "A\nB <a@example.org>"}, {"FROM", "=?UTF-8?Q?bad=0Aname?= <a@example.org>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			values := maps.Clone(env)
+			values["API_SMTP_"+tc.name] = tc.value
+			_, err := load(values)
+			if err == nil || !strings.Contains(err.Error(), "API_SMTP_") || len(tc.value) > 2 && strings.Contains(err.Error(), tc.value) {
+				t.Fatal("expected a safe SMTP settings error")
+			}
+		})
+	}
+	file := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(file, []byte("sample\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := maps.Clone(env)
+	settings["API_SMTP_PASSWORD_FILE"] = file
+	settings["API_SMTP_USER"] = "test"
+	settings["API_SMTP_TLS"] = "tls"
+	settings["API_SMTP_PORT"] = "465"
+	settings["API_SMTP_FROM"] = "Büro <notify@example.org>"
+	got, err = load(settings)
+	if err != nil || got.SMTP.Password != "sample" || got.SMTP.From.Name != "Büro" {
+		t.Fatal("file configuration failed")
+	}
+	settings["API_SMTP_PASSWORD"] = "duplicate"
+	if _, err := load(settings); err == nil {
+		t.Fatal("accepted two password sources")
 	}
 }

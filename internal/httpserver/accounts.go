@@ -12,8 +12,11 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/auth"
 )
 
-// openAccountRoutes start or finish a sign-in, so they need no session.
+// openAccountRoutes include sign-in and mail links, so they need no session.
 var openAccountRoutes = []string{
+	"POST /v1/account-deletions/preview",
+	"POST /v1/account-deletions/confirm",
+	"POST /v1/email-confirmations/confirm",
 	"GET /v1/sign-in-methods",
 	"POST /v1/accounts",
 	"POST /v1/sessions",
@@ -51,6 +54,9 @@ var accountRoutes = []string{
 	"GET /v1/accounts/current/api-keys",
 	"POST /v1/accounts/current/api-keys",
 	"DELETE /v1/accounts/current/api-keys/{id}",
+	"GET /v1/accounts/current/deletion",
+	"DELETE /v1/accounts/current/deletion",
+	"POST /v1/accounts/current/email-confirmation",
 	"POST /v1/accounts/current/deletion",
 	"POST /v1/accounts/current/deletion/passkeys/begin",
 	"POST /v1/accounts/current/deletion/passkeys/finish",
@@ -104,13 +110,13 @@ func (s *server) mountAccounts(mux *http.ServeMux) {
 
 // GetDeletionImpact implements gen.StrictServerInterface.
 func (a *api) GetDeletionImpact(ctx context.Context, _ gen.GetDeletionImpactRequestObject) (gen.GetDeletionImpactResponseObject, error) {
-	all, err := a.Auth.Impact(ctx, userFrom(ctx).ID)
+	all, required, err := a.Auth.Impact(ctx, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetDeletionImpact200JSONResponse{Organizations: make([]gen.AffectedOrganization, len(all))}
+	out := gen.GetDeletionImpact200JSONResponse{AddressConfirmationRequired: required, Organizations: make([]gen.AffectedOrganization, len(all))}
 	for i, o := range all {
-		out.Organizations[i] = gen.AffectedOrganization{Id: o.ID, Name: o.Name, Deleted: o.LastOwner, OtherMembers: o.OtherMembers}
+		out.Organizations[i] = gen.AffectedOrganization{Id: o.ID, Name: o.Name, Deleted: o.OtherMembers == 0, Blocking: o.Blocking(), OtherMembers: o.OtherMembers}
 	}
 	return out, nil
 }

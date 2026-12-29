@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { AccountLabels } from '#ui/accounts'
+import { accountDeletionLabels, type AccountLabels } from '#ui/accounts'
 
 /** The texts of the account components of the UI library. */
-export function useAccountLabels() {
-  const { t } = useI18n()
-  return computed<AccountLabels>(() => ({
+export function useAccountLabels(mailDeletion?: Ref<boolean>) {
+  const { t, locale } = useI18n()
+  return computed<AccountLabels & { accountDeletion: (typeof accountDeletionLabels)['en-US'] }>(() => ({
+    accountDeletion: accountDeletionLabels[locale.value],
     login: t('accounts.labels.login'),
     signup: t('accounts.labels.signup'),
     logout: t('accounts.labels.logout'),
-    provider: t('accounts.labels.provider'),
+    provider: t('accounts.labels.provider', { provider: '{provider}' }),
     complete: t('accounts.labels.complete'),
     confirmTotp: t('accounts.labels.confirmTotp'),
     change_password: t('accounts.labels.changePassword'),
@@ -81,6 +82,9 @@ export function useAccountLabels() {
       large: t('accounts.editor.large'),
     },
     problems: {
+      last_owner: t('accounts.delete.owner'),
+      organizations_changed: t('accounts.delete.changed'),
+      address_unconfirmed: t('accounts.delete.address'),
       invalid: t('accounts.problems.invalid'),
       unauthorized: t('accounts.problems.unauthorized'),
       forbidden: t('accounts.problems.forbidden'),
@@ -90,7 +94,7 @@ export function useAccountLabels() {
       conflict: t('accounts.problems.conflict'),
       large: t('accounts.problems.large'),
       media: t('accounts.problems.media'),
-      limited: t('accounts.problems.limited'),
+      limited: mailDeletion?.value ? t('accounts.delete.limited') : t('accounts.problems.limited'),
       internal: t('accounts.problems.internal'),
       oidc_stale: t('accounts.problems.stale'),
       oidc_failed: t('accounts.problems.failed'),

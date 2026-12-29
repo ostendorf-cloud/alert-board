@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	accounts "github.com/ostendorf-cloud/accounts-go"
 	ai "github.com/ostendorf-cloud/ai-go"
 
 	"github.com/ostendorf-cloud/alert-board/internal/alert"
@@ -218,6 +219,7 @@ func (s *modelStub) calls() int {
 
 // fixture is the whole server on a database of its own, with a log that the test can read.
 type fixture struct {
+	mail       *accounts.MailConfig
 	handler    http.Handler
 	auth       *auth.Service
 	telemetry  telemetry.Telemetry
@@ -365,6 +367,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 		app = nil
 	}
 	signIn, err := auth.New(auth.Options{
+		Mail: f.mail,
 		Pool: f.pool, Logger: f.logger, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", ProviderName: "Example",
 		AllowedEmails: allowed, AppURL: appURL, TOTPKey: bytes.Repeat([]byte{2}, 32), SessionTTL: time.Hour * 24 * 7, Now: f.clock.Now,
 	})

@@ -13,8 +13,6 @@
     "board": "Board",
     "heartbeats": "Heartbeats",
     "sources": "Sources",
-    "notifications": "Notifications",
-    "tokens": "API tokens",
     "settings": "Settings",
     "issues": "Issues"
   },
@@ -435,21 +433,14 @@
   },
   "settings": {
     "account": {
-      "title": "Account",
       "text": "Your email address comes from the sign-in provider. You choose the name and the picture here.",
-      "email": "E-mail",
       "organization": "Organization",
-      "none": "Not set",
       "export": {
         "title": "Your data",
         "text": "Download what is stored about you as a file: your profile with the picture, your sign-ins, the names of your personal keys and your organizations. It holds no password and no key.",
         "action": "Download my data"
       },
       "organizationId": "Organization ID"
-    },
-    "appearance": {
-      "title": "Appearance",
-      "text": "Choose the language and the color mode of this browser. Both are stored here and apply to every page of the app. System follows the setting of your device."
     }
   },
   "states": {
@@ -608,21 +599,22 @@
       "open": "Open in an authenticator app on this device"
     },
     "delete": {
-      "text": "Delete your account with your profile, your sign-ins and your personal keys. Before anything is deleted, you see which organizations go with it.",
-      "gone": "You are the only owner of these organizations. They are deleted with their sources, alerts, Heartbeats, channels and tokens:",
-      "goneLabel": "Deleted organizations",
-      "members": "{count} other person loses access. | {count} other people lose access.",
-      "left": "You leave these organizations. Their data stays with the other owners:",
-      "leftLabel": "Organizations you leave",
-      "confirm": "I have read this list and want to delete my account for good.",
-      "missing": "Check the list and tick the box before you delete the account."
+      "gone": "These organizations will be deleted with your account: {names}.",
+      "stay": "You leave these organizations: {names}.",
+      "blocked": "You are the last owner of {names}. Ask the operator to make another member an owner first.",
+      "owner": "You are the last owner of an organization with other members. Ask the operator to make another member an owner first.",
+      "changed": "Your organizations changed. Check the list again and request deletion in Settings.",
+      "address": "Confirm your email address before requesting deletion.",
+      "consequences": "Deletion removes your profile and picture, sign-ins, sessions, personal keys and memberships. Organizations without other active members lose their sources, alerts, Heartbeats, channels, tokens, model settings, queued messages and issue links. Organizations with other owners stay with them. Telegram messages and GitHub issues already sent stay at those services. The GitHub App belongs to the installation and stays connected. Backups remain until they expire. Your account ID and deletion times remain as proof. Revoke bot tokens at Telegram and model keys at the provider. Removing them here leaves them valid there.",
+      "invalid": "This link no longer works. Request another email in Settings.",
+      "limited": "The server could not queue the request. If the mail queue was full, both deletion links may be invalid. Wait a few minutes and request a new link."
     },
     "accepted": "Your account is deleted. You cannot sign in with it anymore, and its data is removed within minutes.",
     "labels": {
       "login": "Sign in with a password",
       "signup": "Create account",
       "logout": "Sign out",
-      "provider": "Sign in with",
+      "provider": "Sign in with {provider}",
       "complete": "Confirm sign-in",
       "confirmTotp": "Confirm setup",
       "changePassword": "Set a new password",

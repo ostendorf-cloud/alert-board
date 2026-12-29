@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 // A sign-in and the account page, with real navigations to the provider and back.
-test.use({ allowStatuses: [400, 401, 403, 409] })
+test.use({ allowStatuses: [400, 401, 403, 409, 429] })
 
 const onlyPixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -151,27 +151,24 @@ test.describe('account', () => {
   /** Opens the deletion and proves the account at the provider, which leads to the return page. */
   async function proveDeletion(page: Page) {
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('list', { name: 'Deleted organizations' })).toBeVisible()
+    await expect(dialog(page)).toBeVisible()
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
-    await expect(page.getByRole('list', { name: 'Deleted organizations' })).toBeVisible()
+    await expect(dialog(page)).toBeVisible()
   }
 
   test('a deletion names what goes and needs a yes', async ({ page, request }) => {
     const sent = async () => (await request.get(`${apiOrigin}/__mock/deletion`)).json()
     await proveDeletion(page)
-    const gone = page.getByRole('list', { name: 'Deleted organizations' })
+    const gone = dialog(page)
     await expect(gone).toContainText('Example')
-    await expect(gone).toContainText('2 other people lose access.')
-    await expect(page.getByRole('list', { name: 'Organizations you leave' })).toContainText(
-      'Shared operations',
-    )
+    await expect(gone).toContainText('You get no email')
+    await expect(dialog(page)).toContainText('Shared operations')
     await expectAccessible(page)
-    await dialog(page).getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('alert')).toContainText('tick the box')
     expect(await sent()).toBeNull()
-
-    await dialog(page).getByRole('checkbox').check()
+    const download = page.waitForEvent('download')
+    await dialog(page).getByRole('button', { name: 'Download my data' }).click()
+    expect((await download).suggestedFilename()).toBe('alert-board-account.json')
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
     await expect(page).toHaveURL(/\/en-US\/sign-in$/)
     await expect(page.getByText('Your account is deleted.')).toBeVisible()
@@ -194,15 +191,145 @@ test.describe('account', () => {
       old ? route.fulfill({ json: { organizations: [outdated] } }) : route.fallback(),
     )
     await proveDeletion(page)
-    await dialog(page).getByRole('checkbox').check()
+    await expect(dialog(page)).toContainText('Old list')
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByText('check the list again')).toBeVisible()
-    await page.getByRole('button', { name: 'Go back' }).click()
+    await expect(dialog(page).getByText(/Check the list again/)).toBeVisible()
+    await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/en-US\/settings$/)
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('list', { name: 'Organizations you leave' })).toContainText(
-      'Shared operations',
-    )
-    await expect(dialog(page).getByRole('checkbox')).not.toBeChecked()
+    await expect(dialog(page)).toContainText('Shared operations')
+    await expect(dialog(page)).not.toContainText('Old list')
   })
+})
+
+for (const kind of ['google', 'microsoft', 'keycloak', 'oidc']) {
+  test('provider button for ' + kind, async ({ page }) => {
+    await page.route('**/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), providers: [{ id: 'sso', display_name: 'Work', kind }] },
+      })
+    })
+    await page.goto('/en-US/sign-in')
+    const button = page.getByRole('button', { name: 'Sign in with Work' })
+    await expect(button).toBeVisible()
+    await expect(button.locator('img:visible')).toHaveCount(kind === 'oidc' ? 0 : 1)
+  })
+}
+
+test('retry a failed provider list', async ({ page }) => {
+  await page.route(
+    '**/v1/sign-in-methods',
+    (route) => route.fulfill({ status: 401, json: { code: 'unauthorized' } }),
+    { times: 1 },
+  )
+  await page.goto('/en-US/sign-in')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in with Example Login' })).toBeVisible()
+})
+
+test('mail deletion can be withdrawn after a reload', async ({ page, context, request }) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/accounts-mail`)
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Delete account' }).click()
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(page).toHaveURL(/account\/return$/)
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(page).toHaveURL(/en-US\/settings$/)
+  const withdraw = page.getByRole('button', { name: 'Withdraw request' })
+  await expect(withdraw).toBeVisible()
+  await page.reload()
+  await withdraw.click()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()
+})
+
+test('the last owner must contact the operator', async ({ page, context, request }) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/accounts-blocked`)
+  await page.goto('/en-US/settings')
+  await expect(page.getByText(/last owner of Example/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
+})
+
+test('unverified address requires a separate click', async ({ page, context, request }) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/accounts-unconfirmed`)
+  await page.goto('/en-US/settings')
+  await expect(page.getByText(/Confirm your email address before/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Send confirmation' }).click()
+  await dialog(page).getByRole('button', { name: 'Send confirmation' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await context.clearCookies()
+  await page.goto('/account/confirm-email#' + 'a'.repeat(43))
+  await expect(page).toHaveURL(/\/account\/confirm-email$/)
+  const sent = page.waitForRequest((r) => r.url().endsWith('email-confirmations/confirm'))
+  await page.getByRole('button', { name: 'Confirm email address' }).click()
+  await sent
+})
+
+for (const signedIn of [true, false]) {
+  test('deletion preview with session ' + signedIn, async ({ page, context, request }) => {
+    if (signedIn) await signIn(context)
+    await page.setViewportSize({ width: 390, height: 850 })
+    await request.post(`${apiOrigin}/__mock/accounts-pending`)
+    const url = '/account/deletion#' + 'a'.repeat(43)
+    await page.goto(url)
+    await expect(page.getByText('reader@example.org')).toBeVisible()
+    await expect(page).toHaveURL(/\/account\/deletion$/)
+    await expectNoSidewaysScroll(page)
+    await page.getByRole('button', { name: 'Delete account for good' }).click()
+    await expect(page.getByText(/Your account is deleted/)).toBeVisible()
+    await page.goto(url)
+    await expect(page.getByText(/This link no longer works/)).toBeVisible()
+    if (signedIn) {
+      await page.goto('/en-US/settings')
+      await expect(page.getByRole('main')).toContainText('alex@example.com')
+    }
+  })
+}
+
+test('the German link page uses the saved language', async ({ context, page, request }) => {
+  await context.addCookies([{ name: 'alert-board_locale', value: 'de-DE', url: apiOrigin }])
+  await request.post(`${apiOrigin}/__mock/accounts-pending`)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/account/deletion#' + 'b'.repeat(43))
+  await expect(page.getByRole('button', { name: 'Konto endgültig löschen' })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+})
+
+test('a refused mail queue asks for another link', async ({ page, context, request }) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/accounts-mail`)
+  await page.route('**/v1/accounts/current/deletion', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 429,
+          contentType: 'application/problem+json',
+          json: { status: 429, code: 'limited', detail: 'Later' },
+        })
+      : route.fallback(),
+  )
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Delete account' }).click()
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(page).toHaveURL(/account\/return$/)
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(dialog(page)).toContainText('both deletion links may be invalid')
+})
+
+test('a sign-in rate limit does not mention account deletion', async ({ page }) => {
+  await page.route('**/v1/sign-in-methods', (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      json: { status: 429, code: 'limited', detail: 'Later' },
+    }),
+  )
+  await page.goto('/en-US/sign-in')
+  await expect(
+    page.getByText('Too many attempts. Wait a few minutes, then try again.', { exact: true }),
+  ).toBeVisible()
 })

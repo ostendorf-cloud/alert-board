@@ -13,8 +13,6 @@
     "board": "Board",
     "heartbeats": "Heartbeats",
     "sources": "Quellen",
-    "notifications": "Benachrichtigungen",
-    "tokens": "API-Tokens",
     "settings": "Einstellungen",
     "issues": "Issues"
   },
@@ -435,21 +433,14 @@
   },
   "settings": {
     "account": {
-      "title": "Konto",
       "text": "Deine E-Mail-Adresse kommt vom Anmeldeanbieter. Name und Bild legst du hier selbst fest.",
-      "email": "E-Mail",
       "organization": "Organisation",
-      "none": "Nicht gesetzt",
       "export": {
         "title": "Deine Daten",
         "text": "Lade als Datei herunter, was über dich gespeichert ist. Darin stehen dein Profil mit dem Bild, deine Anmeldungen, die Namen deiner persönlichen Schlüssel und deine Organisationen, aber kein Passwort und kein Schlüssel.",
         "action": "Meine Daten herunterladen"
       },
       "organizationId": "ID der Organisation"
-    },
-    "appearance": {
-      "title": "Darstellung",
-      "text": "Wähle Sprache und Farbmodus. Beides wird in diesem Browser gespeichert und gilt auf jeder Seite der App. Mit System richtet sich die App nach der Einstellung deines Geräts."
     }
   },
   "states": {
@@ -608,21 +599,22 @@
       "open": "In einer Authenticator-App auf diesem Gerät öffnen"
     },
     "delete": {
-      "text": "Mit dem Konto löschst du dein Profil, deine Anmeldungen und deine persönlichen Schlüssel. Welche Organisationen dabei gelöscht werden, siehst du, bevor etwas passiert.",
-      "gone": "Diese Organisationen haben außer dir keinen Owner. Sie werden mit ihren Quellen, Alerts, Heartbeats, Kanälen und Tokens gelöscht:",
-      "goneLabel": "Organisationen, die gelöscht werden",
-      "members": "{count} weitere Person verliert den Zugriff. | {count} weitere Personen verlieren den Zugriff.",
-      "left": "Diese Organisationen verlässt du. Ihre Daten bleiben den anderen Ownern erhalten:",
-      "leftLabel": "Organisationen, die du verlässt",
-      "confirm": "Ich habe die Liste gelesen und will mein Konto endgültig löschen.",
-      "missing": "Prüfe die Liste und setze den Haken, bevor du das Konto löschst."
+      "gone": "Mit deinem Konto werden diese Organisationen gelöscht: {names}.",
+      "stay": "Du verlässt diese Organisationen: {names}.",
+      "blocked": "Nur du bist noch Eigentümer von {names}. Bitte den Betreiber, zuerst ein anderes Mitglied zum Eigentümer zu machen.",
+      "owner": "Du bist der letzte Eigentümer einer Organisation mit weiteren Mitgliedern. Bitte den Betreiber, zuerst ein anderes Mitglied zum Eigentümer zu machen.",
+      "changed": "Deine Organisationen haben sich geändert. Prüfe die Liste noch einmal und beantrage die Löschung in den Einstellungen erneut.",
+      "address": "Bestätige zuerst deine E-Mail-Adresse, damit du die Löschung beantragen kannst.",
+      "consequences": "Mit deinem Konto werden dein Profil und Bild, deine Anmeldungen, Sitzungen, persönlichen Schlüssel und Mitgliedschaften gelöscht. Bei Organisationen ohne weitere aktive Mitglieder entfallen auch Quellen, Alerts, Heartbeats, Kanäle, Tokens, Modelleinstellungen, wartende Nachrichten und Links zu Issues. Organisationen mit anderen Eigentümern bleiben bei ihnen. Bereits verschickte Nachrichten bei Telegram und Issues bei GitHub bleiben dort erhalten. Die GitHub App gehört zur Installation und bleibt verbunden. Sicherungen bleiben bis zum Ablauf ihrer Frist erhalten. Die Konto-ID und die Zeitpunkte der Löschung bleiben als Nachweis. Widerrufe Bot-Tokens bei Telegram und Schlüssel beim Modellanbieter, weil sie dort weiterhin gültig sind.",
+      "invalid": "Der Link ist nicht mehr gültig. Fordere in den Einstellungen eine neue E-Mail an.",
+      "limited": "Der Server konnte den Antrag nicht annehmen. War die Warteschlange für E-Mails voll, können beide Links zur Löschung ungültig sein. Warte ein paar Minuten und fordere einen neuen Link an."
     },
     "accepted": "Dein Konto ist gelöscht. Du kannst dich damit nicht mehr anmelden, und in wenigen Minuten sind auch die Daten entfernt.",
     "labels": {
       "login": "Mit Passwort anmelden",
       "signup": "Konto erstellen",
       "logout": "Abmelden",
-      "provider": "Anmelden mit",
+      "provider": "Anmelden mit {provider}",
       "complete": "Anmeldung bestätigen",
       "confirmTotp": "Einrichtung bestätigen",
       "changePassword": "Neues Passwort setzen",

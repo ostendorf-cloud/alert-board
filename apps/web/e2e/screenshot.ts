@@ -56,7 +56,16 @@ try {
   const all = process.argv[2] === '--all' ? process.argv[3] : null
   if (all) {
     await mkdir(all, { recursive: true })
-    const paths = ['', 'heartbeats', 'sources', 'notifications', 'tokens', 'settings', 'sign-in']
+    const paths = [
+      '',
+      'heartbeats',
+      'sources',
+      'settings',
+      'settings?tab=channels',
+      'settings?tab=tokens',
+      'settings?tab=ai',
+      'sign-in',
+    ]
     paths.push('alerts/0192f0a0-0000-7000-8000-000000000101')
     for (const width of [1440, 360]) {
       for (const mode of ['light', 'dark'] as const) {
@@ -67,7 +76,7 @@ try {
           await page.goto(`${app}/de-DE/${path}`)
           await page.getByRole('heading', { level: 1 }).waitFor()
           await page.waitForTimeout(400)
-          const name = `${path.split('/')[0] || 'board'}-${width}-${mode}.png`
+          const name = `${path.replace('?tab=', '-').split('/')[0] || 'board'}-${width}-${mode}.png`
           await page.screenshot({ path: `${all}/${name}`, fullPage: true })
         }
         await context.close()

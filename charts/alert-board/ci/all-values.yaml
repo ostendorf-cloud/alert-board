@@ -13,6 +13,14 @@ oidcClientSecretName: "alert-board-oidc"
 encryptionKeySecretName: "alert-board-key"
 totpKeySecretName: "alert-board-totp"
 totpKeySecretKey: "totpKey"
+oidcIcon: keycloak
+smtpHost: relay.example.org
+smtpFrom: "Alert Board <no-reply@example.org>"
+smtpPort: 465
+smtpTls: tls
+smtpSecretName: relay
+smtpUserKey: login
+smtpPasswordKey: credential
 oidcName: "Example Login"
 webauthnRpId: "example.com"
 migrationActivateAccounts: true

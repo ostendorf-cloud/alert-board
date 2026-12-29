@@ -152,6 +152,10 @@ class RunInstallTest(unittest.TestCase):
         self.assertEqual(len(imports), 7)
         self.assertLess(max(imports), install)
 
+    def test_uses_the_database_image_from_compose(self) -> None:
+        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+        self.assertIn(chart_install.POSTGRES_SOURCE, compose)
+
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:
         # Compose names what it builds without a registry. Docker does not add localhost/ to
         # such a name, so an image that no step tagged does not exist under that name.

@@ -23,47 +23,12 @@ export function csrfCookie(protocol: string = location.protocol): string {
   return protocol === 'https:' ? '__Host-alert-board_csrf' : 'alert-board_csrf'
 }
 
-// TypeScript 5.9 does not know the Navigation API yet. This is the part that is used here.
-interface NavigateEvent extends Event {
-  readonly destination: { readonly url: string }
-}
-interface NavigationTarget {
-  addEventListener(type: 'navigate', listener: (event: NavigateEvent) => void): void
-  removeEventListener(type: 'navigate', listener: (event: NavigateEvent) => void): void
-}
-
-/**
- * On a local start, the provider can have an `http` address, which the UI library refuses. This gives
- * the library an `https` address in its place and opens the real one when the page leaves. Only a
- * page on plain HTTP does so, and the server allows that on a loopback address only.
- */
-function allowLocalProvider(send: typeof fetch): (request: Request) => Promise<Response> {
-  return async (request) => {
-    const response = await send(request)
-    if (!response.ok || !request.url.endsWith('/oidc/start')) return response
-    const answer = (await response.json()) as { authorization_url: string }
-    const real = new URL(answer.authorization_url)
-    if (real.protocol !== 'http:') return Response.json(answer)
-    const stand = real.href.replace(/^http:/, 'https:')
-    const { navigation } = window as unknown as { navigation: NavigationTarget }
-    navigation.addEventListener('navigate', function open(event) {
-      if (event.destination.url !== stand) return
-      navigation.removeEventListener('navigate', open)
-      event.preventDefault()
-      setTimeout(() => location.assign(real.href))
-    })
-    return Response.json({ ...answer, authorization_url: stand })
-  }
-}
-
 /** How the account pages of the UI library reach the API: at the address of the app itself. */
 export function accountConfig(): AccountConfig {
-  const send: typeof fetch = (...request) => fetch(...request)
   return {
     mount: '/',
     csrfCookie: csrfCookie(),
     providerReturnPath,
-    ...(location.protocol === 'http:' ? { fetch: allowLocalProvider(send) } : {}),
   }
 }
 

@@ -47,9 +47,13 @@ describe('the own text of the privacy page', () => {
   it('says what a deletion of the account removes and what stays', () => {
     const retention = (sections: typeof german) =>
       sections.find((section) => section.id === 'retention')!.paragraphs.join(' ')
-    expect(retention(german)).toContain('jede Organisation, die keinen anderen Eigentümer hat') // spelling-ok: German text
+    expect(text(english, 'account')).toContain('hash of the link')
+    expect(text(german, 'account')).toContain('Hash des Links')
+    expect(retention(english)).toContain('last owner')
+    expect(retention(german)).toContain('letzter Eigentümer')
+    expect(retention(german)).toContain('jede Organisation ohne weitere aktive Mitglieder') // spelling-ok: German text
     expect(retention(german)).toContain('Sicherungskopien enthalten gelöschte Daten noch')
-    expect(retention(english)).toContain('each organization that has no other owner')
+    expect(retention(english)).toContain('each organization with no other active members')
     expect(retention(english)).toContain('Backups still hold deleted data')
   })
 

@@ -26,10 +26,21 @@ const texts: Record<Kind, string> = {
   unreachable: messageKey('errors.unreachable.text'),
   page: messageKey('errors.page.text'),
 }
+const { languages, language, languageName } = useAppearance()
 </script>
 
 <template>
-  <HeaderControls />
+  <div class="fixed top-3 right-3 z-50 sm:top-4 sm:right-4">
+    <CustomHeaderControls
+      v-model="language"
+      :locales="languages"
+      :language-label="t('preferences.languageNow', { name: languageName })"
+      :theme-label="t('preferences.theme')"
+      :light-label="t('theme.light')"
+      :dark-label="t('theme.dark')"
+      :system-label="t('theme.system')"
+    />
+  </div>
   <main id="main" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-4">
     <h1 class="text-xl font-semibold">{{ t(titles[kind]) }}</h1>
     <p class="text-muted-foreground">{{ t(texts[kind]) }}</p>

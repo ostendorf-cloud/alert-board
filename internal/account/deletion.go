@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	accounts "github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
@@ -23,19 +25,17 @@ import (
 const maxOrganizations = 1000
 
 var (
-	// ErrUnconfirmed says that the named organizations are not exactly those that would be deleted.
-	ErrUnconfirmed = errors.New("the organizations to delete are not confirmed")
-	errTooMany     = errors.New("the person belongs to too many organizations")
-	errNoSnapshot  = errors.New("an accepted deletion has no confirmed organizations")
+	errTooMany    = errors.New("the person belongs to too many organizations")
+	errNoSnapshot = errors.New("an accepted deletion has no confirmed organizations")
 )
 
 // Affected is an organization of a person who deletes the account.
 type Affected struct {
 	ID   uuid.UUID
 	Name string
-	// LastOwner says that nobody else owns it, so it is deleted with everything in it.
+	// LastOwner says that nobody else owns it, so other members need a new owner.
 	LastOwner bool
-	// OtherMembers are the people who lose it when it is deleted.
+	// OtherMembers are the active members who stay.
 	OtherMembers int64
 }
 
@@ -43,13 +43,12 @@ type Affected struct {
 type Deletions struct {
 	pool   *pgxpool.Pool
 	logger *slog.Logger
-	// turn lets one request at a time hold two connections, so requests cannot starve each other.
-	turn chan struct{}
+	mail   bool
 }
 
-// NewDeletions builds the deletions of a board.
-func NewDeletions(pool *pgxpool.Pool, logger *slog.Logger) *Deletions {
-	return &Deletions{pool: pool, logger: logger, turn: make(chan struct{}, 1)}
+// NewDeletions applies the confirmation policy for this installation.
+func NewDeletions(pool *pgxpool.Pool, logger *slog.Logger, mail bool) *Deletions {
+	return &Deletions{pool: pool, logger: logger, mail: mail}
 }
 
 func affected(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Affected, error) {
@@ -67,59 +66,86 @@ func affected(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Affe
 	return out, nil
 }
 
-func lastOwned(all []Affected) []uuid.UUID {
-	ids := []uuid.UUID{}
+// Blocking reports whether other members would lose their last owner.
+func (a Affected) Blocking() bool { return a.LastOwner && a.OtherMembers > 0 }
+
+func (d *Deletions) needsConfirmation(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (bool, error) {
+	if !d.mail {
+		return false, nil
+	}
+	verified, err := q.AddressVerified(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("read address verification: %w", err)
+	}
+	return !verified, nil
+}
+
+// Impact returns the organizations and whether the person must first confirm their address.
+func (d *Deletions) Impact(ctx context.Context, id uuid.UUID) ([]Affected, bool, error) {
+	q := sqlcgen.New(d.pool)
+	required, err := d.needsConfirmation(ctx, q, id)
+	if err != nil {
+		return nil, false, err
+	}
+	all, err := affected(ctx, q, id)
+	return all, required, err
+}
+
+type confirmationKey struct{}
+
+// WithConfirmation carries the exact list shown in the dialog, including an empty list.
+func WithConfirmation(ctx context.Context, ids []uuid.UUID) context.Context {
+	return context.WithValue(ctx, confirmationKey{}, ids)
+}
+
+// Check runs inside the same transaction that stores the link or accepts deletion.
+func (d *Deletions) Check(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	q := sqlcgen.New(tx)
+	if _, err := q.LockOrganizationsOfUser(ctx, id); err != nil {
+		return fmt.Errorf("lock organizations: %w", err)
+	}
+	required, err := d.needsConfirmation(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	if required {
+		return accounts.DeletionRefusal("address_unconfirmed")
+	}
+	all, err := affected(ctx, q, id)
+	if err != nil {
+		return err
+	}
+	gone := []uuid.UUID{}
 	for _, a := range all {
-		if a.LastOwner {
-			ids = append(ids, a.ID)
+		if a.Blocking() {
+			return accounts.DeletionRefusal("last_owner")
+		}
+		if a.OtherMembers == 0 {
+			gone = append(gone, a.ID)
 		}
 	}
-	return ids
-}
-
-// Impact returns every organization of a person and what the deletion does to it.
-func (d *Deletions) Impact(ctx context.Context, userID uuid.UUID) ([]Affected, error) {
-	return affected(ctx, sqlcgen.New(d.pool), userID)
-}
-
-// Confirm calls accept when the person named exactly the organizations that go with the account. The
-// answer is stored before, and nobody can change an owner of these organizations meanwhile. accept
-// reports whether the deletion was accepted.
-func (d *Deletions) Confirm(ctx context.Context, userID uuid.UUID, organizationIDs []uuid.UUID, accept func() bool) error {
-	select {
-	case d.turn <- struct{}{}:
-		defer func() { <-d.turn }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return db.InTx(ctx, d.pool, func(q *sqlcgen.Queries) error {
-		if _, err := q.LockOrganizationsOfUser(ctx, userID); err != nil {
-			return fmt.Errorf("lock the organizations: %w", err)
+	ids, request := ctx.Value(confirmationKey{}).([]uuid.UUID)
+	const changed = accounts.DeletionRefusal("organizations_changed")
+	if !request {
+		ids, err = q.GetDeletionConfirmation(ctx, id)
+		if db.IsNoRows(err) {
+			return changed
 		}
-		all, err := affected(ctx, q, userID)
 		if err != nil {
-			return err
+			return fmt.Errorf("read confirmation: %w", err)
 		}
-		// Both lists are in the order of the ID.
-		confirmed := slices.Clone(organizationIDs)
-		slices.SortFunc(confirmed, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
-		if !slices.Equal(slices.Compact(confirmed), lastOwned(all)) {
-			return ErrUnconfirmed
+	}
+	confirmed := slices.Clone(ids)
+	slices.SortFunc(confirmed, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	if !slices.Equal(confirmed, gone) {
+		return changed
+	}
+	if request {
+		if err := q.SaveDeletionConfirmation(ctx, sqlcgen.SaveDeletionConfirmationParams{UserID: id, OrganizationIds: gone}); err != nil {
+			return fmt.Errorf("save confirmation: %w", err)
 		}
-		// Outside of the transaction, so that it is there when the library accepts.
-		outside := sqlcgen.New(d.pool)
-		if err := outside.SaveDeletionConfirmation(ctx, sqlcgen.SaveDeletionConfirmationParams{UserID: userID, OrganizationIds: lastOwned(all)}); err != nil {
-			return fmt.Errorf("store the confirmation: %w", err)
-		}
-		if accept() {
-			return nil
-		}
-		// The statement keeps the row of a deletion that was accepted all the same.
-		if err := outside.DeleteDeletionConfirmation(context.WithoutCancel(ctx), userID); err != nil {
-			d.logger.ErrorContext(ctx, "removing a confirmation failed", "error", err)
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // Cleanup removes a person whose deletion was accepted from the board. It can run again at any time.
@@ -156,10 +182,10 @@ func (d *Deletions) Cleanup(ctx context.Context, userID uuid.UUID, _ time.Time) 
 		var gone []uuid.UUID
 		for _, a := range all {
 			switch known := slices.Contains(confirmed, a.ID); {
-			case a.LastOwner && known:
+			case a.OtherMembers == 0 && known:
 				gone = append(gone, a.ID)
 			case a.LastOwner:
-				d.logger.WarnContext(ctx, "an organization stays without an owner: its deletion was not confirmed", "organization_id", a.ID)
+				d.logger.WarnContext(ctx, "an organization stays without an owner: membership changed", "organization_id", a.ID)
 			}
 		}
 		if err := eraseOrganizations(ctx, q, gone); err != nil {

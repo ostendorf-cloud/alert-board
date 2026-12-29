@@ -143,7 +143,14 @@ func TestDeletionErasesEveryTable(t *testing.T) {
 			}
 		}
 	}
+	p.key(t)
+	other.key(t)
+	deletedID := decode[gen.Me](t, p.send(t, http.MethodGet, "/v1/me", nil), 200).Id
+	keptID := decode[gen.Me](t, other.send(t, http.MethodGet, "/v1/me", nil), 200).Id
 	kept := f.contents(t, tables, other.org)
+	p.join(t, other, "member")
+	personal := f.personTables(t)
+	beforePersonal := f.contents(t, personal, keptID)
 
 	// From here on the server has the rights of an installation.
 	u, err := url.Parse(database)
@@ -170,12 +177,43 @@ func TestDeletionErasesEveryTable(t *testing.T) {
 			t.Errorf("%s still has %d rows of the deleted organization", table, len(rows))
 		}
 	}
-	if diff := cmp.Diff(kept, f.contents(t, tables, other.org)); diff != "" {
-		t.Errorf("the other organization changed: %s", diff)
+	for table, rows := range f.contents(t, personal, deletedID) {
+		if len(rows) > 0 {
+			t.Errorf("%s still has %d rows of the deleted person", table, len(rows))
+		}
+	}
+	if !cmp.Equal(beforePersonal, f.contents(t, personal, keptID)) {
+		t.Error("the other account changed")
+	}
+	if !cmp.Equal(kept, f.contents(t, tables, other.org)) {
+		t.Error("the other organization changed")
 	}
 	if n := f.count(t, "SELECT count(*) FROM accounts_go.account_deletions WHERE completed_at IS NULL"); n != 0 {
 		t.Errorf("%d deletions are still pending", n)
 	}
 	want(t, other.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK)
 	decode[gen.AlertList](t, other.send(t, http.MethodGet, other.path("alerts"), nil), http.StatusOK)
+}
+
+// personTables includes future tables that reference an account directly. The deletion record
+// itself remains as evidence after cleanup.
+func (f *fixture) personTables(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), `SELECT table_schema,table_name,column_name
+ FROM information_schema.columns
+ WHERE table_schema IN ('public','accounts_go') AND data_type='uuid'
+ AND (column_name IN ('account_id','user_id') OR (column_name='id' AND table_name IN ('users','accounts')))
+ AND table_name<>'account_deletions'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables := map[string]string{}
+	var schema, table, column string
+	if _, err := pgx.ForEachRow(rows, []any{&schema, &table, &column}, func() error {
+		tables[pgx.Identifier{schema, table}.Sanitize()] = pgx.Identifier{column}.Sanitize()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return tables
 }

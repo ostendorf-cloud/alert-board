@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -24,7 +25,6 @@ import (
 	accounts "github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
-	"github.com/ostendorf-cloud/alert-board/internal/account"
 	"github.com/ostendorf-cloud/alert-board/internal/address"
 	"github.com/ostendorf-cloud/alert-board/internal/db"
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
@@ -66,6 +66,7 @@ func (s *Service) routes(shared http.Handler) http.Handler {
 	mux.HandleFunc("POST /v1/accounts/current/deletion/oidc/start", s.post(s.start(kindDeletion)))
 	mux.HandleFunc("POST /v1/accounts/current/credential-changes/oidc/start", s.post(s.start(kindCredential)))
 	mux.HandleFunc("POST /v1/oidc/results", s.post(s.redeem))
+	mux.HandleFunc("POST /v1/account-deletions/confirm", s.deletionHandler(shared))
 	mux.HandleFunc("POST /v1/accounts/current/deletion", s.confirmDeletion(shared))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -106,7 +107,7 @@ func cause(err error) string {
 	}
 	for _, known := range []error{
 		errClaims, accounts.ErrUnauthorized, accounts.ErrForbidden, accounts.ErrConflict, accounts.ErrInvalid,
-		accounts.ErrFreshAuthenticationRequired, accounts.ErrLimited, account.ErrUnconfirmed,
+		accounts.ErrFreshAuthenticationRequired, accounts.ErrLimited,
 	} {
 		if errors.Is(err, known) {
 			return known.Error()
@@ -131,7 +132,7 @@ func (s *Service) refuse(w http.ResponseWriter, r *http.Request, reason string, 
 		status, code = http.StatusForbidden, "fresh_authentication_required"
 	case errors.Is(err, accounts.ErrUnauthorized):
 		status, code = http.StatusUnauthorized, "unauthorized"
-	case errors.Is(err, accounts.ErrConflict), errors.Is(err, account.ErrUnconfirmed):
+	case errors.Is(err, accounts.ErrConflict):
 		status, code = http.StatusConflict, "conflict"
 	case errors.Is(err, accounts.ErrForbidden):
 		status, code = http.StatusForbidden, "forbidden"
@@ -215,7 +216,7 @@ func (s *Service) csrf(r *http.Request) string {
 }
 
 func (s *Service) label() map[string]string {
-	return map[string]string{"id": ProviderID, "display_name": s.o.ProviderName}
+	return map[string]string{"id": ProviderID, "display_name": s.o.ProviderName, "kind": cmp.Or(s.o.ProviderKind, "oidc")}
 }
 
 // binding ties a started sign-in to this configuration of the provider.

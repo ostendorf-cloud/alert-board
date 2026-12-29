@@ -26,6 +26,10 @@ interface Accounts {
   provider: 'ready' | 'refused'
   challenge: string | null
   /** What the last deletion sent. */
+  mail: boolean
+  pending: boolean
+  unconfirmed: boolean
+  blocked: boolean
   deletion: unknown
 }
 const fresh = (): Accounts => ({
@@ -38,6 +42,10 @@ const fresh = (): Accounts => ({
   attempt: null,
   provider: 'ready',
   challenge: null,
+  mail: false,
+  pending: false,
+  unconfirmed: false,
+  blocked: false,
   deletion: null,
 })
 let state = fresh()
@@ -46,6 +54,10 @@ let state = fresh()
 export function control(action: string) {
   if (action === 'reset') state = fresh()
   if (action === 'accounts-refuse') state.provider = 'refused'
+  if (action === 'accounts-mail') state.mail = true
+  if (action === 'accounts-pending') state.pending = state.mail = true
+  if (action === 'accounts-unconfirmed') state.unconfirmed = state.mail = true
+  if (action === 'accounts-blocked') state.blocked = true
   if (action === 'accounts-totp') state.totp = true
 }
 export const lastDeletion = () => state.deletion
@@ -98,7 +110,9 @@ export async function accounts(
   const method = request.method ?? 'GET'
   const signedIn = !!request.headers.cookie?.includes(`${sessionCookie}=1`)
   const isAccount =
-    /^\/v1\/(sign-in-methods|sessions|oidc|accounts)(\/|$)/.test(path) || path === '/authorize'
+    /^\/v1\/(sign-in-methods|sessions|oidc|accounts|account-deletions|email-confirmations)(\/|$)/.test(
+      path,
+    ) || path === '/authorize'
   if (!isAccount) return false
 
   // The page of the provider. It sends the browser back at once.
@@ -122,11 +136,22 @@ export async function accounts(
       signup_mode: 'closed',
       password_reset: false,
       email_sign_in: false,
-      providers: [{ id: 'sso', display_name: 'Example Login' }],
+      providers: [{ id: 'sso', display_name: 'Example Login', kind: 'keycloak' }],
     })
 
   const origin = request.headers.origin
   if (method !== 'GET' && !origin) return refuse(response, 403, 'forbidden')
+  if (path === '/v1/email-confirmations/confirm') {
+    state.unconfirmed = false
+    return json(response, 204)
+  }
+  if (path.startsWith('/v1/account-deletions/')) {
+    if (!state.pending) return refuse(response, 400, 'invalid')
+    if (path.endsWith('/preview'))
+      return json(response, 200, { email: 'reader@example.org', expires_at: '2030-01-01T12:00:00Z' })
+    state.pending = false
+    return json(response, 202, { status: 'accepted' })
+  }
   const open =
     path === '/v1/sessions' || path === '/v1/sessions/oidc/start' || path === '/v1/sessions/complete'
   if (path !== '/v1/oidc/results' && !open) {
@@ -228,7 +253,7 @@ export async function accounts(
         recovery_codes_remaining: state.totp ? 10 : 0,
         identities: page(
           state.linked.map((subject) => ({
-            provider: { id: 'sso', display_name: 'Example Login' },
+            provider: { id: 'sso', display_name: 'Example Login', kind: 'keycloak' },
             subject,
             email: me.email,
             linked_at: '2026-12-01T08:00:00Z',
@@ -277,17 +302,34 @@ export async function accounts(
         state.linked = state.linked.filter((subject) => subject !== input['subject'])
         return json(response, 204)
       })
+    case `GET ${current}/deletion`:
+      return json(response, 200, {
+        pending: state.pending,
+        email_confirmation_required: state.mail && !state.unconfirmed,
+      })
+    case `DELETE ${current}/deletion`:
+      state.pending = false
+      return json(response, 204)
+    case `POST ${current}/email-confirmation`:
+      return json(response, 202)
     case `POST ${current}/deletion`: {
       const ids = input['organization_ids'] as unknown
       if (!Array.isArray(ids)) return refuse(response, 400, 'invalid')
-      if (ids.join() !== orgId) return refuse(response, 409, 'conflict')
+      if (ids.join() !== orgId)
+        return json(response, 409, {
+          status: 409,
+          code: 'deletion_refused',
+          reason: 'organizations_changed',
+          detail: 'Changed',
+        })
       return guarded(() => {
         state.deletion = {
           organization_ids: ids,
           proof: Object.keys(input).filter((k) => k !== 'organization_ids'),
         }
-        endSession(response)
-        return json(response, 202)
+        state.pending = state.mail
+        if (!state.mail) endSession(response)
+        return json(response, 202, { status: state.mail ? 'confirmation_pending' : 'accepted' })
       })
     }
   }
@@ -298,9 +340,16 @@ export async function accounts(
 export function appAccount(path: string): unknown {
   if (path === '/v1/me/deletion-impact')
     return {
+      address_confirmation_required: state.unconfirmed,
       organizations: [
-        { id: orgId, name: me.organizations[0]!.name, deleted: true, other_members: 2 },
-        { id: sharedOrgId, name: 'Shared operations', deleted: false, other_members: 1 },
+        {
+          id: orgId,
+          name: me.organizations[0]!.name,
+          deleted: !state.blocked,
+          blocking: state.blocked,
+          other_members: state.blocked ? 1 : 0,
+        },
+        { id: sharedOrgId, name: 'Shared operations', deleted: false, blocking: false, other_members: 1 },
       ],
     }
   if (path === '/v1/me/export')

@@ -29,18 +29,23 @@ type AccountDeletionConfirmation struct {
 }
 
 type AccountsGoAccount struct {
-	ID        uuid.UUID
-	Email     string
-	EmailKey  string
-	DeletedAt *time.Time
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	Email           string
+	EmailKey        string
+	EmailVerifiedAt *time.Time
+	DeletedAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type AccountsGoAccountDeletion struct {
 	AccountID   uuid.UUID
 	RequestedAt time.Time
 	CompletedAt *time.Time
+}
+
+type AccountsGoAccountMailToken struct {
+	AccountID uuid.UUID
 }
 
 type AccountsGoAccountProfile struct {

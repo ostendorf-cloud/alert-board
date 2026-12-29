@@ -58,8 +58,9 @@ tests:
 
   - it: names the provider and the domain of the passkeys
     template: templates/deployment.yaml
-    set: { oidcName: Example Login, webauthnRpId: example.com }
+    set: { oidcIcon: keycloak, oidcName: Example Login, webauthnRpId: example.com }
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_ICON, value: keycloak } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_NAME, value: Example Login } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_WEBAUTHN_RP_ID, value: example.com } }
 
@@ -109,3 +110,32 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: lets the server detect the provider name and icon by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_NAME, value: "" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_OIDC_ICON, value: "" } }
+
+  - it: leaves mail off without a relay
+    template: templates/deployment.yaml
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SMTP_HOST }, any: true }
+  - it: requires the sender of account mail
+    template: templates/deployment.yaml
+    set: { smtpHost: relay.example.org }
+    asserts:
+      - failedTemplate: { errorMessage: set smtpFrom with smtpHost }
+  - it: uses the existing Secret to authenticate to the relay
+    template: templates/deployment.yaml
+    values: [../ci/all-values.yaml]
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SMTP_PORT, value: "465" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SMTP_TLS, value: tls } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SMTP_USER, valueFrom: { secretKeyRef: { name: relay, key: login } } } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: API_SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: relay, key: credential } } } }
+  - it: permits mail to a public relay under restricted egress
+    template: templates/networkpolicy.yaml
+    set: { networkPolicyEnabled: true, aiAllowOwn: true, aiSealingKeySecretName: model, smtpHost: relay.example.org, smtpFrom: no-reply@example.org }
+    asserts:
+      - contains: { path: 'spec.egress[1].ports', content: { protocol: TCP, port: 587 } }

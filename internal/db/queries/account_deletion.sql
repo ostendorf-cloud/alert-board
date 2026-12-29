@@ -15,7 +15,8 @@ SELECT o.id, o.name,
         WHERE r.organization_id = o.id AND r.role = 'owner' AND r.user_id <> m.user_id
           AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = r.user_id)
     ))::boolean AS last_owner,
-    (SELECT count(*) FROM memberships c WHERE c.organization_id = o.id AND c.user_id <> m.user_id) AS other_members
+    (SELECT count(*) FROM memberships c WHERE c.organization_id = o.id AND c.user_id <> m.user_id
+       AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = c.user_id)) AS other_members
 FROM memberships m JOIN organizations o ON o.id = m.organization_id
 WHERE m.user_id = @user_id ORDER BY o.id LIMIT @max_rows;
 
@@ -25,10 +26,6 @@ ON CONFLICT (user_id) DO UPDATE SET organization_ids = excluded.organization_ids
 
 -- name: GetDeletionConfirmation :one
 SELECT organization_ids FROM account_deletion_confirmations WHERE user_id = @user_id;
-
--- name: DeleteDeletionConfirmation :exec
-DELETE FROM account_deletion_confirmations c WHERE c.user_id = @user_id
-  AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = c.user_id);
 
 -- name: DeleteAbandonedConfirmations :exec
 DELETE FROM account_deletion_confirmations c WHERE c.updated_at < now() - interval '1 hour'

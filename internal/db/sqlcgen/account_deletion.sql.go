@@ -21,16 +21,6 @@ func (q *Queries) DeleteAbandonedConfirmations(ctx context.Context) error {
 	return err
 }
 
-const deleteDeletionConfirmation = `-- name: DeleteDeletionConfirmation :exec
-DELETE FROM account_deletion_confirmations c WHERE c.user_id = $1
-  AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = c.user_id)
-`
-
-func (q *Queries) DeleteDeletionConfirmation(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteDeletionConfirmation, userID)
-	return err
-}
-
 const deletionImpact = `-- name: DeletionImpact :many
 SELECT o.id, o.name,
     (m.role = 'owner' AND NOT EXISTS (
@@ -38,7 +28,8 @@ SELECT o.id, o.name,
         WHERE r.organization_id = o.id AND r.role = 'owner' AND r.user_id <> m.user_id
           AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = r.user_id)
     ))::boolean AS last_owner,
-    (SELECT count(*) FROM memberships c WHERE c.organization_id = o.id AND c.user_id <> m.user_id) AS other_members
+    (SELECT count(*) FROM memberships c WHERE c.organization_id = o.id AND c.user_id <> m.user_id
+       AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = c.user_id)) AS other_members
 FROM memberships m JOIN organizations o ON o.id = m.organization_id
 WHERE m.user_id = $1 ORDER BY o.id LIMIT $2
 `

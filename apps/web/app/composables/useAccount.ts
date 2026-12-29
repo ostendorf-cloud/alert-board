@@ -26,7 +26,7 @@ export function useDeletionImpactQuery(enabled: MaybeRefOrGetter<boolean>) {
     key: ['deletion-impact'],
     enabled: () => toValue(enabled),
     staleTime: 0,
-    query: async ({ signal }) => body(await $api.GET('/v1/me/deletion-impact', { signal })).organizations,
+    query: async ({ signal }) => body(await $api.GET('/v1/me/deletion-impact', { signal })),
   })
 }
 

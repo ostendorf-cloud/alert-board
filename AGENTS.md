@@ -48,6 +48,6 @@ A feature changes every component it touches.
 - stale: nicht mehr gemeldet, never "veraltet"
 - daily summary: die tägliche Übersicht
 - grace: die Toleranz
-- message: die Nachricht. "Benachrichtigungen" only names the page and the switch
+- message: die Nachricht. "Benachrichtigungen" only names the tab and the switch
 - default: der Standard, never "Vorgabe"
 - MCP tool: das Tool

@@ -83,6 +83,32 @@ spec:
                   key: {{ .Values.oidcClientSecretKey | quote }}
             - name: API_OIDC_NAME
               value: {{ .Values.oidcName | quote }}
+            - name: API_OIDC_ICON
+              value: {{ .Values.oidcIcon | quote }}
+            {{- if .Values.smtpHost }}
+            - name: API_SMTP_HOST
+              value: {{ .Values.smtpHost | quote }}
+            - name: API_SMTP_PORT
+              value: {{ .Values.smtpPort | quote }}
+            - name: API_SMTP_TLS
+              value: {{ .Values.smtpTls | quote }}
+            - name: API_SMTP_FROM
+              value: {{ required "set smtpFrom with smtpHost" .Values.smtpFrom | quote }}
+            {{- if .Values.smtpSecretName }}
+            - name: API_SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.smtpSecretName | quote }}
+                  key: {{ .Values.smtpUserKey | quote }}
+            - name: API_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.smtpSecretName | quote }}
+                  key: {{ .Values.smtpPasswordKey | quote }}
+            {{- end }}
+            {{- else if or .Values.smtpFrom .Values.smtpSecretName (ne (int .Values.smtpPort) 587) (ne .Values.smtpTls "starttls") }}
+            {{- fail "set smtpHost with mail settings" }}
+            {{- end }}
             {{- with .Values.webauthnRpId }}
             - name: API_WEBAUTHN_RP_ID
               value: {{ . | quote }}

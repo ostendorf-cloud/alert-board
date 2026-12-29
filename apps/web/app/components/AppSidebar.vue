@@ -2,19 +2,32 @@
 <script setup lang="ts">
 import { productName } from '../../shared/product'
 
-import { CircleDot, HeartPulse, KeyRound, LayoutList, Plug, Send } from '@lucide/vue'
+import { CircleDot, HeartPulse, LayoutList, Plug } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
 
+const { languages, language } = useAppearance()
+const session = useSessionStore()
+const notify = useNotify()
+const picture = usePictureQuery()
+const name = computed(() => session.me?.name || session.me?.email || '')
+
+async function signOut() {
+  try {
+    await session.signOut()
+    await navigateTo(localePath('/sign-in'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+
 const items = [
   { to: '/', icon: LayoutList, labelKey: 'nav.board' },
   { to: '/heartbeats', icon: HeartPulse, labelKey: 'nav.heartbeats' },
   { to: '/sources', icon: Plug, labelKey: 'nav.sources' },
-  { to: '/notifications', icon: Send, labelKey: 'nav.notifications' },
   { to: '/issues', icon: CircleDot, labelKey: 'nav.issues' },
-  { to: '/tokens', icon: KeyRound, labelKey: 'nav.tokens' },
 ]
 
 // The page of one alert belongs to the board.
@@ -56,7 +69,25 @@ function active(path: string): boolean {
       <div class="px-2">
         <LegalLinks />
       </div>
-      <UserMenu />
+      <CustomUserMenu
+        v-model="language"
+        :locales="languages"
+        :account-id="session.me?.id ?? ''"
+        :name="name"
+        :picture-url="picture.data.value ?? undefined"
+        :settings-to="localePath('/settings')"
+        :labels="{
+          menu: t('userMenu.label'),
+          language: t('preferences.language'),
+          theme: t('preferences.theme'),
+          light: t('theme.light'),
+          dark: t('theme.dark'),
+          system: t('theme.system'),
+          settings: t('nav.settings'),
+          signOut: t('userMenu.signOut'),
+        }"
+        @sign-out="signOut"
+      />
     </UiSidebarFooter>
     <CustomSidebarRail :label="t('nav.toggle')" />
   </UiSidebar>

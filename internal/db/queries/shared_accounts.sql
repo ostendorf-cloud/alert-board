@@ -71,7 +71,14 @@ VALUES (uuidv7(), @issuer, @subject, @email, @now, @now)
 ON CONFLICT (issuer, subject) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at;
 
 -- name: UpdateAccountEmail :exec
-UPDATE accounts_go.accounts SET email = @email, email_key = @email_key, updated_at = @now WHERE id = @id;
+WITH changed AS (
+    UPDATE accounts_go.accounts SET email = @email, email_key = @email_key, updated_at = @now, email_verified_at = NULL
+    WHERE id = @id AND email <> @email RETURNING id
+)
+DELETE FROM accounts_go.account_mail_tokens WHERE account_id IN (SELECT id FROM changed);
+
+-- name: AddressVerified :one
+SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts WHERE id = @id AND deleted_at IS NULL;
 
 -- name: ExportAccount :one
 SELECT id, email, created_at FROM accounts_go.accounts WHERE id = @id AND deleted_at IS NULL;

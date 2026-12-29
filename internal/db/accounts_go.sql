@@ -8,10 +8,12 @@ CREATE TABLE accounts_go.accounts (
     id uuid PRIMARY KEY,
     email text NOT NULL,
     email_key text NOT NULL UNIQUE,
+    email_verified_at timestamptz,
     deleted_at timestamptz,
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL
 );
+CREATE TABLE accounts_go.account_mail_tokens (account_id uuid NOT NULL);
 CREATE TABLE accounts_go.sessions (
     id uuid PRIMARY KEY,
     account_id uuid NOT NULL,
