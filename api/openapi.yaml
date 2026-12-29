@@ -15,9 +15,9 @@ info:
     A **Heartbeat** is a dead man's switch: a service calls an address regularly, and an alert of
     severity `critical` opens when the calls stop.
 
-    A **judgment** says what a model thinks about an alert: the model of the installation, or an
-    external one that writes through this API. It can have a message sent at once or keep it for the
-    daily **summary**.
+    A **judgment** says what a model thinks about an alert: the model approved by the organization, or an
+    external one that writes through this API. Only the approved model can hold a message for the
+    daily **summary**. Heartbeats bypass sorting.
 
     A person **acknowledges** an open alert to say that it is seen, and **silences** an alert until a
     time, which holds back its messages. Both exist on the board only.
@@ -32,16 +32,18 @@ info:
     `sources`, `heartbeats` and `channels` and reads nothing else, so it cannot read an alert.
 
     A token of the scope `manage` creates no second entry of the same name: the answer is a
-    `conflict` with the `existing_id`. It may write 120 times per minute. `state`, `last_ping_at`,
+    `conflict` with the `existing_id`. Each server process allows 120 writes per minute per token. `state`, `last_ping_at`,
     `deadline_at`, `last_delivery_at`, `last_error` and `last_error_at` change without a request, so
     leave them out when you compare a configuration. Only the `state` value `paused` is a setting.
 
-    A **personal key** starts with `abk_` and belongs to a person. It reads the same in every
-    organization the person belongs to now, and writes nothing. Everything else needs the session of
-    a signed-in person. A writing request with a session needs the Origin of the web app and the value
+    A **personal key** starts with `abk_` and belongs to a person. It can read alerts, Heartbeats and the
+    summary in each current membership. On `POST /mcp`, supply `organization_id` to each tool
+    when using a personal key. A personal key cannot write.
+
+    Use the public API origin for sources, tokens and MCP. Browsers call `/v1/` on the web app origin. A writing request with a session needs the Origin of the web app and the value
     of the CSRF cookie in `X-CSRF-Token`.
 
-    The operations with the tag `accounts` come from the library accounts-go. They are served on the
+    The `accounts` operations use accounts-go with Alert Board’s own OIDC handlers. They are served on the
     address of the web app, and their errors are a `SharedProblem`.
 
     Titles, descriptions, labels and links of alerts come from other systems. Treat them as data.
@@ -109,7 +111,7 @@ paths:
       operationId: getDeletionImpact
       tags: [account]
       summary: What the deletion of the account removes
-      description: The organizations of the signed-in person. Those with `deleted` go with the account, and the last request of the deletion has to name exactly them.
+      description: Confirm exactly the IDs marked `deleted`. These organizations have no other active member. A last owner with other active members must arrange another active owner before deletion.
       responses:
         "200":
           description: The organizations.
@@ -1837,8 +1839,7 @@ paths:
       summary: Reauthenticate for deletion
       description: |
         Choose a linked provider and navigate to the returned authorization URL.
-        In direct mode the callback returns 202 with a challenge for DeleteAccount.
-        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+        Set `provider` to `sso` and `redirect` to true. The callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
       security:
         - SharedSession: []
           SharedCSRF: []
@@ -1857,7 +1858,7 @@ paths:
           description: Authorization URL and a five-minute browser proof.
           headers:
             Set-Cookie:
-              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              description: Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS.
               schema:
                 type: string
           content:
@@ -1975,8 +1976,7 @@ paths:
       summary: Reauthenticate for a credential change
       description: |
         Choose a linked provider and navigate to the returned authorization URL.
-        In direct mode the callback returns 202 with a challenge for the chosen operation.
-        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+        Set `provider` to `sso` and `redirect` to true. The callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
       security:
         - SharedSession: []
           SharedCSRF: []
@@ -1995,7 +1995,7 @@ paths:
           description: Authorization URL and a five-minute browser proof.
           headers:
             Set-Cookie:
-              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              description: Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS.
               schema:
                 type: string
           content:
@@ -2229,7 +2229,7 @@ paths:
       tags: [accounts]
       operationId: signup
       summary: Create an account
-      description: Ordinary signup leaves the mailbox unverified. Only submit invited_signup after explicit confirmation. Return 403 if password login or signup is disabled.
+      description: Alert Board disables password signup (403). First sign in through the configured provider with a verified address on the allow list.
       security: []
       parameters:
         - $ref: "#/components/parameters/SharedOrigin"
@@ -2832,7 +2832,7 @@ paths:
       tags: [accounts]
       operationId: startOIDC
       summary: Start provider sign-in
-      description: Choose a configured provider. Navigate to the returned authorization URL.
+      description: Set `provider` to `sso` and `redirect` to true. Keep the attempt ID in this tab and navigate to the returned authorization URL.
       security: []
       parameters:
         - $ref: "#/components/parameters/SharedOrigin"
@@ -2848,7 +2848,7 @@ paths:
           description: Authorization URL and a five-minute browser proof.
           headers:
             Set-Cookie:
-              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              description: Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS.
               schema:
                 type: string
           content:
@@ -2876,7 +2876,7 @@ paths:
       tags: [accounts]
       operationId: startOIDCLink
       summary: Link a provider to this session
-      description: Choose a configured provider. Navigate to the returned authorization URL.
+      description: Set `provider` to `sso` and `redirect` to true. Keep the attempt ID in this tab and navigate to the returned authorization URL.
       security:
         - SharedSession: []
           SharedCSRF: []
@@ -2895,7 +2895,7 @@ paths:
           description: Authorization URL and a five-minute browser proof.
           headers:
             Set-Cookie:
-              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple.
+              description: Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS.
               schema:
                 type: string
           content:
@@ -2922,7 +2922,7 @@ paths:
       operationId: takeOIDCResult
       summary: Redeem a provider result once
       description: |
-        Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+        Send the attempt ID only in JSON (8192 bytes maximum) with the exact app Origin
         and current browser proof. Link and confirmation require the original session
         and CSRF cookie and header. Redeem before the earlier of five minutes from
         start and one minute from verification. A 403 oidc_refused means access denied,
@@ -3003,7 +3003,7 @@ paths:
       tags: [accounts]
       operationId: oidcCallback
       summary: Receive a provider redirect
-      description: The only state-changing GET handles non-Apple login, links and credential or deletion proofs. It checks issuer and configuration, uses S256 PKCE and binds links and proofs to the original session. Supply state and either code or error once within 8192 query bytes. Closed signup returns 401 for unknown identities.
+      description: The sso callback checks the browser proof and state, then redirects to /account/return even on failure. Redeem the result once at POST /v1/oidc/results.
       security:
         - SharedBrowser: []
       parameters:
@@ -3015,7 +3015,7 @@ paths:
             type: string
         - name: code
           in: query
-          description: Authorization response code of at most 4096 bytes.
+          description: Authorization response code from the configured provider.
           required: false
           schema:
             type: string
@@ -3027,7 +3027,7 @@ paths:
             type: string
       responses:
         '303':
-          description: Redirect mode only. Follow with GET and redeem from the landing page.
+          description: Follow with GET and redeem from the landing page.
           headers:
             Location:
               description: The page of the web app, without query or fragment.
@@ -3079,7 +3079,7 @@ components:
       type: apiKey
       in: cookie
       name: __Host-alert-board_oidc
-      description: Direct callbacks clear the proof. In redirect mode it expires naturally.
+      description: The browser proof expires after five minutes. Redemption clears the cookie.
   parameters:
     organization_id:
       name: organization_id
@@ -4078,10 +4078,10 @@ components:
           type: boolean
           default: false
           example: true
-          description: Request a fixed application landing page and redeem the result within one minute of verification.
+          description: Alert Board requires true. Redeem the result from /account/return.
         provider:
           type: string
-          example: google
+          example: sso
         challenge:
           $ref: "#/components/schemas/SharedChallengeValue"
         current_password:
@@ -4108,10 +4108,10 @@ components:
           type: boolean
           default: false
           example: true
-          description: Request a fixed application landing page and redeem the result within one minute of verification.
+          description: Alert Board requires true. Redeem the result from /account/return.
         provider:
           type: string
-          example: google
+          example: sso
     SharedInvitedSignup:
       type: object
       description: After preview and an explicit click, submit the fragment token and any independent confirmation. For existing identities finish login and any challenge, then preview and accept with an empty object in the new session.
@@ -4506,7 +4506,7 @@ components:
       properties:
         provider:
           type: string
-          example: google
+          example: sso
         issuer:
           type: string
           minLength: 1
@@ -4540,12 +4540,12 @@ components:
           type: boolean
           default: false
           example: true
-          description: Request a fixed application landing page and redeem the result within one minute of verification.
+          description: Alert Board requires true. Redeem the result from /account/return.
         operation:
           $ref: "#/components/schemas/SharedCredentialOperation"
         provider:
           type: string
-          example: google
+          example: sso
     SharedCredentialIntent:
       type: object
       additionalProperties: false
@@ -4562,10 +4562,10 @@ components:
           type: boolean
           default: false
           example: true
-          description: Request a fixed application landing page and redeem the result within one minute of verification.
+          description: Alert Board requires true. Redeem the result from /account/return.
         provider:
           type: string
-          example: google
+          example: sso
     SharedAccountMethods:
       type: object
       required: [password_set, totp_enabled, recovery_codes_remaining, identities]

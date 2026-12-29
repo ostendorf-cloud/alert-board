@@ -29,7 +29,7 @@ Alert Board collects the alerts of Alertmanager and Uptime Kuma on one board. Yo
 - A person acknowledges an alert, or silences it until a time.
 - With a GitHub App set up, a person creates a GitHub issue from an alert.
 - A model reads alerts and Heartbeats with an API token, through the API or MCP.
-- When the owner enables sorting, only the alerts that need a person send at once. The others arrive in a daily summary.
+- With sorting enabled, the model can hold alerts for a daily summary. Heartbeats and alerts without a timely judgment still send messages.
 
 Alertmanager stays the better tool for routing, inhibition and silences by label, and a paging service for on-call plans and escalation. [CONCEPT.md](CONCEPT.md) lists what Alert Board leaves out.
 

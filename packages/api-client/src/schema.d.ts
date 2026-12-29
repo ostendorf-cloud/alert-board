@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * What the deletion of the account removes
-         * @description The organizations of the signed-in person. Those with `deleted` go with the account, and the last request of the deletion has to name exactly them.
+         * @description Confirm exactly the IDs marked `deleted`. These organizations have no other active member. A last owner with other active members must arrange another active owner before deletion.
          */
         get: operations["getDeletionImpact"];
         put?: never;
@@ -1299,8 +1299,7 @@ export interface paths {
         /**
          * Reauthenticate for deletion
          * @description Choose a linked provider and navigate to the returned authorization URL.
-         *     In direct mode the callback returns 202 with a challenge for DeleteAccount.
-         *     In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+         *     Set `provider` to `sso` and `redirect` to true. The callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
          */
         post: operations["startDeletionOIDC"];
         delete?: never;
@@ -1361,8 +1360,7 @@ export interface paths {
         /**
          * Reauthenticate for a credential change
          * @description Choose a linked provider and navigate to the returned authorization URL.
-         *     In direct mode the callback returns 202 with a challenge for the chosen operation.
-         *     In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+         *     Set `provider` to `sso` and `redirect` to true. The callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
          */
         post: operations["startCredentialOIDC"];
         delete?: never;
@@ -1468,7 +1466,7 @@ export interface paths {
         put?: never;
         /**
          * Create an account
-         * @description Ordinary signup leaves the mailbox unverified. Only submit invited_signup after explicit confirmation. Return 403 if password login or signup is disabled.
+         * @description Alert Board disables password signup (403). First sign in through the configured provider with a verified address on the allow list.
          */
         post: operations["signup"];
         delete?: never;
@@ -1752,7 +1750,7 @@ export interface paths {
         put?: never;
         /**
          * Start provider sign-in
-         * @description Choose a configured provider. Navigate to the returned authorization URL.
+         * @description Set `provider` to `sso` and `redirect` to true. Keep the attempt ID in this tab and navigate to the returned authorization URL.
          */
         post: operations["startOIDC"];
         delete?: never;
@@ -1772,7 +1770,7 @@ export interface paths {
         put?: never;
         /**
          * Link a provider to this session
-         * @description Choose a configured provider. Navigate to the returned authorization URL.
+         * @description Set `provider` to `sso` and `redirect` to true. Keep the attempt ID in this tab and navigate to the returned authorization URL.
          */
         post: operations["startOIDCLink"];
         delete?: never;
@@ -1792,7 +1790,7 @@ export interface paths {
         put?: never;
         /**
          * Redeem a provider result once
-         * @description Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+         * @description Send the attempt ID only in JSON (8192 bytes maximum) with the exact app Origin
          *     and current browser proof. Link and confirmation require the original session
          *     and CSRF cookie and header. Redeem before the earlier of five minutes from
          *     start and one minute from verification. A 403 oidc_refused means access denied,
@@ -1817,7 +1815,7 @@ export interface paths {
         };
         /**
          * Receive a provider redirect
-         * @description The only state-changing GET handles non-Apple login, links and credential or deletion proofs. It checks issuer and configuration, uses S256 PKCE and binds links and proofs to the original session. Supply state and either code or error once within 8192 query bytes. Closed signup returns 401 for unknown identities.
+         * @description The sso callback checks the browser proof and state, then redirects to /account/return even on failure. Redeem the result once at POST /v1/oidc/results.
          */
         get: operations["oidcCallback"];
         put?: never;
@@ -2983,12 +2981,12 @@ export interface components {
         };
         SharedLinkInput: {
             /**
-             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @description Alert Board requires true. Redeem the result from /account/return.
              * @default false
              * @example true
              */
             redirect: boolean;
-            /** @example google */
+            /** @example sso */
             provider: string;
             challenge?: components["schemas"]["SharedChallengeValue"];
             /** @example synthetic example */
@@ -3003,12 +3001,12 @@ export interface components {
         SharedProviderLogin: {
             invited_signup?: components["schemas"]["SharedInvitedSignup"];
             /**
-             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @description Alert Board requires true. Redeem the result from /account/return.
              * @default false
              * @example true
              */
             redirect: boolean;
-            /** @example google */
+            /** @example sso */
             provider: string;
         };
         /** @description After preview and an explicit click, submit the fragment token and any independent confirmation. For existing identities finish login and any challenge, then preview and accept with an empty object in the new session. */
@@ -3315,7 +3313,7 @@ export interface components {
             next_cursor: string;
         };
         SharedUnlinkInput: {
-            /** @example google */
+            /** @example sso */
             provider: string;
             /**
              * @description Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias.
@@ -3336,13 +3334,13 @@ export interface components {
         };
         SharedCredentialProvider: {
             /**
-             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @description Alert Board requires true. Redeem the result from /account/return.
              * @default false
              * @example true
              */
             redirect: boolean;
             operation: components["schemas"]["SharedCredentialOperation"];
-            /** @example google */
+            /** @example sso */
             provider: string;
         };
         SharedCredentialIntent: {
@@ -3350,12 +3348,12 @@ export interface components {
         };
         SharedProviderChoice: {
             /**
-             * @description Request a fixed application landing page and redeem the result within one minute of verification.
+             * @description Alert Board requires true. Redeem the result from /account/return.
              * @default false
              * @example true
              */
             redirect: boolean;
-            /** @example google */
+            /** @example sso */
             provider: string;
         };
         SharedAccountMethods: {
@@ -5974,7 +5972,7 @@ export interface operations {
             /** @description Authorization URL and a five-minute browser proof. */
             200: {
                 headers: {
-                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    /** @description Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -6085,7 +6083,7 @@ export interface operations {
             /** @description Authorization URL and a five-minute browser proof. */
             200: {
                 headers: {
-                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    /** @description Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -6835,7 +6833,7 @@ export interface operations {
             /** @description Authorization URL and a five-minute browser proof. */
             200: {
                 headers: {
-                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    /** @description Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -6873,7 +6871,7 @@ export interface operations {
             /** @description Authorization URL and a five-minute browser proof. */
             200: {
                 headers: {
-                    /** @description Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple. */
+                    /** @description Five-minute HttpOnly browser proof at / with SameSite=Lax and Secure on HTTPS. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
@@ -6957,7 +6955,7 @@ export interface operations {
             query: {
                 /** @description Authorization response state. */
                 state: string;
-                /** @description Authorization response code of at most 4096 bytes. */
+                /** @description Authorization response code from the configured provider. */
                 code?: string;
                 /** @description Authorization response error. */
                 error?: string;
@@ -6971,7 +6969,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect mode only. Follow with GET and redeem from the landing page. */
+            /** @description Follow with GET and redeem from the landing page. */
             303: {
                 headers: {
                     /** @description The page of the web app, without query or fragment. */
