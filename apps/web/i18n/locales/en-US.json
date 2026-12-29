@@ -400,14 +400,14 @@
   },
   "tokens": {
     "title": "API tokens",
-    "text": "A token lets a script or a model read the alerts and Heartbeats of your organization. With the access to write judgments, it can also have an alert sent at once. It can change nothing else.",
+    "text": "A token lets a script or a model read the alerts and Heartbeats of your organization, or lets a tool set up its sources, Heartbeats and channels. You choose the access when you create it.",
     "created": "Created {time}",
     "lastUsed": "Last used {time}",
     "neverUsed": "Never used",
     "revoked": "Revoked {time}",
     "empty": {
       "title": "No API tokens yet",
-      "text": "Create a token to read the board with curl or with a model."
+      "text": "Create a token to read the board with a model or to set up sources with a tool."
     },
     "create": {
       "action": "Create token",
@@ -419,7 +419,8 @@
       "title": "Token {name}",
       "once": "Copy this now. The token is shown only this once.",
       "value": "Token",
-      "example": "Read the open alerts"
+      "example": "Read the open alerts",
+      "manageExample": "List the sources"
     },
     "revoke": {
       "action": "Revoke",
@@ -431,7 +432,8 @@
       "label": "Access",
       "read": "Read",
       "judge": "Read and write judgments",
-      "hint": "Choose what the token may do. With written judgments, a model can have a held alert sent at once. You cannot change the access later."
+      "manage": "Manage sources, Heartbeats and channels",
+      "hint": "Choose what the token may do. With written judgments, a model can have a held alert sent at once. A token that manages the setup reads no alerts, but whoever has it can send your messages to another chat. You cannot change the access later."
     }
   },
   "settings": {

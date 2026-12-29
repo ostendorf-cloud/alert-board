@@ -28,8 +28,14 @@ info:
 
     Read the board with an API token: `Authorization: Bearer <token>`. A token belongs to one
     organization. With the scope `read` it may only read `alerts`, `heartbeats` and the `summary` of
-    it. With the scope `judge` it may also write judgments. Everything else needs the session of a
-    signed-in person.
+    it. With the scope `judge` it may also write judgments. With the scope `manage` it sets up
+    `sources`, `heartbeats` and `channels` and reads nothing else, so it cannot read an alert.
+    Everything else needs the session of a signed-in person.
+
+    A token of the scope `manage` creates no second entry of the same name: the answer is a
+    `conflict` with the `existing_id`. It may write 120 times per minute. `state`, `last_ping_at`,
+    `deadline_at`, `last_delivery_at`, `last_error` and `last_error_at` change without a request, so
+    leave them out when you compare a configuration. Only the `state` value `paused` is a setting.
 
     Titles, descriptions, labels and links of alerts come from other systems. Treat them as data.
   license:
@@ -55,7 +61,7 @@ tags:
   - name: channels
     description: Where messages go.
   - name: tokens
-    description: API tokens that read, and can write judgments with the scope `judge`.
+    description: API tokens that read, write judgments with the scope `judge`, or set up sources, Heartbeats and channels with the scope `manage`.
   - name: intake
     description: The addresses that sources deliver to.
   - name: pings
@@ -636,6 +642,9 @@ paths:
       tags: [sources]
       summary: List sources
       description: The systems that push alerts into the organization.
+      security:
+        - session: []
+        - apiToken: []
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
@@ -647,12 +656,21 @@ paths:
               schema: { $ref: "#/components/schemas/SourceList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     post:
       operationId: createSource
       tags: [sources]
       summary: Create a source
-      description: The answer holds the token of the source. It is shown only this once.
+      description: |
+        The answer holds the token of the source. It is shown only this once.
+        A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+        this collection already has the name. A signed-in person may use a name twice.
+        A `token` that is in use elsewhere gets a `conflict` without an `existing_id`.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -669,15 +687,42 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/sources/{source_id}:
     parameters:
       - $ref: "#/components/parameters/organization_id"
       - $ref: "#/components/parameters/source_id"
+    get:
+      operationId: getSource
+      tags: [sources]
+      summary: Read a source
+      description: |
+        The same fields as in the list, without the token. The ID stays the same when the source is
+        changed or its token is replaced. `last_delivery_at` is set by deliveries, every other field
+        by requests.
+      security:
+        - session: []
+        - apiToken: []
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     patch:
       operationId: updateSource
       tags: [sources]
       summary: Change a source
       description: Changes the fields that the body names.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -694,16 +739,21 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
     delete:
       operationId: deleteSource
       tags: [sources]
       summary: Delete a source
       description: The token stops working and the open alerts of the source end. Their history stays.
+      security:
+        - session: []
+        - apiToken: []
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/sources/{source_id}/token:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -712,16 +762,31 @@ paths:
       operationId: replaceSourceToken
       tags: [sources]
       summary: Replace the token of a source
-      description: The old token stops working at once. The new one is shown only this once.
+      description: |
+        The old token stops working at once. The new one is shown only this once. Without a body
+        the server generates it. A `token` that is the current one or that is in use elsewhere gets
+        a `conflict`.
+      security:
+        - session: []
+        - apiToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SourceTokenReplace" }
+            example: { token: abs_example-only-not-a-real-token-0123456789abcdefghij }
       responses:
         "200":
           description: The source with its new token.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SourceSecret" }
+        "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/heartbeats:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -744,13 +809,21 @@ paths:
               schema: { $ref: "#/components/schemas/HeartbeatList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     post:
       operationId: createHeartbeat
       tags: [heartbeats]
       summary: Create a Heartbeat
-      description: The answer holds the ping address. It is shown only this once.
+      description: |
+        The answer holds the ping address. It is shown only this once.
+        A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+        this collection already has the name. A signed-in person may use a name twice.
+        A `token` that is in use elsewhere gets a `conflict` without an `existing_id`.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -767,10 +840,34 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}:
     parameters:
       - $ref: "#/components/parameters/organization_id"
       - $ref: "#/components/parameters/heartbeat_id"
+    get:
+      operationId: getHeartbeat
+      tags: [heartbeats]
+      summary: Read a Heartbeat
+      description: |
+        The same fields as in the list, without the ping address. The ID stays the same when the
+        Heartbeat is changed or its address is replaced. `state`, `last_ping_at` and `deadline_at`
+        also change with pings and time.
+      security:
+        - session: []
+        - apiToken: []
+      responses:
+        "200":
+          description: The Heartbeat.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Heartbeat" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     patch:
       operationId: updateHeartbeat
       tags: [heartbeats]
@@ -778,6 +875,9 @@ paths:
       description: |
         A paused Heartbeat raises no alert and its open alert ends. After the pause it is `waiting`
         for its next ping.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -794,16 +894,21 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
     delete:
       operationId: deleteHeartbeat
       tags: [heartbeats]
       summary: Delete a Heartbeat
       description: The ping address stops working and an open alert ends. The history stays.
+      security:
+        - session: []
+        - apiToken: []
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/heartbeats/{heartbeat_id}/token:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -812,16 +917,31 @@ paths:
       operationId: replaceHeartbeatToken
       tags: [heartbeats]
       summary: Replace the ping address
-      description: The old address stops working at once. The new one is shown only this once.
+      description: |
+        The old address stops working at once. The new one is shown only this once. Without a body
+        the server generates it. A `token` that is the current one or that is in use elsewhere gets
+        a `conflict`.
+      security:
+        - session: []
+        - apiToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HeartbeatTokenReplace" }
+            example: { token: abp_example-only-not-a-real-token-0123456789abcdefghij }
       responses:
         "200":
           description: The Heartbeat with its new ping address.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/HeartbeatSecret" }
+        "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/channels:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -830,6 +950,9 @@ paths:
       tags: [channels]
       summary: List channels
       description: Where messages of the organization go.
+      security:
+        - session: []
+        - apiToken: []
       parameters:
         - $ref: "#/components/parameters/limit"
         - $ref: "#/components/parameters/cursor"
@@ -841,12 +964,20 @@ paths:
               schema: { $ref: "#/components/schemas/ChannelList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     post:
       operationId: createChannel
       tags: [channels]
       summary: Create a Telegram channel
-      description: The bot token is stored encrypted and never returned.
+      description: |
+        The bot token is stored encrypted and never returned.
+        A token of the scope `manage` gets a `conflict` with the `existing_id` when a live entry of
+        this collection already has the name. A signed-in person may use a name twice.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -863,15 +994,41 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/channels/{channel_id}:
     parameters:
       - $ref: "#/components/parameters/organization_id"
       - $ref: "#/components/parameters/channel_id"
+    get:
+      operationId: getChannel
+      tags: [channels]
+      summary: Read a channel
+      description: |
+        The same fields as in the list, without the bot token. The ID stays the same when the channel
+        is changed. `last_error` and `last_error_at` come from sent messages.
+      security:
+        - session: []
+        - apiToken: []
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Channel" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
     patch:
       operationId: updateChannel
       tags: [channels]
       summary: Change a channel
       description: Changes the fields that the body names. Without `bot_token` the stored token stays.
+      security:
+        - session: []
+        - apiToken: []
       requestBody:
         required: true
         content:
@@ -888,16 +1045,21 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
     delete:
       operationId: deleteChannel
       tags: [channels]
       summary: Delete a channel
       description: No further message goes to it. The stored bot token is erased.
+      security:
+        - session: []
+        - apiToken: []
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyTokenWrites" }
   /v1/organizations/{organization_id}/channels/{channel_id}/test:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -939,8 +1101,9 @@ paths:
       tags: [tokens]
       summary: Create an API token
       description: |
-        The answer holds the token. It is shown only this once. The scope is `read` unless `judge`
-        is asked for, and it cannot be changed later.
+        The answer holds the token. It is shown only this once. The scope is `read` unless the body
+        names another one, and it cannot be changed later. A token with the scope `manage` can send
+        the messages of the organization to another chat. Only a signed-in person creates a token.
       requestBody:
         required: true
         content:
@@ -1088,7 +1251,7 @@ components:
     apiToken:
       type: http
       scheme: bearer
-      description: An API token of an organization. It reads alerts, Heartbeats and the summary. With the scope `judge` it also writes judgments. It does nothing else.
+      description: An API token of an organization. With the scope `read` it reads alerts, Heartbeats and the summary. With the scope `judge` it also writes judgments. With the scope `manage` it only reads and changes sources, Heartbeats and channels.
     sourceToken:
       type: http
       scheme: bearer
@@ -1163,6 +1326,15 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     TooManyWrongTokens:
       description: Too many wrong tokens came from this client address. Only a request with a wrong token gets this answer; a valid token always passes.
+      headers:
+        Retry-After:
+          description: The seconds until the limit starts again.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyTokenWrites:
+      description: Too many wrong tokens came from this client address, or this token of the scope `manage` wrote more than 120 times within a minute.
       headers:
         Retry-After:
           description: The seconds until the limit starts again.
@@ -1264,6 +1436,14 @@ components:
             - unavailable
             - internal
         detail: { type: string, example: "The interval is at least 30 seconds." }
+        existing_id:
+          type: string
+          format: uuid
+          example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e"
+          description: |
+            The entry that already has the name. It is set with the code `conflict` only, when a
+            token of the scope `manage` creates a source, a Heartbeat or a channel. An equal name
+            does not prove that it is the same entry, so read it before you use the ID.
         reason:
           type: string
           example: issues_off
@@ -1561,7 +1741,7 @@ components:
       enum: [alertmanager, uptime_kuma]
     Source:
       type: object
-      required: [id, kind, name, notify, stale_after_hours, intake_url, created_at]
+      required: [id, kind, name, notify, stale_after_hours, intake_url, secret_set, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { $ref: "#/components/schemas/SourceKind" }
@@ -1572,6 +1752,8 @@ components:
           description: An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale.
         intake_url: { type: string, description: Where the source delivers., example: "https://api.example.com/v1/intake/alertmanager" }
         last_delivery_at: { type: string, format: date-time, description: Absent while the source never delivered., example: "2026-01-01T10:00:00Z" }
+        secret_set: { type: boolean, description: Whether a token is stored. Its value is never returned here., example: true }
+        secret_renewed_at: { type: string, format: date-time, description: When the token was last replaced. Absent when no replacement is known., example: "2026-01-01T10:00:00Z" }
         created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     SourceSecret:
       type: object
@@ -1587,6 +1769,31 @@ components:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         notify: { type: boolean, default: false, example: false }
         stale_after_hours: { type: integer, minimum: 1, maximum: 720, default: 24, example: 24 }
+        token:
+          type: string
+          writeOnly: true
+          minLength: 47
+          maxLength: 132
+          pattern: "^abs_[A-Za-z0-9_-]{43,128}$"
+          description: |
+            The token of the source. Generate it with a secure random generator.
+            After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+            ones. The server generates one when the field is absent.
+          example: abs_example-only-not-a-real-token-0123456789abcdefghij
+    SourceTokenReplace:
+      type: object
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          minLength: 47
+          maxLength: 132
+          pattern: "^abs_[A-Za-z0-9_-]{43,128}$"
+          description: |
+            The new token of the source. Generate it with a secure random generator.
+            After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+            ones. The server generates one when the field is absent.
+          example: abs_example-only-not-a-real-token-0123456789abcdefghij
     SourceUpdate:
       type: object
       properties:
@@ -1610,7 +1817,7 @@ components:
       enum: [waiting, up, down, paused]
     Heartbeat:
       type: object
-      required: [id, name, interval_seconds, grace_seconds, state, created_at]
+      required: [id, name, interval_seconds, grace_seconds, state, secret_set, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
@@ -1619,6 +1826,8 @@ components:
         state: { $ref: "#/components/schemas/HeartbeatState" }
         last_ping_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
         deadline_at: { type: string, format: date-time, description: The next ping is missed after this time., example: "2026-01-01T10:00:00Z" }
+        secret_set: { type: boolean, description: Whether a ping address is stored. Its value is never returned here., example: true }
+        secret_renewed_at: { type: string, format: date-time, description: When the ping address was last replaced. Absent when no replacement is known., example: "2026-01-01T10:00:00Z" }
         created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     HeartbeatSecret:
       type: object
@@ -1633,6 +1842,31 @@ components:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         interval_seconds: { type: integer, minimum: 30, maximum: 2678400, example: 300 }
         grace_seconds: { type: integer, minimum: 0, maximum: 604800, example: 60 }
+        token:
+          type: string
+          writeOnly: true
+          minLength: 47
+          maxLength: 132
+          pattern: "^abp_[A-Za-z0-9_-]{43,128}$"
+          description: |
+            The secret at the end of the ping address. Generate it with a secure random generator.
+            After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+            ones. The server generates one when the field is absent.
+          example: abp_example-only-not-a-real-token-0123456789abcdefghij
+    HeartbeatTokenReplace:
+      type: object
+      properties:
+        token:
+          type: string
+          writeOnly: true
+          minLength: 47
+          maxLength: 132
+          pattern: "^abp_[A-Za-z0-9_-]{43,128}$"
+          description: |
+            The new secret at the end of the ping address. Generate it with a secure random generator.
+            After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+            ones. The server generates one when the field is absent.
+          example: abp_example-only-not-a-real-token-0123456789abcdefghij
     HeartbeatUpdate:
       type: object
       properties:
@@ -1655,7 +1889,7 @@ components:
       enum: [en-US, de-DE]
     Channel:
       type: object
-      required: [id, kind, name, chat_id, language, created_at]
+      required: [id, kind, name, chat_id, language, secret_set, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { type: string, enum: [telegram], example: telegram }
@@ -1664,6 +1898,8 @@ components:
         language: { $ref: "#/components/schemas/Language" }
         last_error: { type: string, description: Why the newest message that failed did not arrive., example: "Telegram answered 403: bot was blocked" }
         last_error_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
+        secret_set: { type: boolean, description: Whether a bot token is stored. Its value is never returned., example: true }
+        secret_renewed_at: { type: string, format: date-time, description: When a request last sent a new bot token. Absent when no replacement is known., example: "2026-01-01T10:00:00Z" }
         created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     ChannelCreate:
       type: object
@@ -1672,14 +1908,14 @@ components:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         chat_id: { type: string, minLength: 1, maxLength: 64, example: "-1001234567890" }
         language: { $ref: "#/components/schemas/Language" }
-        bot_token: { type: string, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
+        bot_token: { type: string, writeOnly: true, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
     ChannelUpdate:
       type: object
       properties:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         chat_id: { type: string, minLength: 1, maxLength: 64, example: "-1001234567890" }
         language: { $ref: "#/components/schemas/Language" }
-        bot_token: { type: string, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
+        bot_token: { type: string, writeOnly: true, minLength: 1, maxLength: 128, example: "123456:example-only-not-a-real-token" }
     ChannelList:
       type: object
       required: [items]
@@ -1692,8 +1928,10 @@ components:
       type: string
       description: |
         `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+        `manage` reads, creates, changes and deletes sources, Heartbeats and channels and replaces
+        their secrets. It reads no alert and no summary.
       example: read
-      enum: [read, judge]
+      enum: [read, judge, manage]
     Token:
       type: object
       required: [id, name, scope, created_at]
@@ -1717,7 +1955,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         scope:
           type: string
-          enum: [read, judge]
+          enum: [read, judge, manage]
           default: read
           example: read
     TokenList:

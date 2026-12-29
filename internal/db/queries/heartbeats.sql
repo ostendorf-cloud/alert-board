@@ -3,39 +3,51 @@
 -- name: InsertHeartbeat :one
 INSERT INTO heartbeats (id, organization_id, name, interval_seconds, grace_seconds, token_hash)
 VALUES (@id, @organization_id, @name, @interval_seconds, @grace_seconds, @token_hash)
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at;
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at;
 
 -- name: ListHeartbeats :many
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE organization_id = @organization_id AND deleted_at IS NULL AND id > @after
 ORDER BY id LIMIT @max_rows;
 
+-- name: FindHeartbeatByName :one
+-- Several may have the name, because a person may use one twice. The first one answers.
+SELECT id FROM heartbeats
+WHERE organization_id = @organization_id AND name = @name AND deleted_at IS NULL
+ORDER BY id LIMIT 1;
+
+-- name: GetHeartbeat :one
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
+
 -- name: LockHeartbeat :one
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
 FOR UPDATE;
 
 -- name: LockHeartbeatByToken :one
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats WHERE token_hash = @token_hash AND deleted_at IS NULL FOR UPDATE;
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats WHERE token_hash = @token_hash AND deleted_at IS NULL FOR UPDATE;
 
 -- name: SaveHeartbeat :one
 UPDATE heartbeats SET name = @name, interval_seconds = @interval_seconds, grace_seconds = @grace_seconds,
     state = @state, last_ping_at = @last_ping_at, deadline_at = @deadline_at, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at;
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at;
 
 -- name: ReplaceHeartbeatToken :one
-UPDATE heartbeats SET token_hash = @token_hash, updated_at = now()
-WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
-RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at;
+-- No row when the secret is the current one.
+UPDATE heartbeats SET token_hash = @token_hash, secret_renewed_at = @now, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL AND token_hash <> @token_hash
+RETURNING id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at;
 
 -- name: DeleteHeartbeat :execrows
-UPDATE heartbeats SET deleted_at = @now, updated_at = now()
+-- The marker is no hash of a secret, so the secret can be used again.
+UPDATE heartbeats SET deleted_at = @now, token_hash = convert_to('deleted:' || id::text, 'UTF8'), updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 
 -- name: LockOverdueHeartbeats :many
 -- A locked Heartbeat holds up no other: the next check looks at it again.
-SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at FROM heartbeats
+SELECT id, organization_id, name, interval_seconds, grace_seconds, token_hash, state, last_ping_at, deadline_at, deleted_at, created_at, updated_at, secret_renewed_at FROM heartbeats
 WHERE state = 'up' AND deleted_at IS NULL AND deadline_at <= @now
 ORDER BY deadline_at LIMIT @max_rows
 FOR UPDATE SKIP LOCKED;

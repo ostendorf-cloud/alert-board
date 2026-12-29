@@ -50,11 +50,25 @@ describe('the own text of the privacy page', () => {
     )
   })
 
-  it('says that a token of the scope judge writes judgments', () => {
-    const tokens = (sections: typeof german) =>
-      sections.find((section) => section.id === 'tokens')!.paragraphs.join(' ')
-    expect(tokens(german)).toContain('„judge“ kann er auch Einschätzungen schreiben')
-    expect(tokens(english)).toContain('"judge" they can also write judgments')
+  const text = (sections: typeof german, id: string) =>
+    sections.find((section) => section.id === id)!.paragraphs.join(' ')
+
+  it('says what a token of each scope may do', () => {
+    expect(text(german, 'tokens')).toContain('„read“ kann er ihre Alerts, Heartbeats')
+    expect(text(english, 'tokens')).toContain('"read" they can read its alerts, Heartbeats')
+    expect(text(german, 'tokens')).toContain('„judge“ kann er auch Einschätzungen schreiben')
+    expect(text(english, 'tokens')).toContain('"judge" they can also write judgments')
+    expect(text(german, 'tokens')).toMatch(/„manage“ kann er Quellen, .* umleiten, aber keine Alerts lesen/)
+    expect(text(english, 'tokens')).toMatch(/"manage" they can read, .* another chat, but read no alerts/)
+  })
+
+  it('says that the log names who changed the setup', () => {
+    expect(text(german, 'ip-and-logs')).toContain(
+      'die Kennung der angemeldeten Person oder Name und Kennung des API-Tokens',
+    )
+    expect(text(english, 'ip-and-logs')).toContain(
+      'the ID of the signed-in person, or the name and ID of the API token',
+    )
   })
 
   it('has the same paragraphs and names on the browser storage', () => {

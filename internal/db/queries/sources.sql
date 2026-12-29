@@ -3,30 +3,38 @@
 -- name: InsertSource :one
 INSERT INTO sources (id, organization_id, kind, name, token_hash, notify, stale_after_hours)
 VALUES (@id, @organization_id, @kind, @name, @token_hash, @notify, @stale_after_hours)
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at;
 
 -- name: ListSources :many
-SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, created_at FROM sources
+SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
 WHERE organization_id = @organization_id AND deleted_at IS NULL AND id > @after
 ORDER BY id LIMIT @max_rows;
 
+-- name: FindSourceByName :one
+-- Several may have the name, because a person may use one twice. The first one answers.
+SELECT id FROM sources
+WHERE organization_id = @organization_id AND name = @name AND deleted_at IS NULL
+ORDER BY id LIMIT 1;
+
 -- name: GetSource :one
-SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, created_at FROM sources
+SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 
 -- name: UpdateSource :one
 UPDATE sources SET name = coalesce(sqlc.narg(name), name), notify = coalesce(sqlc.narg(notify), notify),
     stale_after_hours = coalesce(sqlc.narg(stale_after_hours), stale_after_hours), updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at;
 
 -- name: ReplaceSourceToken :one
-UPDATE sources SET token_hash = @token_hash, updated_at = now()
-WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, created_at;
+-- No row when the token is the current one.
+UPDATE sources SET token_hash = @token_hash, secret_renewed_at = @now, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL AND token_hash <> @token_hash
+RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at;
 
 -- name: DeleteSource :execrows
-UPDATE sources SET deleted_at = @now, updated_at = now()
+-- The marker is no hash of a token, so the token can be used again.
+UPDATE sources SET deleted_at = @now, token_hash = convert_to('deleted:' || id::text, 'UTF8'), updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;
 
 -- name: FindSourceByToken :one

@@ -134,7 +134,8 @@ func open(r route) bool {
 // readable reports whether an API token may call a route.
 func readable(r route) bool {
 	return r.method == http.MethodGet && (strings.HasSuffix(r.path, "/alerts") ||
-		strings.HasSuffix(r.path, "/alerts/{alert_id}") || strings.HasSuffix(r.path, "/heartbeats") || strings.HasSuffix(r.path, "/summary"))
+		strings.HasSuffix(r.path, "/alerts/{alert_id}") || strings.HasSuffix(r.path, "/heartbeats") ||
+		strings.Contains(r.path, "/heartbeats/") || strings.HasSuffix(r.path, "/summary"))
 }
 
 func fill(path string, org, other uuid.UUID) string {
@@ -258,11 +259,13 @@ func TestAPIToken(t *testing.T) {
 	created := decode[gen.TokenSecret](t, a.send(t, http.MethodPost, a.path("tokens"), map[string]any{"name": "Model"}), http.StatusCreated)
 	want(t, f.deliver(t, a.source(t, "alertmanager", false), fire("f1", "firing", f.clock.Now(), f.clock.Now())), http.StatusNoContent)
 	id := a.alerts(t, "")[0].Id
+	beat := a.heartbeat(t, "Kuma").Heartbeat.Id
 
 	for _, r := range contract(t) {
 		if open(r) {
 			continue
 		}
+		r.path = strings.ReplaceAll(r.path, "{heartbeat_id}", beat.String())
 		rec := f.send(t, call{method: r.method, path: fill(r.path, a.org, id), bearer: created.Value})
 		switch {
 		case readable(r):

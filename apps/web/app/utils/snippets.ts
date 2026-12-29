@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import type { Token } from '@alert-board/api-client'
+
 // The configuration that a person copies into another system. YAML strings are written as JSON
 // strings, which YAML reads as double-quoted scalars.
 
@@ -43,10 +45,16 @@ export function watchdogConfig(pingUrl: string): string {
   ].join('\n')
 }
 
-/** A request that reads the open alerts with an API token. */
-export function curlExample(apiUrl: string, organizationId: string, token: string): string {
+/** A request that the API token may make: the sources with `manage`, else the open alerts. */
+export function curlExample(
+  apiUrl: string,
+  organizationId: string,
+  token: string,
+  scope: Token['scope'],
+): string {
+  const path = scope === 'manage' ? 'sources' : 'alerts?state=open'
   return [
     `curl -H "Authorization: Bearer ${token}" \\`,
-    `  "${apiUrl}/v1/organizations/${organizationId}/alerts?state=open"`,
+    `  "${apiUrl}/v1/organizations/${organizationId}/${path}"`,
   ].join('\n')
 }

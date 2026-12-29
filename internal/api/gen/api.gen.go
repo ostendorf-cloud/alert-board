@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -415,14 +416,17 @@ func (e TargetKind) Valid() bool {
 
 // Defines values for TokenCreateScope.
 const (
-	TokenCreateScopeJudge TokenCreateScope = "judge"
-	TokenCreateScopeRead  TokenCreateScope = "read"
+	TokenCreateScopeJudge  TokenCreateScope = "judge"
+	TokenCreateScopeManage TokenCreateScope = "manage"
+	TokenCreateScopeRead   TokenCreateScope = "read"
 )
 
 // Valid indicates whether the value is a known member of the TokenCreateScope enum.
 func (e TokenCreateScope) Valid() bool {
 	switch e {
 	case TokenCreateScopeJudge:
+		return true
+	case TokenCreateScopeManage:
 		return true
 	case TokenCreateScopeRead:
 		return true
@@ -433,14 +437,17 @@ func (e TokenCreateScope) Valid() bool {
 
 // Defines values for TokenScope.
 const (
-	TokenScopeJudge TokenScope = "judge"
-	TokenScopeRead  TokenScope = "read"
+	TokenScopeJudge  TokenScope = "judge"
+	TokenScopeManage TokenScope = "manage"
+	TokenScopeRead   TokenScope = "read"
 )
 
 // Valid indicates whether the value is a known member of the TokenScope enum.
 func (e TokenScope) Valid() bool {
 	switch e {
 	case TokenScopeJudge:
+		return true
+	case TokenScopeManage:
 		return true
 	case TokenScopeRead:
 		return true
@@ -676,6 +683,16 @@ type Channel struct {
 
 	// Name Example: Production cluster
 	Name string `json:"name"`
+
+	// SecretRenewedAt When a request last sent a new bot token. Absent when no replacement is known.
+	//
+	// Example: 2026-01-01T10:00:00Z
+	SecretRenewedAt *time.Time `json:"secret_renewed_at,omitempty"`
+
+	// SecretSet Whether a bot token is stored. Its value is never returned.
+	//
+	// Example: true
+	SecretSet bool `json:"secret_set"`
 }
 
 // ChannelKind Example: telegram
@@ -684,7 +701,7 @@ type ChannelKind string
 // ChannelCreate defines model for ChannelCreate.
 type ChannelCreate struct {
 	// BotToken Example: 123456:example-only-not-a-real-token
-	BotToken string `json:"bot_token"`
+	BotToken *string `json:"bot_token,omitempty"`
 
 	// ChatId Example: -1001234567890
 	ChatId string `json:"chat_id"`
@@ -803,6 +820,16 @@ type Heartbeat struct {
 	// Name Example: Production cluster
 	Name string `json:"name"`
 
+	// SecretRenewedAt When the ping address was last replaced. Absent when no replacement is known.
+	//
+	// Example: 2026-01-01T10:00:00Z
+	SecretRenewedAt *time.Time `json:"secret_renewed_at,omitempty"`
+
+	// SecretSet Whether a ping address is stored. Its value is never returned here.
+	//
+	// Example: true
+	SecretSet bool `json:"secret_set"`
+
 	// State `waiting` for the first ping, `up` while pings arrive in time, `down` when a ping is missing,
 	// `paused` when a person switched it off.
 	//
@@ -821,6 +848,14 @@ type HeartbeatCreate struct {
 
 	// Name Example: Production cluster
 	Name string `json:"name"`
+
+	// Token The secret at the end of the ping address. Generate it with a secure random generator.
+	// After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+	// ones. The server generates one when the field is absent.
+	//
+	//
+	// Example: abp_example-only-not-a-real-token-0123456789abcdefghij
+	Token *string `json:"token,omitempty"`
 }
 
 // HeartbeatList defines model for HeartbeatList.
@@ -846,6 +881,17 @@ type HeartbeatSecret struct {
 //
 // Example: up
 type HeartbeatState string
+
+// HeartbeatTokenReplace defines model for HeartbeatTokenReplace.
+type HeartbeatTokenReplace struct {
+	// Token The new secret at the end of the ping address. Generate it with a secure random generator.
+	// After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+	// ones. The server generates one when the field is absent.
+	//
+	//
+	// Example: abp_example-only-not-a-real-token-0123456789abcdefghij
+	Token *string `json:"token,omitempty"`
+}
 
 // HeartbeatUpdate defines model for HeartbeatUpdate.
 type HeartbeatUpdate struct {
@@ -1068,6 +1114,14 @@ type Problem struct {
 	// Detail Example: The interval is at least 30 seconds.
 	Detail *string `json:"detail,omitempty"`
 
+	// ExistingId The entry that already has the name. It is set with the code `conflict` only, when a
+	// token of the scope `manage` creates a source, a Heartbeat or a channel. An equal name
+	// does not prove that it is the same entry, so read it before you use the ID.
+	//
+	//
+	// Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	ExistingId *openapi_types.UUID `json:"existing_id,omitempty"`
+
 	// Reason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
 	// With `unclear` the issue may exist, with every other value there is none.
 	//
@@ -1130,6 +1184,16 @@ type Source struct {
 	// Example: false
 	Notify bool `json:"notify"`
 
+	// SecretRenewedAt When the token was last replaced. Absent when no replacement is known.
+	//
+	// Example: 2026-01-01T10:00:00Z
+	SecretRenewedAt *time.Time `json:"secret_renewed_at,omitempty"`
+
+	// SecretSet Whether a token is stored. Its value is never returned here.
+	//
+	// Example: true
+	SecretSet bool `json:"secret_set"`
+
 	// StaleAfterHours An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale.
 	StaleAfterHours int `json:"stale_after_hours"`
 }
@@ -1149,6 +1213,14 @@ type SourceCreate struct {
 
 	// StaleAfterHours Example: 24
 	StaleAfterHours *int `json:"stale_after_hours,omitempty"`
+
+	// Token The token of the source. Generate it with a secure random generator.
+	// After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+	// ones. The server generates one when the field is absent.
+	//
+	//
+	// Example: abs_example-only-not-a-real-token-0123456789abcdefghij
+	Token *string `json:"token,omitempty"`
 }
 
 // SourceKind Which program delivers.
@@ -1172,6 +1244,17 @@ type SourceSecret struct {
 	//
 	// Example: abs_example-only-not-a-real-token
 	Token string `json:"token"`
+}
+
+// SourceTokenReplace defines model for SourceTokenReplace.
+type SourceTokenReplace struct {
+	// Token The new token of the source. Generate it with a secure random generator.
+	// After the prefix it needs 43 to 128 characters of base64url with at least 16 different
+	// ones. The server generates one when the field is absent.
+	//
+	//
+	// Example: abs_example-only-not-a-real-token-0123456789abcdefghij
+	Token *string `json:"token,omitempty"`
 }
 
 // SourceUpdate defines model for SourceUpdate.
@@ -1386,6 +1469,8 @@ type Token struct {
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 
 	// Scope `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+	// `manage` reads, creates, changes and deletes sources, Heartbeats and channels and replaces
+	// their secrets. It reads no alert and no summary.
 	//
 	//
 	// Example: read
@@ -1413,6 +1498,8 @@ type TokenList struct {
 }
 
 // TokenScope `read` reads alerts, Heartbeats and the summary. `judge` may do the same and write judgments.
+// `manage` reads, creates, changes and deletes sources, Heartbeats and channels and replaces
+// their secrets. It reads no alert and no summary.
 //
 // Example: read
 type TokenScope string
@@ -1453,6 +1540,9 @@ type TargetId = openapi_types.UUID
 
 // TokenId defines model for token_id.
 type TokenId = openapi_types.UUID
+
+// TooManyTokenWrites An error as in RFC 9457.
+type TooManyTokenWrites = Problem
 
 // TooManyWrongTokens An error as in RFC 9457.
 type TooManyWrongTokens = Problem
@@ -1565,6 +1655,9 @@ type CreateHeartbeatJSONRequestBody = HeartbeatCreate
 // UpdateHeartbeatJSONRequestBody defines body for UpdateHeartbeat for application/json ContentType.
 type UpdateHeartbeatJSONRequestBody = HeartbeatUpdate
 
+// ReplaceHeartbeatTokenJSONRequestBody defines body for ReplaceHeartbeatToken for application/json ContentType.
+type ReplaceHeartbeatTokenJSONRequestBody = HeartbeatTokenReplace
+
 // SaveOwnModelJSONRequestBody defines body for SaveOwnModel for application/json ContentType.
 type SaveOwnModelJSONRequestBody = OwnModelInput
 
@@ -1579,6 +1672,9 @@ type CreateSourceJSONRequestBody = SourceCreate
 
 // UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
 type UpdateSourceJSONRequestBody = SourceUpdate
+
+// ReplaceSourceTokenJSONRequestBody defines body for ReplaceSourceToken for application/json ContentType.
+type ReplaceSourceTokenJSONRequestBody = SourceTokenReplace
 
 // AddGitHubTargetJSONRequestBody defines body for AddGitHubTarget for application/json ContentType.
 type AddGitHubTargetJSONRequestBody = GitHubTargetCreate
@@ -1630,6 +1726,9 @@ type ServerInterface interface {
 	// DeleteChannel Delete a channel
 	// (DELETE /v1/organizations/{organization_id}/channels/{channel_id})
 	DeleteChannel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, channelId ChannelId)
+	// GetChannel Read a channel
+	// (GET /v1/organizations/{organization_id}/channels/{channel_id})
+	GetChannel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, channelId ChannelId)
 	// UpdateChannel Change a channel
 	// (PATCH /v1/organizations/{organization_id}/channels/{channel_id})
 	UpdateChannel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, channelId ChannelId)
@@ -1645,6 +1744,9 @@ type ServerInterface interface {
 	// DeleteHeartbeat Delete a Heartbeat
 	// (DELETE /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
 	DeleteHeartbeat(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId)
+	// GetHeartbeat Read a Heartbeat
+	// (GET /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
+	GetHeartbeat(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId)
 	// UpdateHeartbeat Change or pause a Heartbeat
 	// (PATCH /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
 	UpdateHeartbeat(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId)
@@ -1675,6 +1777,9 @@ type ServerInterface interface {
 	// DeleteSource Delete a source
 	// (DELETE /v1/organizations/{organization_id}/sources/{source_id})
 	DeleteSource(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId)
+	// GetSource Read a source
+	// (GET /v1/organizations/{organization_id}/sources/{source_id})
+	GetSource(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId)
 	// UpdateSource Change a source
 	// (PATCH /v1/organizations/{organization_id}/sources/{source_id})
 	UpdateSource(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId)
@@ -2263,6 +2368,41 @@ func (siw *ServerInterfaceWrapper) DeleteChannel(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetChannel operation middleware
+func (siw *ServerInterfaceWrapper) GetChannel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "channel_id" -------------
+	var channelId ChannelId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel_id", r.PathValue("channel_id"), &channelId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetChannel(w, r, organizationId, channelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateChannel operation middleware
 func (siw *ServerInterfaceWrapper) UpdateChannel(w http.ResponseWriter, r *http.Request) {
 
@@ -2440,6 +2580,41 @@ func (siw *ServerInterfaceWrapper) DeleteHeartbeat(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteHeartbeat(w, r, organizationId, heartbeatId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHeartbeat operation middleware
+func (siw *ServerInterfaceWrapper) GetHeartbeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "heartbeat_id" -------------
+	var heartbeatId HeartbeatId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "heartbeat_id", r.PathValue("heartbeat_id"), &heartbeatId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "heartbeat_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHeartbeat(w, r, organizationId, heartbeatId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2756,6 +2931,41 @@ func (siw *ServerInterfaceWrapper) DeleteSource(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteSource(w, r, organizationId, sourceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSource operation middleware
+func (siw *ServerInterfaceWrapper) GetSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "source_id" -------------
+	var sourceId SourceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source_id", r.PathValue("source_id"), &sourceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSource(w, r, organizationId, sourceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3291,16 +3501,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.ListSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources", wrapper.CreateSource)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources/{source_id}", wrapper.DeleteSource)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources/{source_id}", wrapper.GetSource)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources/{source_id}", wrapper.UpdateSource)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/sources/{source_id}/token", wrapper.ReplaceSourceToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats", wrapper.ListHeartbeats)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats", wrapper.CreateHeartbeat)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats/{heartbeat_id}", wrapper.DeleteHeartbeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats/{heartbeat_id}", wrapper.GetHeartbeat)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats/{heartbeat_id}", wrapper.UpdateHeartbeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/heartbeats/{heartbeat_id}/token", wrapper.ReplaceHeartbeatToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels", wrapper.ListChannels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels", wrapper.CreateChannel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels/{channel_id}", wrapper.DeleteChannel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels/{channel_id}", wrapper.GetChannel)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels/{channel_id}", wrapper.UpdateChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/channels/{channel_id}/test", wrapper.TestChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/tokens", wrapper.ListTokens)
@@ -3311,6 +3524,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type TooManyTokenWritesResponseHeaders struct {
+	RetryAfter *int
+}
+type TooManyTokenWritesApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers TooManyTokenWritesResponseHeaders
+}
 
 type TooManyWrongTokensResponseHeaders struct {
 	RetryAfter *int
@@ -4258,6 +4480,20 @@ func (response ListChannels401ApplicationProblemPlusJSONResponse) VisitListChann
 	return err
 }
 
+type ListChannels403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListChannels403ApplicationProblemPlusJSONResponse) VisitListChannelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListChannels404ApplicationProblemPlusJSONResponse Problem
 
 func (response ListChannels404ApplicationProblemPlusJSONResponse) VisitListChannelsResponse(w http.ResponseWriter) error {
@@ -4268,6 +4504,31 @@ func (response ListChannels404ApplicationProblemPlusJSONResponse) VisitListChann
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListChannels429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response ListChannels429ApplicationProblemPlusJSONResponse) VisitListChannelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4353,6 +4614,45 @@ func (response CreateChannel404ApplicationProblemPlusJSONResponse) VisitCreateCh
 	return err
 }
 
+type CreateChannel409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateChannel409ApplicationProblemPlusJSONResponse) VisitCreateChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateChannel429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response CreateChannel429ApplicationProblemPlusJSONResponse) VisitCreateChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteChannelRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	ChannelId      ChannelId      `json:"channel_id"`
@@ -4410,6 +4710,137 @@ func (response DeleteChannel404ApplicationProblemPlusJSONResponse) VisitDeleteCh
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteChannel429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteChannel429ApplicationProblemPlusJSONResponse) VisitDeleteChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannelRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	ChannelId      ChannelId      `json:"channel_id"`
+}
+
+type GetChannelResponseObject interface {
+	VisitGetChannelResponse(w http.ResponseWriter) error
+}
+
+type GetChannel200JSONResponse Channel
+
+func (response GetChannel200JSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetChannel400ApplicationProblemPlusJSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannel401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetChannel401ApplicationProblemPlusJSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannel403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetChannel403ApplicationProblemPlusJSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannel404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetChannel404ApplicationProblemPlusJSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetChannel429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response GetChannel429ApplicationProblemPlusJSONResponse) VisitGetChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4492,6 +4923,31 @@ func (response UpdateChannel404ApplicationProblemPlusJSONResponse) VisitUpdateCh
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateChannel429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateChannel429ApplicationProblemPlusJSONResponse) VisitUpdateChannelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4638,6 +5094,20 @@ func (response ListHeartbeats401ApplicationProblemPlusJSONResponse) VisitListHea
 	return err
 }
 
+type ListHeartbeats403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListHeartbeats403ApplicationProblemPlusJSONResponse) VisitListHeartbeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListHeartbeats404ApplicationProblemPlusJSONResponse Problem
 
 func (response ListHeartbeats404ApplicationProblemPlusJSONResponse) VisitListHeartbeatsResponse(w http.ResponseWriter) error {
@@ -4758,6 +5228,45 @@ func (response CreateHeartbeat404ApplicationProblemPlusJSONResponse) VisitCreate
 	return err
 }
 
+type CreateHeartbeat409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateHeartbeat409ApplicationProblemPlusJSONResponse) VisitCreateHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHeartbeat429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response CreateHeartbeat429ApplicationProblemPlusJSONResponse) VisitCreateHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteHeartbeatRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	HeartbeatId    HeartbeatId    `json:"heartbeat_id"`
@@ -4815,6 +5324,137 @@ func (response DeleteHeartbeat404ApplicationProblemPlusJSONResponse) VisitDelete
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteHeartbeat429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteHeartbeat429ApplicationProblemPlusJSONResponse) VisitDeleteHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeatRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	HeartbeatId    HeartbeatId    `json:"heartbeat_id"`
+}
+
+type GetHeartbeatResponseObject interface {
+	VisitGetHeartbeatResponse(w http.ResponseWriter) error
+}
+
+type GetHeartbeat200JSONResponse Heartbeat
+
+func (response GetHeartbeat200JSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetHeartbeat400ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHeartbeat401ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHeartbeat403ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHeartbeat404ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHeartbeat429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response GetHeartbeat429ApplicationProblemPlusJSONResponse) VisitGetHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -4901,9 +5541,35 @@ func (response UpdateHeartbeat404ApplicationProblemPlusJSONResponse) VisitUpdate
 	return err
 }
 
+type UpdateHeartbeat429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateHeartbeat429ApplicationProblemPlusJSONResponse) VisitUpdateHeartbeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplaceHeartbeatTokenRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	HeartbeatId    HeartbeatId    `json:"heartbeat_id"`
+	Body           *ReplaceHeartbeatTokenJSONRequestBody
 }
 
 type ReplaceHeartbeatTokenResponseObject interface {
@@ -4924,14 +5590,28 @@ func (response ReplaceHeartbeatToken200JSONResponse) VisitReplaceHeartbeatTokenR
 	return err
 }
 
-type ReplaceHeartbeatToken401ApplicationProblemPlusJSONResponse struct {
+type ReplaceHeartbeatToken400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
+
+func (response ReplaceHeartbeatToken400ApplicationProblemPlusJSONResponse) VisitReplaceHeartbeatTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceHeartbeatToken401ApplicationProblemPlusJSONResponse Problem
 
 func (response ReplaceHeartbeatToken401ApplicationProblemPlusJSONResponse) VisitReplaceHeartbeatTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
@@ -4964,6 +5644,45 @@ func (response ReplaceHeartbeatToken404ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceHeartbeatToken409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceHeartbeatToken409ApplicationProblemPlusJSONResponse) VisitReplaceHeartbeatTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceHeartbeatToken429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceHeartbeatToken429ApplicationProblemPlusJSONResponse) VisitReplaceHeartbeatTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5630,6 +6349,20 @@ func (response ListSources401ApplicationProblemPlusJSONResponse) VisitListSource
 	return err
 }
 
+type ListSources403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListSources403ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSources404ApplicationProblemPlusJSONResponse Problem
 
 func (response ListSources404ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
@@ -5640,6 +6373,31 @@ func (response ListSources404ApplicationProblemPlusJSONResponse) VisitListSource
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSources429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response ListSources429ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5725,6 +6483,45 @@ func (response CreateSource404ApplicationProblemPlusJSONResponse) VisitCreateSou
 	return err
 }
 
+type CreateSource409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSource409ApplicationProblemPlusJSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSource429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSource429ApplicationProblemPlusJSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteSourceRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	SourceId       SourceId       `json:"source_id"`
@@ -5782,6 +6579,137 @@ func (response DeleteSource404ApplicationProblemPlusJSONResponse) VisitDeleteSou
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSource429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteSource429ApplicationProblemPlusJSONResponse) VisitDeleteSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSourceRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	SourceId       SourceId       `json:"source_id"`
+}
+
+type GetSourceResponseObject interface {
+	VisitGetSourceResponse(w http.ResponseWriter) error
+}
+
+type GetSource200JSONResponse Source
+
+func (response GetSource200JSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSource400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSource400ApplicationProblemPlusJSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSource401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSource401ApplicationProblemPlusJSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSource403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSource403ApplicationProblemPlusJSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSource404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSource404ApplicationProblemPlusJSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSource429ApplicationProblemPlusJSONResponse struct {
+	TooManyWrongTokensApplicationProblemPlusJSONResponse
+}
+
+func (response GetSource429ApplicationProblemPlusJSONResponse) VisitGetSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -5868,9 +6796,35 @@ func (response UpdateSource404ApplicationProblemPlusJSONResponse) VisitUpdateSou
 	return err
 }
 
+type UpdateSource429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSource429ApplicationProblemPlusJSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplaceSourceTokenRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	SourceId       SourceId       `json:"source_id"`
+	Body           *ReplaceSourceTokenJSONRequestBody
 }
 
 type ReplaceSourceTokenResponseObject interface {
@@ -5891,14 +6845,28 @@ func (response ReplaceSourceToken200JSONResponse) VisitReplaceSourceTokenRespons
 	return err
 }
 
-type ReplaceSourceToken401ApplicationProblemPlusJSONResponse struct {
+type ReplaceSourceToken400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
+
+func (response ReplaceSourceToken400ApplicationProblemPlusJSONResponse) VisitReplaceSourceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceSourceToken401ApplicationProblemPlusJSONResponse Problem
 
 func (response ReplaceSourceToken401ApplicationProblemPlusJSONResponse) VisitReplaceSourceTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
@@ -5931,6 +6899,45 @@ func (response ReplaceSourceToken404ApplicationProblemPlusJSONResponse) VisitRep
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceSourceToken409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceSourceToken409ApplicationProblemPlusJSONResponse) VisitReplaceSourceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceSourceToken429ApplicationProblemPlusJSONResponse struct {
+	TooManyTokenWritesApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceSourceToken429ApplicationProblemPlusJSONResponse) VisitReplaceSourceTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -6503,6 +7510,9 @@ type StrictServerInterface interface {
 	// DeleteChannel Delete a channel
 	// (DELETE /v1/organizations/{organization_id}/channels/{channel_id})
 	DeleteChannel(ctx context.Context, request DeleteChannelRequestObject) (DeleteChannelResponseObject, error)
+	// GetChannel Read a channel
+	// (GET /v1/organizations/{organization_id}/channels/{channel_id})
+	GetChannel(ctx context.Context, request GetChannelRequestObject) (GetChannelResponseObject, error)
 	// UpdateChannel Change a channel
 	// (PATCH /v1/organizations/{organization_id}/channels/{channel_id})
 	UpdateChannel(ctx context.Context, request UpdateChannelRequestObject) (UpdateChannelResponseObject, error)
@@ -6518,6 +7528,9 @@ type StrictServerInterface interface {
 	// DeleteHeartbeat Delete a Heartbeat
 	// (DELETE /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
 	DeleteHeartbeat(ctx context.Context, request DeleteHeartbeatRequestObject) (DeleteHeartbeatResponseObject, error)
+	// GetHeartbeat Read a Heartbeat
+	// (GET /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
+	GetHeartbeat(ctx context.Context, request GetHeartbeatRequestObject) (GetHeartbeatResponseObject, error)
 	// UpdateHeartbeat Change or pause a Heartbeat
 	// (PATCH /v1/organizations/{organization_id}/heartbeats/{heartbeat_id})
 	UpdateHeartbeat(ctx context.Context, request UpdateHeartbeatRequestObject) (UpdateHeartbeatResponseObject, error)
@@ -6548,6 +7561,9 @@ type StrictServerInterface interface {
 	// DeleteSource Delete a source
 	// (DELETE /v1/organizations/{organization_id}/sources/{source_id})
 	DeleteSource(ctx context.Context, request DeleteSourceRequestObject) (DeleteSourceResponseObject, error)
+	// GetSource Read a source
+	// (GET /v1/organizations/{organization_id}/sources/{source_id})
+	GetSource(ctx context.Context, request GetSourceRequestObject) (GetSourceResponseObject, error)
 	// UpdateSource Change a source
 	// (PATCH /v1/organizations/{organization_id}/sources/{source_id})
 	UpdateSource(ctx context.Context, request UpdateSourceRequestObject) (UpdateSourceResponseObject, error)
@@ -7020,6 +8036,33 @@ func (sh *strictHandler) DeleteChannel(w http.ResponseWriter, r *http.Request, o
 	}
 }
 
+// GetChannel operation middleware
+func (sh *strictHandler) GetChannel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, channelId ChannelId) {
+	var request GetChannelRequestObject
+
+	request.OrganizationId = organizationId
+	request.ChannelId = channelId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetChannel(ctx, request.(GetChannelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetChannel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetChannelResponseObject); ok {
+		if err := validResponse.VisitGetChannelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateChannel operation middleware
 func (sh *strictHandler) UpdateChannel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, channelId ChannelId) {
 	var request UpdateChannelRequestObject
@@ -7168,6 +8211,33 @@ func (sh *strictHandler) DeleteHeartbeat(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetHeartbeat operation middleware
+func (sh *strictHandler) GetHeartbeat(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId) {
+	var request GetHeartbeatRequestObject
+
+	request.OrganizationId = organizationId
+	request.HeartbeatId = heartbeatId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHeartbeat(ctx, request.(GetHeartbeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHeartbeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHeartbeatResponseObject); ok {
+		if err := validResponse.VisitGetHeartbeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateHeartbeat operation middleware
 func (sh *strictHandler) UpdateHeartbeat(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, heartbeatId HeartbeatId) {
 	var request UpdateHeartbeatRequestObject
@@ -7208,6 +8278,16 @@ func (sh *strictHandler) ReplaceHeartbeatToken(w http.ResponseWriter, r *http.Re
 
 	request.OrganizationId = organizationId
 	request.HeartbeatId = heartbeatId
+
+	var body ReplaceHeartbeatTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ReplaceHeartbeatToken(ctx, request.(ReplaceHeartbeatTokenRequestObject))
@@ -7467,6 +8547,33 @@ func (sh *strictHandler) DeleteSource(w http.ResponseWriter, r *http.Request, or
 	}
 }
 
+// GetSource operation middleware
+func (sh *strictHandler) GetSource(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId) {
+	var request GetSourceRequestObject
+
+	request.OrganizationId = organizationId
+	request.SourceId = sourceId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSource(ctx, request.(GetSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSourceResponseObject); ok {
+		if err := validResponse.VisitGetSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateSource operation middleware
 func (sh *strictHandler) UpdateSource(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, sourceId SourceId) {
 	var request UpdateSourceRequestObject
@@ -7507,6 +8614,16 @@ func (sh *strictHandler) ReplaceSourceToken(w http.ResponseWriter, r *http.Reque
 
 	request.OrganizationId = organizationId
 	request.SourceId = sourceId
+
+	var body ReplaceSourceTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ReplaceSourceToken(ctx, request.(ReplaceSourceTokenRequestObject))

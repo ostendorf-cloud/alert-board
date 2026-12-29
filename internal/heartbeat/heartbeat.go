@@ -18,6 +18,8 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/alert-board/internal/events"
 	"github.com/ostendorf-cloud/alert-board/internal/page"
+	"github.com/ostendorf-cloud/alert-board/internal/secret"
+	"github.com/ostendorf-cloud/alert-board/internal/setup"
 	"github.com/ostendorf-cloud/alert-board/internal/token"
 )
 
@@ -80,22 +82,51 @@ func save(ctx context.Context, q *sqlcgen.Queries, h Heartbeat) (Heartbeat, erro
 	return row, nil
 }
 
-// Create adds a Heartbeat and returns the secret of its ping address, which is not stored.
-func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, name string, intervalSeconds, graceSeconds int32) (Heartbeat, string, error) {
-	value := token.New(token.PrefixPing)
+// Input is a new Heartbeat.
+type Input struct {
+	Name            string
+	IntervalSeconds int32
+	GraceSeconds    int32
+	// Token is the secret of the ping address. It is stored as a hash only.
+	Token secret.String
+	// FreeName refuses a name that a live Heartbeat has.
+	FreeName bool
+}
+
+// Create adds a Heartbeat.
+func (s *Service) Create(ctx context.Context, organizationID uuid.UUID, in Input) (Heartbeat, error) {
 	var row Heartbeat
 	err := db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
+		if in.FreeName {
+			if err := setup.RequireFreeName(ctx, q, organizationID, func() (uuid.UUID, error) {
+				return q.FindHeartbeatByName(ctx, sqlcgen.FindHeartbeatByNameParams{OrganizationID: organizationID, Name: in.Name})
+			}); err != nil {
+				return err
+			}
+		}
 		var err error
 		row, err = q.InsertHeartbeat(ctx, sqlcgen.InsertHeartbeatParams{
-			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Name: name,
-			IntervalSeconds: intervalSeconds, GraceSeconds: graceSeconds, TokenHash: token.Hash(value),
+			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Name: in.Name,
+			IntervalSeconds: in.IntervalSeconds, GraceSeconds: in.GraceSeconds, TokenHash: token.Hash(in.Token.Reveal()),
 		})
 		if err != nil {
-			return fmt.Errorf("insert the Heartbeat: %w", err)
+			return fmt.Errorf("insert the Heartbeat: %w", setup.SecretError(err))
 		}
 		return events.Publish(ctx, q, organizationID, events.Heartbeats)
 	})
-	return row, value, err
+	return row, err
+}
+
+// Get returns one Heartbeat.
+func (s *Service) Get(ctx context.Context, organizationID, id uuid.UUID) (Heartbeat, error) {
+	h, err := sqlcgen.New(s.pool).GetHeartbeat(ctx, sqlcgen.GetHeartbeatParams{OrganizationID: organizationID, ID: id})
+	if db.IsNoRows(err) {
+		return Heartbeat{}, ErrNotFound
+	}
+	if err != nil {
+		return Heartbeat{}, fmt.Errorf("find the Heartbeat: %w", err)
+	}
+	return h, nil
 }
 
 // List returns one page of the Heartbeats.
@@ -182,19 +213,23 @@ func (s *Service) Update(ctx context.Context, organizationID, id uuid.UUID, c Ch
 	return row, removed, err
 }
 
-// ReplaceToken makes a new ping address and ends the old one.
-func (s *Service) ReplaceToken(ctx context.Context, organizationID, id uuid.UUID) (Heartbeat, string, error) {
-	value := token.New(token.PrefixPing)
+// ReplaceToken stores the secret of a new ping address and ends the old one.
+func (s *Service) ReplaceToken(ctx context.Context, organizationID, id uuid.UUID, value secret.String) (Heartbeat, error) {
+	now := s.now()
 	row, err := sqlcgen.New(s.pool).ReplaceHeartbeatToken(ctx, sqlcgen.ReplaceHeartbeatTokenParams{
-		OrganizationID: organizationID, ID: id, TokenHash: token.Hash(value),
+		OrganizationID: organizationID, ID: id, TokenHash: token.Hash(value.Reveal()), Now: &now,
 	})
 	if db.IsNoRows(err) {
-		return Heartbeat{}, "", ErrNotFound
+		// No row changed: there is no such Heartbeat, or it has this secret already.
+		if _, err := s.Get(ctx, organizationID, id); err != nil {
+			return Heartbeat{}, err
+		}
+		return Heartbeat{}, setup.ErrSecretUsed
 	}
 	if err != nil {
-		return Heartbeat{}, "", fmt.Errorf("replace the token: %w", err)
+		return Heartbeat{}, fmt.Errorf("replace the token: %w", setup.SecretError(err))
 	}
-	return row, value, nil
+	return row, nil
 }
 
 // Delete ends the ping address and an open alert. The history stays. The number is the ended alerts.

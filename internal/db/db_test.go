@@ -4,6 +4,7 @@ package db_test
 
 import (
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	ai "github.com/ostendorf-cloud/ai-go"
@@ -236,6 +238,173 @@ func TestModelSettingsUpgrade(t *testing.T) {
 	}
 }
 
+// The scope manage and the times of renewed secrets survive a way back to the version before, in which
+// a manage token does not work.
+func TestManageTokensUpgrade(t *testing.T) {
+	t.Parallel()
+	const version = 20261228234858
+	ctx := t.Context()
+	conn, err := sql.Open("pgx", dbtest.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate := func(up bool) {
+		t.Helper()
+		if _, err := p.ApplyVersion(ctx, version, up); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// dump is the data of the four tables, without a column that only the new version has.
+	dump := func(drop string) []string {
+		t.Helper()
+		var out []string
+		for _, table := range []string{"api_tokens", "sources", "heartbeats", "channels"} {
+			var data string
+			if err := conn.QueryRowContext(ctx, "SELECT coalesce(jsonb_agg(to_jsonb(x) - $1::text ORDER BY id), '[]')::text FROM "+table+" x", drop).Scan(&data); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, table+" "+data)
+		}
+		return out
+	}
+	value := func(query string, args ...any) string {
+		t.Helper()
+		var out sql.NullString
+		if err := conn.QueryRowContext(ctx, query, args...).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String
+	}
+	id := func() uuid.UUID { return uuid.Must(uuid.NewV7()) }
+	org := id()
+	exec("INSERT INTO organizations (id,name) VALUES ($1,'Test')", org)
+	insertToken := func(scope string, revoked bool) (uuid.UUID, error) {
+		token := id()
+		_, err := conn.ExecContext(ctx, `INSERT INTO api_tokens (id,organization_id,name,token_hash,scope,last_used_at,revoked_at)
+			VALUES ($1,$2,$3,$4,$3,now(),CASE WHEN $5 THEN now() END)`, token, org, scope, token[:], revoked)
+		return token, err
+	}
+	mustToken := func(scope string, revoked bool) uuid.UUID {
+		t.Helper()
+		token, err := insertToken(scope, revoked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	entry := func(table string, deleted bool) uuid.UUID {
+		t.Helper()
+		row := id()
+		columns, values := "kind,token_hash", "'alertmanager',$3"
+		switch table {
+		case "heartbeats":
+			columns, values = "interval_seconds,grace_seconds,token_hash", "60,60,$3"
+		case "channels":
+			columns, values = "kind,chat_id,language,key_id,bot_token", "'telegram','1','en-US','key',$3"
+		}
+		exec("INSERT INTO "+table+" (id,organization_id,name,deleted_at,"+columns+") VALUES ($1,$2,'Test',CASE WHEN $4 THEN now() END,"+values+")", row, org, row[:], deleted)
+		return row
+	}
+	mustToken("read", false)
+	mustToken("judge", true)
+	if _, err := insertToken("manage", false); err == nil {
+		t.Fatal("the version before knows the scope manage")
+	}
+	live, gone := map[string]uuid.UUID{}, map[string]uuid.UUID{}
+	tables := []string{"sources", "heartbeats", "channels"}
+	for _, table := range tables {
+		live[table], gone[table] = entry(table, false), entry(table, true)
+	}
+	old := dump("secret_renewed_at")
+	oldSchema := schema(t, conn)
+
+	migrate(true)
+	for _, table := range []string{"sources", "heartbeats"} {
+		if got := value("SELECT convert_from(token_hash,'UTF8') FROM "+table+" WHERE id=$1", gone[table]); got != "deleted:"+gone[table].String() {
+			t.Errorf("the hash of a deleted row of %s is %q", table, got)
+		}
+		// The hash of the deleted row is free, the one of the live row is not.
+		hash := gone[table]
+		exec("UPDATE "+table+" SET token_hash=$1 WHERE id=$2", hash[:], live[table])
+		hash = live[table]
+		exec("UPDATE "+table+" SET token_hash=$1 WHERE id=$2", hash[:], live[table])
+		if got := value("SELECT secret_renewed_at::text FROM "+table+" WHERE id=$1", live[table]); got != "" {
+			t.Errorf("an old row of %s was renewed at %s", table, got)
+		}
+	}
+	if got := value("SELECT encode(bot_token,'hex') FROM channels WHERE id=$1", live["channels"]); got != strings.ReplaceAll(live["channels"].String(), "-", "") {
+		t.Errorf("the bot token changed: %s", got)
+	}
+	upgraded := dump("secret_renewed_at")
+	if diff := cmp.Diff(old[0], upgraded[0]); diff != "" {
+		t.Errorf("the upgrade changed the tokens: %s", diff)
+	}
+	if diff := cmp.Diff(old[3], upgraded[3]); diff != "" {
+		t.Errorf("the upgrade changed the channels: %s", diff)
+	}
+	if _, err := insertToken("admin", false); err == nil {
+		t.Error("an unknown scope is accepted")
+	}
+
+	active, revoked := mustToken("manage", false), mustToken("manage", true)
+	second := map[string]uuid.UUID{}
+	for _, table := range tables {
+		second[table] = entry(table, false)
+		exec("UPDATE "+table+" SET secret_renewed_at=now() WHERE id IN ($1,$2)", live[table], second[table])
+	}
+	renewed, newSchema := dump(""), schema(t, conn)
+	migrate(false)
+	if diff := cmp.Diff(oldSchema, schema(t, conn)); diff != "" {
+		t.Errorf("down does not restore the schema: %s", diff)
+	}
+	if got := value("SELECT string_agg(scope,',' ORDER BY id) FROM api_tokens"); got != "read,judge" {
+		t.Errorf("scopes after down = %s", got)
+	}
+	migrate(true)
+	if diff := cmp.Diff(renewed, dump("")); diff != "" {
+		t.Errorf("down and up change the data: %s", diff)
+	}
+	if diff := cmp.Diff(newSchema, schema(t, conn)); diff != "" {
+		t.Errorf("up again differs: %s", diff)
+	}
+	if got := value("SELECT string_agg(id::text,',' ORDER BY id) FROM api_tokens WHERE scope='manage' AND (revoked_at IS NULL)=(id=$1)", active); got != active.String()+","+revoked.String() {
+		t.Errorf("manage tokens after up = %s", got)
+	}
+	if got := value("SELECT to_regnamespace('manage_rollback')::text"); got != "" {
+		t.Error("the archive is still there")
+	}
+
+	// The version before replaces one secret of each kind, so the archived time no longer counts.
+	migrate(false)
+	other := id()
+	exec("UPDATE sources SET token_hash=$1 WHERE id=$2", other[:], live["sources"])
+	exec("UPDATE heartbeats SET token_hash=$1 WHERE id=$2", other[:], live["heartbeats"])
+	exec("UPDATE channels SET bot_token=$1 WHERE id=$2", other[:], live["channels"])
+	migrate(true)
+	for _, table := range tables {
+		if got := value("SELECT secret_renewed_at::text FROM "+table+" WHERE id=$1", live[table]); got != "" {
+			t.Errorf("%s: a replaced secret has the time %s", table, got)
+		}
+		if got := value("SELECT secret_renewed_at::text FROM "+table+" WHERE id=$1", second[table]); got == "" {
+			t.Errorf("%s: an unchanged secret lost its time", table)
+		}
+	}
+}
+
 func TestInstallRuntime(t *testing.T) {
 	ctx := t.Context()
 	url := dbtest.NewForRoles(t)
@@ -311,6 +480,32 @@ func TestInstallRuntime(t *testing.T) {
 	}
 	if err := conn.QueryRow(ctx, "SELECT count(*) FROM ai_models WHERE sealed_key='opaque'").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("restored %d models, err %v", n, err)
+	}
+	// The way back keeps manage tokens in an archive that the runtime login cannot read.
+	files, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = files.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, files, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.ApplyVersion(ctx, 20261228234858, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"api_tokens", "sources", "heartbeats", "channels"} {
+		_, err := conn.Exec(ctx, "SELECT 1 FROM manage_rollback."+table)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Errorf("the runtime login reads the archived %s: %v", table, err)
+		}
+	}
+	if err := install(role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "SELECT secret_renewed_at FROM sources"); err != nil {
+		t.Error(err)
 	}
 	exec("ALTER TABLE organizations OWNER TO " + role)
 	if err := install(role); err == nil {

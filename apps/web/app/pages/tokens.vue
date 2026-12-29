@@ -19,11 +19,14 @@ const creating = ref(false)
 const name = ref('')
 const scope = ref<Token['scope']>('read')
 const scopes = computed(() =>
-  (['read', 'judge'] as const).map((value) => ({ value, label: t(`tokens.scope.${value}`) })),
+  (['read', 'judge', 'manage'] as const).map((value) => ({ value, label: t(`tokens.scope.${value}`) })),
 )
 const nameError = ref<string>()
 const failure = ref<unknown>(null)
 const secret = ref<TokenSecret | null>(null)
+const exampleLabel = computed(() =>
+  secret.value?.token.scope === 'manage' ? t('tokens.secret.manageExample') : t('tokens.secret.example'),
+)
 
 function create() {
   name.value = ''
@@ -150,8 +153,10 @@ const secretOpen = computed({
         <template v-if="secret">
           <CopyBlock :label="t('tokens.secret.value')" :value="secret.value" />
           <CopyBlock
-            :label="t('tokens.secret.example')"
-            :value="curlExample($settings.api_url, session.organization?.id ?? '', secret.value)"
+            :label="exampleLabel"
+            :value="
+              curlExample($settings.api_url, session.organization?.id ?? '', secret.value, secret.token.scope)
+            "
           />
         </template>
       </SecretDialog>
