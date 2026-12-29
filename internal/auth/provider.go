@@ -338,15 +338,34 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 }
 
 type idClaims struct {
-	Email string `json:"email"`
+	Email string
 	// Some providers send the flag as text.
-	EmailVerified any     `json:"email_verified"`
-	Name          string  `json:"name"`
-	Party         *string `json:"azp"`
-	AuthTime      int64   `json:"auth_time"`
+	EmailVerified any
+	Name          string
+	Party         *string
+	AuthTime      int64
 
 	verified        bool
 	issuer, subject string
+}
+
+// UnmarshalJSON takes only claims with the exact name. A struct with tags would also accept
+// Email_Verified, which is another claim.
+func (c *idClaims) UnmarshalJSON(raw []byte) error {
+	var claims map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &claims); err != nil {
+		return err
+	}
+	for name, field := range map[string]any{
+		"email": &c.Email, "email_verified": &c.EmailVerified, "name": &c.Name, "azp": &c.Party, "auth_time": &c.AuthTime,
+	} {
+		if value, ok := claims[name]; ok {
+			if err := json.Unmarshal(value, field); err != nil {
+				return fmt.Errorf("read the claim %s: %w", name, err)
+			}
+		}
+	}
+	return nil
 }
 
 // exchange trades the code for the ID token and checks it: signature, issuer, audience, expiry, nonce

@@ -60,6 +60,9 @@ func TestSignInRefusals(t *testing.T) {
 	blankSubject["sub"] = " \t"
 	noFlag := claims(ada)
 	delete(noFlag, "email_verified")
+	otherFlag := claims(ada)
+	delete(otherFlag, "email_verified")
+	otherFlag["Email_Verified"] = true
 	// What the outcome is for the page, once the browser is back from the provider.
 	const refused, failed, stale = "oidc_refused", "oidc_failed", "oidc_stale"
 	tests := []struct {
@@ -71,6 +74,7 @@ func TestSignInRefusals(t *testing.T) {
 		{"an address off the list", claims("mallory@example.com"), nil, refused},
 		{"an unverified address", unverified, nil, refused},
 		{"no word about the address", noFlag, nil, refused},
+		{"a claim with a similar name", otherFlag, nil, refused},
 		{"a wrong nonce", badNonce, nil, failed},
 		{"no subject", noSubject, nil, failed},
 		{"a blank subject", blankSubject, nil, failed},
