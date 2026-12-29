@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { expect, expectAccessible, signIn, test } from './fixtures.ts'
+import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.describe('channels and tokens', () => {
   test.use({ allowStatuses: [401, 502] })
@@ -11,6 +11,7 @@ test.describe('channels and tokens', () => {
 
   test('a channel that Telegram refuses says so', async ({ page }) => {
     await page.goto('/en-US/notifications')
+    await expect(page).toHaveURL(/settings\?tab=channels$/)
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Send test message On call' }).click()
     await expect(page.getByText('Telegram did not accept the message.')).toBeVisible()
@@ -18,6 +19,7 @@ test.describe('channels and tokens', () => {
 
   test('a new token is shown once and can be revoked', async ({ page }) => {
     await page.goto('/en-US/tokens')
+    await expect(page).toHaveURL(/settings\?tab=tokens$/)
     await page.getByRole('button', { name: 'Create token' }).click()
     await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Script')
     const access = page.getByRole('dialog').getByRole('combobox', { name: 'Access' })
@@ -90,10 +92,13 @@ test.describe('organization model', () => {
   })
   test('test, save and consent are separate', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     await page.getByLabel('Processing country').fill('DE')
     await page.getByLabel('Provider URL').fill('https://model.example.org/v1')
     await page.getByLabel('Model name').fill('sample')
+    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await page.getByRole('link', { name: 'AI', exact: true }).click()
+    await expect(page.getByLabel('Model name')).toHaveValue('sample')
     const key = page.getByLabel('API key', { exact: true })
     await key.fill('example')
     await page.getByRole('button', { name: 'Test draft' }).press('Enter')
@@ -129,7 +134,7 @@ test.describe('organization model', () => {
         },
       }),
     )
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     const sorting = page.getByRole('region', { name: 'Alert sorting' })
     await expect(sorting).toContainText('model.example.org · Processing country DE')
     await expect(sorting).toContainText('Sorting is on.')
@@ -138,7 +143,7 @@ test.describe('organization model', () => {
     await expectAccessible(page)
   })
   test('German model settings', async ({ page }) => {
-    await page.goto('/de-DE/settings')
+    await page.goto('/de-DE/settings?tab=ai')
     await expect(page.getByRole('heading', { name: 'Alerts sortieren' })).toBeVisible()
     await expectAccessible(page)
   })
@@ -147,7 +152,28 @@ test.describe('organization model', () => {
 test('model settings recover from a failed read', async ({ context, page }) => {
   await signIn(context)
   await page.route('**/model-settings', (route) => route.fulfill({ json: null }), { times: 1 })
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=ai')
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('heading', { name: 'Alert sorting' })).toBeVisible()
+})
+
+test('settings tabs keep their forms and close dialogs on Back', async ({ context, page }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/en-US/settings')
+  const tabs = page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link')
+  await expect(tabs).toHaveText(['General', 'Notifications', 'API tokens', 'AI'])
+  await expect(page.getByRole('main')).toContainText('Alex Example')
+  for (const tab of ['General', 'AI', 'Notifications', 'API tokens']) {
+    await page.getByRole('link', { name: tab, exact: true }).click()
+    await expect(page.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page')
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+  }
+  await page.getByRole('button', { name: 'Create token' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goto('/de-DE/tokens?keep=yes#old')
+  await expect(page).toHaveURL(/de-DE\/settings\?keep=yes&tab=tokens$/)
 })

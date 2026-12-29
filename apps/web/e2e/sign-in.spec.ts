@@ -197,7 +197,7 @@ test.describe('account', () => {
     await dialog(page).getByRole('checkbox').check()
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
     await expect(page.getByText('check the list again')).toBeVisible()
-    await page.getByRole('button', { name: 'Go back' }).click()
+    await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/en-US\/settings$/)
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(page.getByRole('list', { name: 'Organizations you leave' })).toContainText(
