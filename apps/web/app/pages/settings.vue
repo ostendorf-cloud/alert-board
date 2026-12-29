@@ -1,29 +1,18 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { settingsLabels, type SettingsGroup } from '#ui/settings'
-import { Download } from '@lucide/vue'
 
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const { languages, language } = useAppearance()
 const labels = computed(() => settingsLabels[locale.value])
 const groups = computed<SettingsGroup[]>(() => [
-  { id: 'general', label: labels.value.general, cards: ['account', 'appearance'] },
+  { id: 'general', label: labels.value.general, cards: ['account', 'appearance', 'delete'] },
   { id: 'channels', label: t('channels.title'), cards: ['delivery'] },
   { id: 'tokens', label: t('tokens.title'), cards: ['access'] },
   { id: 'ai', label: labels.value.ai, cards: session.organization ? ['model'] : [] },
 ])
 useHead({ title: () => t('nav.settings') })
-const notify = useNotify()
-const exportAccount = useExportAccount()
-
-async function save() {
-  try {
-    await exportAccount.mutateAsync()
-  } catch (error) {
-    notify.failure(error)
-  }
-}
 </script>
 
 <template>
@@ -51,23 +40,14 @@ async function save() {
             <h3 id="account-export" class="font-medium">{{ t('settings.account.export.title') }}</h3>
             <p class="text-sm text-muted-foreground">{{ t('settings.account.export.text') }}</p>
             <div>
-              <UiButton
-                variant="outline"
-                class="max-md:h-11"
-                :disabled="exportAccount.isLoading.value"
-                @click="save"
-              >
-                <Download aria-hidden="true" />
-                {{ t('settings.account.export.action') }}
-              </UiButton>
+              <AccountExport />
             </div>
-          </section>
-        </div></CustomSettingsAccount
-      ></template
-    >
+          </section></div></CustomSettingsAccount
+    ></template>
     <template #appearance
       ><CustomSettingsAppearance v-model:locale="language" :labels="labels" :locales="languages"
     /></template>
+    <template #delete><div id="account-danger" /></template>
     <template #delivery="{ active }"><SettingsChannels :active="active" /></template>
     <template #access="{ active }"><SettingsTokens :active="active" /></template>
     <template #model

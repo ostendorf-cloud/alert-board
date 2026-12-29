@@ -58,4 +58,22 @@ describe('withConfirmedDeletion', () => {
     expect(response.status).toBe(409)
     expect(refused).toHaveBeenCalledOnce()
   })
+
+  it('leaves mail links and withdrawal outside the organization proof', async () => {
+    const confirmed = vi.fn(() => ['one'])
+    const refused = vi.fn()
+    const send = vi.fn(
+      async (request: Request) => new Response(null, { status: request.method === 'DELETE' ? 204 : 202 }),
+    )
+    const wrapped = withConfirmedDeletion({ ...config, fetch: send }, confirmed, refused)
+    for (const request of [
+      new Request(deletion, { method: 'DELETE' }),
+      new Request('https://board.example.com/v1/account-deletions/confirm', { method: 'POST', body: '{}' }),
+    ]) {
+      await wrapped.fetch!(request)
+      expect(send).toHaveBeenLastCalledWith(request)
+    }
+    expect(confirmed).not.toHaveBeenCalled()
+    expect(refused).not.toHaveBeenCalled()
+  })
 })

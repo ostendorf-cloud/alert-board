@@ -599,14 +599,14 @@
       "open": "In einer Authenticator-App auf diesem Gerät öffnen"
     },
     "delete": {
-      "text": "Mit dem Konto löschst du dein Profil, deine Anmeldungen und deine persönlichen Schlüssel. Welche Organisationen dabei gelöscht werden, siehst du, bevor etwas passiert.",
-      "gone": "Diese Organisationen haben außer dir keinen Owner. Sie werden mit ihren Quellen, Alerts, Heartbeats, Kanälen und Tokens gelöscht:",
-      "goneLabel": "Organisationen, die gelöscht werden",
-      "members": "{count} weitere Person verliert den Zugriff. | {count} weitere Personen verlieren den Zugriff.",
-      "left": "Diese Organisationen verlässt du. Ihre Daten bleiben den anderen Ownern erhalten:",
-      "leftLabel": "Organisationen, die du verlässt",
-      "confirm": "Ich habe die Liste gelesen und will mein Konto endgültig löschen.",
-      "missing": "Prüfe die Liste und setze den Haken, bevor du das Konto löschst."
+      "gone": "Mit deinem Konto werden diese Organisationen gelöscht: {names}.",
+      "stay": "Du verlässt diese Organisationen: {names}.",
+      "blocked": "Nur du bist noch Eigentümer von {names}. Bitte den Betreiber, zuerst ein anderes Mitglied zum Eigentümer zu machen.",
+      "owner": "Du bist der letzte Eigentümer einer Organisation mit weiteren Mitgliedern. Bitte den Betreiber, zuerst ein anderes Mitglied zum Eigentümer zu machen.",
+      "changed": "Deine Organisationen haben sich geändert. Prüfe die Liste noch einmal und beantrage die Löschung in den Einstellungen erneut.",
+      "address": "Bestätige zuerst deine E-Mail-Adresse, damit du die Löschung beantragen kannst.",
+      "consequences": "Mit deinem Konto werden dein Profil und Bild, deine Anmeldungen, Sitzungen, persönlichen Schlüssel und Mitgliedschaften gelöscht. Bei Organisationen ohne weitere aktive Mitglieder entfallen auch Quellen, Alerts, Heartbeats, Kanäle, Tokens, Modelleinstellungen, wartende Nachrichten und Links zu Issues. Organisationen mit anderen Eigentümern bleiben bei ihnen. Bereits verschickte Nachrichten bei Telegram und Issues bei GitHub bleiben dort erhalten. Die GitHub App gehört zur Installation und bleibt verbunden. Sicherungen bleiben bis zum Ablauf ihrer Frist erhalten. Die Konto-ID und die Zeitpunkte der Löschung bleiben als Nachweis. Widerrufe Bot-Tokens bei Telegram und Schlüssel beim Modellanbieter, weil sie dort weiterhin gültig sind.",
+      "invalid": "Der Link ist nicht mehr gültig. Fordere in den Einstellungen eine neue E-Mail an."
     },
     "accepted": "Dein Konto ist gelöscht. Du kannst dich damit nicht mehr anmelden, und in wenigen Minuten sind auch die Daten entfernt.",
     "labels": {
@@ -694,7 +694,7 @@
       "conflict": "Das passt nicht zum aktuellen Stand. Eine Möglichkeit zur Anmeldung muss bleiben, und mehr als 20 Schlüssel sind nicht möglich. Wenn du das Konto löschst, prüfe die Liste noch einmal.",
       "large": "Die Datei ist zu groß.",
       "media": "Dieses Format wird nicht unterstützt.",
-      "limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
+      "limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut. War die Warteschlange für E-Mails voll, können beide Links zur Löschung ungültig sein. Fordere einen neuen Link an.",
       "internal": "Der Server meldet einen Fehler. Versuche es gleich noch einmal.",
       "stale": "Diese Anmeldung ist abgelaufen. Starte sie noch einmal.",
       "failed": "Der Anbieter hat die Anmeldung nicht abgeschlossen. Versuche es in ein paar Minuten erneut.",

@@ -68,7 +68,7 @@ const revokeOpen = computed({
   },
 })
 const secretOpen = computed({
-  get: () => secret.value !== null,
+  get: () => props.active && secret.value !== null,
   set: (open) => {
     if (!open) secret.value = null
   },

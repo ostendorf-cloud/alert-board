@@ -11,39 +11,73 @@ const labels = useAccountLabels()
 const session = useSessionStore()
 const { $accounts } = useNuxtApp()
 
-const confirmed = ref(false)
-const problem = ref('')
-const actions = { confirmationMail: false }
+const signedIn = ref(false)
+const impact = useDeletionImpactQuery(signedIn)
+const address = computed(() => impact.data.value?.address_confirmation_required === true)
+const organizations = computed(() => impact.data.value?.organizations ?? [])
+const names = (items: typeof organizations.value) =>
+  new Intl.ListFormat(locale.value).format(items.map((o) => o.name))
+const blocked = computed(() => {
+  if (impact.error.value) return t(errorMessageKey(impact.error.value))
+  if (!impact.data.value) return labels.value.pending
+  const owners = organizations.value.filter((o) => o.blocking)
+  if (owners.length) return t('accounts.delete.blocked', { names: names(owners) })
+  if (address.value) return t('accounts.delete.address')
+  return undefined
+})
+const consequences = computed(() => {
+  const gone = organizations.value.filter((o) => o.deleted)
+  const stay = organizations.value.filter((o) => !o.deleted)
+  return [
+    gone.length ? t('accounts.delete.gone', { names: names(gone) }) : '',
+    stay.length ? t('accounts.delete.stay', { names: names(stay) }) : '',
+    t('accounts.delete.consequences'),
+  ]
+    .filter(Boolean)
+    .join(' ')
+})
+let shown: string[] = []
 const config = withConfirmedDeletion(
   props.mode === 'sign-in' ? { ...$accounts, returnTo: localePath('/') } : $accounts,
-  () => gone.value,
+  () => shown,
   () => {
-    confirmed.value = false
     void impact.refetch()
   },
 )
 const state = useAccounts(
   config,
   () => labels.value,
-  () => actions,
+  () => ({ confirmationMail: address.value }),
   undefined,
   props.handoff,
+  () => locale.value,
 )
 const deleting = computed(() => state.selected?.action === 'deletion')
-const impact = useDeletionImpactQuery(deleting)
-const organizations = computed(() => impact.data.value ?? [])
-const gone = computed(() => organizations.value.filter((o) => o.deleted).map((o) => o.id))
-// A yes counts for the list that was on the screen.
 watch(
-  () => gone.value.join(),
-  () => (confirmed.value = false),
+  () => state.snapshot?.account,
+  (account) => {
+    signedIn.value = !!account && props.mode !== 'sign-in'
+  },
 )
-watch(deleting, (now) => {
-  confirmed.value = false
-  problem.value = ''
-  if (now) void impact.refetch()
-})
-
+// The proof can take time. Send the set shown when the person submitted the dialog.
+watch(
+  () => state.pending,
+  (pending) => {
+    if (pending && deleting.value) {
+      shown = organizations.value.filter((o) => o.deleted).map((o) => o.id)
+      keepLanguage()
+    }
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => state.message,
+  (message) => {
+    if (message === labels.value.accepted) session.deleted = true
+  },
+  { flush: 'sync' },
+)
+const confirmation = computed(() => state.choices.filter((c) => c.action === 'sendMail'))
 const methods = computed(() => state.snapshot?.methods)
 const ofKeys = (c: Command) => c.action === 'create_api_key' || c.action === 'revoke'
 const visible = computed(() =>
@@ -64,10 +98,11 @@ function linkProvider(id: string) {
   if (command) state.choose(command)
 }
 const security = computed(() =>
-  visible.value.filter((c) => !ofKeys(c) && c.action !== 'deletion' && c.action !== 'link_oidc'),
+  visible.value.filter(
+    (c) => !ofKeys(c) && c.action !== 'sendMail' && c.action !== 'deletion' && c.action !== 'link_oidc',
+  ),
 )
 const keys = computed(() => visible.value.filter(ofKeys))
-const deletion = computed(() => visible.value.filter((c) => c.action === 'deletion'))
 const secret = computed(() => state.result.secret)
 const codes = computed(() => state.result.codes?.join('\n'))
 
@@ -117,20 +152,10 @@ function choose(command: Command) {
 const leaving = computed(() => state.selected?.action === 'provider' && state.pending)
 
 function submit(values: Parameters<typeof state.submit>[0], method: string) {
-  problem.value = ''
-  // A proof at the provider leaves the page. The yes belongs to the request after it.
-  const proving = !state.verified && method.startsWith('provider:')
-  const last = deleting.value && !proving
-  if (last && (!impact.data.value || !confirmed.value)) {
-    problem.value = t('accounts.delete.missing')
-    return
-  }
   // A personal key can only read.
   const sent = state.selected?.action === 'create_api_key' ? { ...values, scope: 'read' } : values
   keepLanguage()
-  void state.submit(sent, method).then(() => {
-    if (last) session.deleted = state.message === labels.value.accepted
-  })
+  void state.submit(sent, method)
 }
 
 const trigger = ref<HTMLElement>()
@@ -215,19 +240,35 @@ function keepValue(event: Event) {
           @choose="state.choose"
         />
       </section>
-      <section class="grid min-w-0 gap-3" aria-labelledby="account-deletion">
-        <h3 id="account-deletion" class="font-medium">{{ labels.deletion }}</h3>
-        <p class="text-sm text-muted-foreground">{{ t('accounts.delete.text') }}</p>
+    </template>
+    <Teleport
+      v-if="mode !== 'sign-in' && state.snapshot?.account"
+      defer
+      to="#account-danger"
+      :disabled="mode === 'return'"
+    >
+      <div class="grid gap-3">
+        <CustomAccountDeletion
+          :state="state"
+          :labels="labels"
+          :locale="locale"
+          :blocked="blocked"
+          :consequences="consequences"
+        >
+          <template #export><AccountExport /></template>
+        </CustomAccountDeletion>
         <CustomAccountActions
-          :commands="deletion"
+          v-if="address && confirmation.length"
+          :commands="confirmation"
           :labels="labels"
           :pending="state.pending"
           @choose="state.choose"
         />
-      </section>
-    </template>
+        <UiButton v-if="impact.error.value" @click="impact.refetch()">{{ labels.retry }}</UiButton>
+      </div>
+    </Teleport>
     <UiDialog
-      :open="Boolean((state.selected && !leaving) || secret || codes)"
+      :open="Boolean((state.selected && !deleting && !leaving) || secret || codes)"
       @update:open="!$event && state.dismiss()"
     >
       <CustomDialogContent
@@ -238,17 +279,6 @@ function keepValue(event: Event) {
       >
         <template v-if="state.selected">
           <TotpSetup v-if="state.result.setup" :uri="state.result.setup" />
-          <template v-if="deleting">
-            <p v-if="impact.error.value" role="alert" class="text-sm">
-              {{ t(errorMessageKey(impact.error.value)) }}
-            </p>
-            <DeletionImpact
-              v-else-if="impact.data.value"
-              v-model="confirmed"
-              :organizations="organizations"
-            />
-            <p v-if="problem" role="alert" class="text-sm">{{ problem }}</p>
-          </template>
           <CustomAccountForm
             :key="state.selected.action"
             :command="state.selected"

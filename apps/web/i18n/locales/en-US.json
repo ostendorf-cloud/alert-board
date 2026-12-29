@@ -599,14 +599,14 @@
       "open": "Open in an authenticator app on this device"
     },
     "delete": {
-      "text": "Delete your account with your profile, your sign-ins and your personal keys. Before anything is deleted, you see which organizations go with it.",
-      "gone": "You are the only owner of these organizations. They are deleted with their sources, alerts, Heartbeats, channels and tokens:",
-      "goneLabel": "Deleted organizations",
-      "members": "{count} other person loses access. | {count} other people lose access.",
-      "left": "You leave these organizations. Their data stays with the other owners:",
-      "leftLabel": "Organizations you leave",
-      "confirm": "I have read this list and want to delete my account for good.",
-      "missing": "Check the list and tick the box before you delete the account."
+      "gone": "These organizations will be deleted with your account: {names}.",
+      "stay": "You leave these organizations: {names}.",
+      "blocked": "You are the last owner of {names}. Ask the operator to make another member an owner first.",
+      "owner": "You are the last owner of an organization with other members. Ask the operator to make another member an owner first.",
+      "changed": "Your organizations changed. Check the list again and request deletion in Settings.",
+      "address": "Confirm your email address before requesting deletion.",
+      "consequences": "Deletion removes your profile and picture, sign-ins, sessions, personal keys and memberships. Organizations without other active members lose their sources, alerts, Heartbeats, channels, tokens, model settings, queued messages and issue links. Organizations with other owners stay with them. Telegram messages and GitHub issues already sent stay at those services. The GitHub App belongs to the installation and stays connected. Backups remain until they expire. Your account ID and deletion times remain as proof. Revoke bot tokens at Telegram and model keys at the provider. Removing them here leaves them valid there.",
+      "invalid": "This link no longer works. Request another email in Settings."
     },
     "accepted": "Your account is deleted. You cannot sign in with it anymore, and its data is removed within minutes.",
     "labels": {
@@ -694,7 +694,7 @@
       "conflict": "This does not fit the current state. Your last way to sign in has to stay, and a person can have 20 keys. When you delete the account, check the list again.",
       "large": "The file is too large.",
       "media": "This format is not supported.",
-      "limited": "Too many attempts. Wait a few minutes, then try again.",
+      "limited": "Too many attempts. Wait a few minutes, then try again. If the mail queue was full, both deletion links may be invalid. Request a new link.",
       "internal": "The server reported an error. Try again in a moment.",
       "stale": "This sign-in has expired. Start again.",
       "failed": "The provider did not finish the sign-in. Try again in a few minutes.",
