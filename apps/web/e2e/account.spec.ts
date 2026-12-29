@@ -121,7 +121,7 @@ test.describe('organization model', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
     await expect(page.getByText('Sorting is off.')).toBeVisible()
   })
-  test('draft actions require a manual country and a valid address', async ({ page }) => {
+  test('draft actions require a manual country and valid model fields', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.emulateMedia({ colorScheme: 'dark' })
     const endpoint = 'https://model.example.org/v1'
@@ -154,7 +154,8 @@ test.describe('organization model', () => {
     await expect(country).toHaveValue('')
     await address.fill(endpoint)
     await expect(country).toHaveValue('')
-    await page.getByLabel('Model name').fill('sample')
+    const modelName = page.getByLabel('Model name')
+    await modelName.fill('sample')
     const key = page.getByLabel('API key', { exact: true })
     await key.fill('test-credential')
     const testDraft = page.getByRole('button', { name: 'Test draft' })
@@ -175,7 +176,11 @@ test.describe('organization model', () => {
     await address.pressSequentially(endpoint)
     await expect(country).toHaveValue('FR')
 
-    for (const invalid of ['https://model.example.org/%ZZ', endpoint + '/' + 'é'.repeat(1024)]) {
+    for (const invalid of [
+      'https://model.example.org/%ZZ',
+      'https://%65xample.org/v1',
+      endpoint + '/' + 'é'.repeat(1024),
+    ]) {
       await address.fill(invalid)
       await key.fill('test-credential')
       for (const action of [testDraft, saveModel]) {
@@ -188,9 +193,18 @@ test.describe('organization model', () => {
       }
     }
 
-    await address.fill(endpoint)
+    await address.fill(endpoint + '/model%20gateway')
     await expect(country).toHaveValue('FR')
     await key.fill('test-credential')
+    await modelName.fill('\u0085')
+    for (const action of [testDraft, saveModel]) {
+      await action.press('Enter')
+      await expect(modelName).toBeFocused()
+      await expect(modelName).toHaveAccessibleDescription('Enter a model name of up to 256 bytes.')
+      expect(writes).toBe(0)
+    }
+
+    await modelName.fill('sample')
     await expectNoSidewaysScroll(page)
     await testDraft.press('Enter')
     const result = page.getByRole('region', { name: 'Alert sorting' }).getByRole('status')

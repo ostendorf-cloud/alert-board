@@ -39,7 +39,7 @@ function providerURL(value: string) {
     utf8.encode(value).length > 2048 ||
     /%(?![\da-f]{2})/i.test(value) ||
     !/^https:\/\/[^/]+(?:\/|$)/.test(value) ||
-    /^https:\/\/[^/]*(@|:(?:\/|$))/.test(value) ||
+    /^https:\/\/[^/]*([@%]|:(?:\/|$))/.test(value) ||
     /[\s?#\\]/.test(value) ||
     /\/(chat\/completions|messages)\/?$/.test(value) ||
     !URL.canParse(value)
@@ -51,11 +51,13 @@ function providerURL(value: string) {
 }
 
 const endpoint = computed(() => providerURL(draft.endpoint))
+// Use the same Unicode whitespace set as Go's strings.TrimSpace.
+const modelName = computed(() => draft.name.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''))
 const errors = computed(() => ({
   country: !countryCodes.has(country.value) && t('model.countryRequired'),
   endpoint: !endpoint.value && t('model.address'),
   name:
-    (!draft.name.trim() || utf8.encode(draft.name).length > 256 || draft.name.includes('\0')) &&
+    (!modelName.value || utf8.encode(draft.name).length > 256 || draft.name.includes('\0')) &&
     t('model.nameRequired'),
   key: key.value
     ? !/^[!-~]{1,8192}$/.test(key.value) && t('model.keyInvalid')
@@ -107,7 +109,7 @@ async function submit(check: boolean) {
     document.getElementById(`${id}-${invalid[0]}`)?.focus()
     return
   }
-  const model = { ...draft, name: draft.name.trim() }
+  const model = { ...draft, name: modelName.value }
   const entry: AiEntry = key.value ? { ...model, retain: false, key: key.value } : { ...model, retain: true }
   if (check) await test({ draft: modelEntry(entry, country.value) })
   else {
