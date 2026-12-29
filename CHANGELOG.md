@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.6.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+### Features
+
+- **api:** let API tokens manage the setup ([#37](https://github.com/ostendorf-cloud/alert-board/pull/37))
+
+### Bug Fixes
+
+- **docs:** follow the language switch and lead /en-US/ addresses to their page ([#35](https://github.com/ostendorf-cloud/alert-board/pull/35))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Breaking Changes
