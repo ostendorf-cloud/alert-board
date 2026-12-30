@@ -25,7 +25,7 @@
   "hero": {
     "eyebrow": "Ein Board, das du selbst betreibst",
     "title": "Ein Board für die Alerts von Alertmanager und Uptime Kuma",
-    "lead": "Alertmanager und Uptime Kuma melden ihre Alerts an {productName}. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Du bekommst eine Nachricht in Telegram, und mit einem API-Token lassen sich dieselben Alerts abfragen.",
+    "lead": "Alertmanager und Uptime Kuma melden ihre Alerts an {productName}. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Alerts liest du auf dem Board oder über die API. Nachrichten in Telegram kannst du zusätzlich einrichten.",
     "start": "Zur Helm-Anleitung",
     "source": "Quellcode ansehen",
     "screenshot": "{productName} mit Beispieldaten. Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben, und bei jedem siehst du, wann er begonnen hat und wann er zuletzt gesehen wurde."
@@ -47,11 +47,11 @@
     },
     "heartbeats": {
       "title": "Heartbeats",
-      "text": "Ein Dienst ruft regelmäßig eine Adresse auf, die nur für ihn gilt. Bleiben die Aufrufe länger als die Toleranz aus, entsteht ein kritischer Alert."
+      "text": "Ein Dienst ruft regelmäßig seine Ping-Adresse auf. Bleibt der nächste Aufruf über das Intervall und die Toleranz hinaus aus, öffnet Alert Board einen kritischen Alert."
     },
     "messages": {
       "title": "Telegram-Nachrichten",
-      "text": "Du bekommst eine Nachricht, sobald ein Alert auftritt oder behoben ist. Schaltet der Eigentümer die Sortierung ein, kommen nur die Alerts sofort, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht. Ein Mensch kann einen Alert stummschalten."
+      "text": "Wenn du für eine Quelle Benachrichtigungen einschaltest, bekommst du in Telegram eine Nachricht, sobald ein Alert aufgeht oder behoben ist. Ist die Sortierung an, kommen Alerts, die laut Modell warten können, in die tägliche Übersicht. Alerts von Heartbeats werden nicht sortiert. Du kannst jeden Alert stummschalten."
     },
     "api": {
       "title": "Eine API für dein Modell",
@@ -76,7 +76,7 @@
     },
     "read": {
       "title": "Board lesen",
-      "text": "Öffne die Web-App, warte auf die Nachricht in Telegram oder frage die Alerts mit einem API-Token ab."
+      "text": "Öffne die App oder frage die Alerts mit einem API-Token ab. Für Nachrichten in Telegram richtest du einen Kanal ein und schaltest für die Quelle die Benachrichtigungen ein."
     }
   },
   "hosting": {
