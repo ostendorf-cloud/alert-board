@@ -245,7 +245,7 @@
     },
     "notify": {
       "label": "Send notifications",
-      "hint": "Send a message to every channel when an alert of this source opens or resolves. If a model sorts the alerts, only those that need a person are sent at once.",
+      "hint": "Send a message to every channel when an alert of this source opens or resolves. With sorting on, alerts that can wait go into the daily summary. The usual message goes out if the model gives no judgment.",
       "on": "{name} now sends notifications.",
       "off": "{name} no longer sends notifications."
     },
@@ -353,7 +353,7 @@
   },
   "channels": {
     "title": "Notifications",
-    "text": "Telegram chats that get a message when an alert opens or resolves. If a model sorts the alerts, only those that need a person are sent at once, and the others arrive in a daily summary. Heartbeats always send. A silenced alert sends nothing. A source sends only when its switch Send notifications is on.",
+    "text": "These Telegram chats receive messages when alerts open or resolve. For alerts from a source, turn on Send notifications for that source. With sorting on, alerts that can wait go into the daily summary. Heartbeats and alerts without a judgment bypass sorting. You can silence any alert.",
     "summary": "Telegram chat {chat}, messages in {language}",
     "lastError": "A message failed {time}:",
     "empty": {
