@@ -11,7 +11,7 @@ const localePath = useLocalePath()
 const { setOpenMobile } = useSidebar()
 
 watch(
-  () => route.path,
+  () => route.fullPath,
   () => setOpenMobile(false),
 )
 

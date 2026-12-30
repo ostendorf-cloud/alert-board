@@ -285,6 +285,30 @@ test.describe('board', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sources' })).toBeVisible()
   })
 
+  test('closes the mobile sidebar when Board clears the filters', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/en-US/sources')
+    const toggle = page.getByRole('button', { name: 'Toggle the sidebar' })
+    const sidebar = page.getByRole('dialog', { name: 'Sidebar' })
+    const board = sidebar.getByRole('link', { name: 'Board' })
+
+    await toggle.press('Enter')
+    await board.press('Enter')
+    await expect(sidebar).toBeHidden()
+
+    const severity = page.getByLabel('Severity')
+    await severity.selectOption('warning')
+    await expect(page).toHaveURL(/severity=warning/)
+    await expect(page.getByRole('link', { name: /requests fail/ })).toHaveCount(0)
+
+    await toggle.press('Enter')
+    await board.press('Enter')
+    await expect(page).toHaveURL(/\/en-US\/?$/)
+    await expect(sidebar).toBeHidden()
+    await expect(severity).toHaveValue('')
+    await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
+  })
+
   test('fits a phone', async ({ page }) => {
     await phoneWithLongSource(page)
     await page.goto('/en-US')
