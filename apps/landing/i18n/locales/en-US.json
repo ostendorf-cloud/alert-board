@@ -25,7 +25,7 @@
   "hero": {
     "eyebrow": "A board you host yourself",
     "title": "One board for the alerts of Alertmanager and Uptime Kuma",
-    "lead": "Both push to {productName}. A Heartbeat opens an alert when a service stops calling. Telegram gets a message, and an API token reads the same alerts.",
+    "lead": "Both push to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
     "start": "Read the Helm guide",
     "source": "View the source",
     "screenshot": "{productName} with example data: open alerts grouped by source, critical ones first. Each alert shows when it started and when it was last seen."
@@ -47,11 +47,11 @@
     },
     "heartbeats": {
       "title": "Heartbeats",
-      "text": "A service calls its address regularly. When the calls stop for longer than the grace period, a critical alert opens."
+      "text": "A service calls its ping address regularly. When the next call misses the interval plus the grace period, Alert Board opens a critical alert."
     },
     "messages": {
       "title": "Telegram messages",
-      "text": "An alert that opens or resolves sends a message. When the owner enables sorting, only the alerts that need a person send at once, and the others arrive in a daily summary. Heartbeats always send. A person can silence an alert."
+      "text": "Turn on notifications for a source to get Telegram messages when its alerts open or resolve. With sorting on, the daily summary includes alerts the model says can wait. Heartbeats bypass sorting. You can silence any alert."
     },
     "api": {
       "title": "An API for your model",
@@ -76,7 +76,7 @@
     },
     "read": {
       "title": "Read the board",
-      "text": "Open the web app, wait for the Telegram message, or read the alerts with an API token."
+      "text": "Open the web app or read the alerts with an API token. To get messages in Telegram, set up a channel and turn on notifications for the source."
     }
   },
   "hosting": {

@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink } from '@lucide/vue'
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
+const boardQuery = computed(() => filterQuery(parseFilters(route.query)))
 const { dateTime, relative } = useFormat()
 const now = useNow()
 const notify = useNotify()
@@ -63,7 +64,7 @@ async function resolve() {
   <div class="flex flex-col gap-4">
     <div>
       <UiButton as-child variant="ghost" size="sm" class="-ml-2 max-md:h-11">
-        <NuxtLink :to="localePath('/')">
+        <NuxtLink :to="localePath({ path: '/', query: boardQuery })">
           <ArrowLeft aria-hidden="true" />
           {{ t('alert.back') }}
         </NuxtLink>

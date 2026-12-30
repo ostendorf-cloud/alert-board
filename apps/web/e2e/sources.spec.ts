@@ -39,6 +39,9 @@ test('keeps notifications off until a person switches them on', async ({ page })
   await page.goto('/en-US/sources')
   const notify = page.getByRole('switch', { name: 'Send notifications Cluster' })
   await expect(notify).not.toBeChecked()
+  await expect(notify).toHaveAccessibleDescription(
+    /The usual message goes out if the model gives no judgment/,
+  )
   await expectAccessible(page)
   await notify.click()
   await expect(notify).toBeChecked()

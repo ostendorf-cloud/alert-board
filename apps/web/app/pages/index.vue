@@ -12,6 +12,7 @@ useHead({ title: () => t('board.title') })
 
 // The filters live in the address, so a reload and a shared link show the same board.
 const filters = computed(() => parseFilters(route.query))
+const boardQuery = computed(() => filterQuery(filters.value))
 function change(part: Partial<BoardFilters>) {
   void router.replace({ query: filterQuery({ ...filters.value, ...part }) })
 }
@@ -160,7 +161,13 @@ const sourceOptions = computed(() => [
           </span>
         </h2>
         <ul class="divide-y overflow-hidden rounded-lg border bg-card">
-          <AlertRow v-for="alert in group.alerts" :key="alert.id" :alert="alert" :now="now" />
+          <AlertRow
+            v-for="alert in group.alerts"
+            :key="alert.id"
+            :alert="alert"
+            :now="now"
+            :board-query="boardQuery"
+          />
         </ul>
       </section>
     </div>

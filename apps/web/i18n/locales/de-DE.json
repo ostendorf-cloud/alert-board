@@ -245,7 +245,7 @@
     },
     "notify": {
       "label": "Benachrichtigungen senden",
-      "hint": "Sobald ein Alert dieser Quelle auftritt oder behoben ist, geht eine Nachricht an jeden Kanal. Wenn ein Modell die Alerts sortiert, kommen nur die sofort an, bei denen Eingreifen nötig ist.",
+      "hint": "Sende beim Öffnen und Beheben eines Alerts dieser Quelle eine Nachricht an jeden Kanal. Wenn die Sortierung an ist, kommen Alerts, die laut Modell warten können, in die tägliche Übersicht. Fehlt die Einschätzung, wird die Nachricht wie gewohnt verschickt.",
       "on": "Benachrichtigungen für {name} sind jetzt an.",
       "off": "Benachrichtigungen für {name} sind jetzt aus."
     },
@@ -353,7 +353,7 @@
   },
   "channels": {
     "title": "Benachrichtigungen",
-    "text": "Diese Telegram-Chats bekommen eine Nachricht, wenn ein Alert auftritt oder behoben ist. Wenn ein Modell die Alerts sortiert, kommen nur die sofort an, bei denen Eingreifen nötig ist, und die übrigen in einer täglichen Übersicht. Zu Heartbeats kommt immer eine Nachricht, zu einem stummgeschalteten Alert keine. Bei einer Quelle muss dafür der Schalter Benachrichtigungen senden an sein.",
+    "text": "In diesen Telegram-Chats kommen Nachrichten an, wenn Alerts auftreten oder behoben werden. Schalte dafür bei der jeweiligen Quelle Benachrichtigungen senden ein. Wenn die Sortierung an ist, kommen Alerts, die laut Modell warten können, in die tägliche Übersicht. Heartbeats und Alerts ohne Einschätzung werden nicht sortiert. Du kannst jeden Alert stummschalten.",
     "summary": "Telegram-Chat {chat}, Nachrichten auf {language}",
     "lastError": "Am {time} konnte eine Nachricht nicht gesendet werden:",
     "empty": {
