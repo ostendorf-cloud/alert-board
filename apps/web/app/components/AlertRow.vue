@@ -3,7 +3,7 @@
 import type { Alert } from '@alert-board/api-client'
 
 // One alert of the board: severity, title, since when and when the source last reported it.
-const props = defineProps<{ alert: Alert; now: number }>()
+const props = defineProps<{ alert: Alert; now: number; boardQuery: Record<string, string> }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { dateTime, relative } = useFormat()
@@ -18,7 +18,7 @@ const marked = computed(() => needsPerson(props.alert))
     <div class="min-w-0 flex-1">
       <!-- The link covers the whole row. -->
       <NuxtLink
-        :to="localePath(`/alerts/${alert.id}`)"
+        :to="localePath({ path: `/alerts/${alert.id}`, query: boardQuery })"
         class="rounded-sm font-medium break-words underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >{{ alert.title }}</NuxtLink
       >

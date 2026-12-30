@@ -1,12 +1,19 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { productName } from '../../shared/product'
-
 import { CircleDot, HeartPulse, LayoutList, Plug } from '@lucide/vue'
+import { useSidebar } from '#ui/components/ui/sidebar'
+
+import { productName } from '../../shared/product'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
+const { setOpenMobile } = useSidebar()
+
+watch(
+  () => route.path,
+  () => setOpenMobile(false),
+)
 
 const { languages, language } = useAppearance()
 const session = useSessionStore()

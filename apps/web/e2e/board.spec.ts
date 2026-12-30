@@ -114,6 +114,24 @@ test.describe('board', () => {
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
   })
 
+  test('returns to the same board filters after opening an alert', async ({ page }) => {
+    await page.goto(`/en-US?severity=warning&source=${id(10)}`)
+    const alert = page.getByRole('link', { name: /85 percent full/ })
+    await alert.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
+
+    await page.reload()
+    const back = page.getByRole('link', { name: 'Back to the board' })
+    await back.focus()
+    await page.keyboard.press('Enter')
+
+    await expect(page.getByLabel('Severity')).toHaveValue('warning')
+    await expect(page.getByLabel('Source')).toHaveValue(id(10))
+    await expect(alert).toBeVisible()
+    await expect(page.getByRole('link', { name: /requests fail/ })).toHaveCount(0)
+  })
+
   test('adds an alert without a reload', async ({ page, request }) => {
     await page.goto('/en-US')
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
@@ -210,7 +228,7 @@ test.describe('board', () => {
   })
 
   test('marks an alert that needs a person and shows each judgment', async ({ page }) => {
-    await page.goto('/en-US')
+    await page.goto(`/en-US?source=${id(10)}`)
     const rows = page.getByRole('main').getByRole('listitem')
     await expect(rows.filter({ hasText: 'requests fail' })).toContainText('Needs a person')
     await expect(rows.filter({ hasText: '85 percent full' })).not.toContainText('Needs a person')
@@ -231,6 +249,8 @@ test.describe('board', () => {
     await judgments.getByRole('link', { name: /85 percent full/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Judgments' })).toHaveCount(0)
+    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await expect(page.getByLabel('Source')).toHaveValue(id(10))
   })
 
   test('shows the judgments of two tokens with the same name', async ({ page, request }) => {
@@ -248,6 +268,21 @@ test.describe('board', () => {
     // A live update that moves entries leaves stale ones behind when two of them share a key.
     await request.post(`${apiOrigin}/__mock/reorder`)
     await expect(entries).toHaveText(names.toReversed())
+  })
+
+  test('closes the mobile sidebar after keyboard navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/en-US')
+    const toggle = page.getByRole('button', { name: 'Toggle the sidebar' })
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    const sidebar = page.getByRole('dialog', { name: 'Sidebar' })
+    const sources = sidebar.getByRole('link', { name: 'Sources' })
+    await sources.focus()
+    await page.keyboard.press('Enter')
+
+    await expect(sidebar).toBeHidden()
+    await expect(page.getByRole('heading', { level: 1, name: 'Sources' })).toBeVisible()
   })
 
   test('fits a phone', async ({ page }) => {
