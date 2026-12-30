@@ -3,7 +3,7 @@ import { takeMailLink, type MailLink } from '#ui/accounts'
 
 export function useMailLink(action: 'confirmEmail' | 'deletion') {
   const router = useRouter()
-  const { $mailLocale } = useNuxtApp()
+  const { $landingLocale } = useNuxtApp()
   const { setLocale, locales } = useI18n()
   const link = shallowRef<MailLink>()
   const ready = ref(false)
@@ -11,7 +11,7 @@ export function useMailLink(action: 'confirmEmail' | 'deletion') {
     ready.value = false
     link.value = undefined
     const proof = await takeMailLink(router, action)
-    const saved = $mailLocale
+    const saved = $landingLocale
     const language = locales.value.find((l) => l.code === saved)?.code ?? browserLanguage(navigator.languages)
     await setLocale(language)
     link.value = proof

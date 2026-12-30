@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 // A sign-in and the account page, with real navigations to the provider and back.
-test.use({ allowStatuses: [400, 401, 403, 409, 429] })
+test.use({ allowStatuses: [400, 401, 403, 409, 410, 429] })
 
 const onlyPixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -13,7 +13,7 @@ const onlyPixel = Buffer.from(
 )
 const dialog = (page: Page) => page.getByRole('dialog')
 async function enterCode(page: Page) {
-  await dialog(page).getByRole('textbox', { name: 'Authenticator code' }).first().click()
+  await page.getByRole('textbox', { name: 'Authenticator code' }).first().click()
   await page.keyboard.type('123456')
 }
 
@@ -21,6 +21,10 @@ test('the provider sign-in works by keyboard and leaves no proof behind', async 
   const visited: string[] = []
   page.on('framenavigated', (frame) => visited.push(new URL(frame.url()).pathname))
   await page.goto('/en-US/sign-in')
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Language: English' })).toHaveCount(1)
+  await expect(page.getByText('Forgot password?')).toHaveCount(0)
+  await expect(dialog(page)).toHaveCount(0)
   await page.getByRole('button', { name: 'Sign in with Example Login' }).press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible()
   expect(visited).toContain('/account/return')
@@ -36,20 +40,22 @@ test('a sign-in with an authenticator app asks for the code', async ({ page, req
   await request.post(`${apiOrigin}/__mock/accounts-totp`)
   await page.goto('/en-US/sign-in')
   await page.getByRole('button', { name: 'Sign in with Example Login' }).click()
-  await expect(dialog(page)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Confirm sign-in' })).toBeVisible()
+  await expect(dialog(page)).toHaveCount(0)
   await expectAccessible(page)
   await enterCode(page)
-  await dialog(page).getByRole('button', { name: 'Confirm sign-in' }).click()
+  await page.getByRole('button', { name: 'Confirm sign-in' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible()
 })
 
-test('the return page without a sign-in leads to the sign-in page', async ({ page }) => {
-  await page.goto('/account/return')
-  await expect(page.getByText('There is none to finish.')).toBeVisible()
-  await expectAccessible(page)
-  await page.getByRole('link', { name: 'Sign in' }).click()
-  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
-})
+for (const suffix of ['', '/'])
+  test('return ' + suffix + ' without a sign-in leads to the sign-in page', async ({ page }) => {
+    await page.goto('/account/return' + suffix)
+    await expect(page.getByText('This sign-in has expired.')).toBeVisible()
+    await expectAccessible(page)
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  })
 
 for (const [locale, width, title] of [
   ['en-US', 1280, 'Account'],
@@ -124,16 +130,16 @@ test.describe('account', () => {
     await dialog(page).getByLabel('New password').fill('correct horse battery')
     await dialog(page).getByRole('button', { name: 'Set a new password' }).click()
     await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+    await expect(dialog(page)).toHaveCount(0)
+    await page.getByLabel('Email address').fill('alex@example.com')
+    await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
     await page.getByRole('button', { name: 'Sign in with a password' }).click()
-    await dialog(page).getByLabel('Email address').fill('alex@example.com')
-    await dialog(page).getByLabel('Password', { exact: true }).fill('correct horse battery')
-    await dialog(page).getByRole('button', { name: 'Sign in with a password' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible()
   })
 
   test('a second sign-in can be connected', async ({ page }) => {
     await page.getByRole('button', { name: /^Connect/ }).click()
-    await dialog(page).getByRole('button', { name: 'Connect' }).click()
+
     await expect(page).toHaveURL(/\/en-US\/settings$/)
     await expect(
       page.getByRole('listitem').filter({ hasText: 'Example Login: alex@example.com' }),
@@ -152,7 +158,7 @@ test.describe('account', () => {
   async function proveDeletion(page: Page) {
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(dialog(page)).toBeVisible()
-    await dialog(page).getByRole('button', { name: 'Delete account' }).click()
+    await dialog(page).getByRole('button', { name: 'Example Login' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
     await expect(dialog(page)).toBeVisible()
   }
@@ -234,7 +240,7 @@ test('mail deletion can be withdrawn after a reload', async ({ page, context, re
   await request.post(`${apiOrigin}/__mock/accounts-mail`)
   await page.goto('/en-US/settings')
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await dialog(page).getByRole('button', { name: 'Example Login' }).click()
   await expect(page).toHaveURL(/account\/return$/)
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
   await expect(page).toHaveURL(/en-US\/settings$/)
@@ -275,10 +281,10 @@ for (const signedIn of [true, false]) {
     if (signedIn) await signIn(context)
     await page.setViewportSize({ width: 390, height: 850 })
     await request.post(`${apiOrigin}/__mock/accounts-pending`)
-    const url = '/account/deletion#' + 'a'.repeat(43)
+    const url = (signedIn ? '/account/deletion/#' : '/account/deletion#') + 'a'.repeat(43)
     await page.goto(url)
     await expect(page.getByText('reader@example.org')).toBeVisible()
-    await expect(page).toHaveURL(/\/account\/deletion$/)
+    await expect(page).toHaveURL(/\/account\/deletion\/?$/)
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'Delete account for good' }).click()
     await expect(page.getByText(/Your account is deleted/)).toBeVisible()
@@ -314,7 +320,7 @@ test('a refused mail queue asks for another link', async ({ page, context, reque
   )
   await page.goto('/en-US/settings')
   await page.getByRole('button', { name: 'Delete account' }).click()
-  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await dialog(page).getByRole('button', { name: 'Example Login' }).click()
   await expect(page).toHaveURL(/account\/return$/)
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
   await expect(dialog(page)).toContainText('both deletion links may be invalid')
@@ -332,4 +338,103 @@ test('a sign-in rate limit does not mention account deletion', async ({ page }) 
   await expect(
     page.getByText('Too many attempts. Wait a few minutes, then try again.', { exact: true }),
   ).toBeVisible()
+})
+
+test('a directory return redeems once and keeps German after reload', async ({ page }) => {
+  let results = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/v1/oidc/results')) results++
+  })
+  await page.route('**/v1/oidc/sso/callback?*', (route) =>
+    route.fulfill({ status: 303, headers: { location: '/account/return/' } }),
+  )
+  await page.goto('/de-DE/sign-in')
+  await page.getByRole('button', { name: 'Anmelden mit Example Login' }).click()
+  await expect(page).toHaveURL(/\/de-DE\/?$/)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible()
+  expect(results).toBe(1)
+})
+
+test('an expired result returns to the form without another provider trip', async ({ page }) => {
+  let starts = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/oidc/start')) starts++
+  })
+  await page.route('**/v1/oidc/results', (route) =>
+    route.fulfill({ status: 410, json: { code: 'oidc_stale' } }),
+  )
+  await page.goto('/en-US/sign-in')
+  await page.getByRole('button', { name: 'Sign in with Example Login' }).click()
+  await expect(page.getByText('This sign-in has expired. Start again.')).toBeVisible()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  expect(starts).toBe(1)
+})
+
+test('canceling a passkey keeps the password form available', async ({ page }) => {
+  await page.route('**/v1/sign-in-methods', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), passkey: true } })
+  })
+  await page.route('**/v1/sessions/passkeys/begin', (route) =>
+    route.fulfill({ json: { publicKey: { challenge: 'YWJj' } } }),
+  )
+  await page.addInitScript(() => {
+    navigator.credentials.get = async () => null
+  })
+  await page.goto('/en-US/sign-in')
+  await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
+  await expect(page.getByText(/The sign-in was canceled/)).toBeVisible()
+  await expect(page.getByLabel('Email address')).toBeEditable()
+  await expect(dialog(page)).toHaveCount(0)
+})
+
+for (const suffix of ['', '/'])
+  test('mail proofs are single use at /account/confirm-email' + suffix, async ({ page }) => {
+    let sent = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('email-confirmations/confirm')) sent++
+    })
+    await page.goto('/account/confirm-email' + suffix + '#' + 'b'.repeat(43))
+    const confirm = page.getByRole('button', { name: 'Confirm email address' })
+    await expect(confirm).toBeVisible()
+    expect(new URL(page.url()).hash).toBe('')
+    expect(sent).toBe(0)
+    await confirm.click()
+    await expect(confirm).toHaveCount(0)
+    await page.reload()
+    await expect(confirm).toHaveCount(0)
+    expect(sent).toBe(1)
+  })
+
+test('the board loads the returning identity after another account signs out', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US')
+  await page.getByRole('button', { name: /Alex Example/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  const id = '0192f0a0-0000-7000-8000-000000000855'
+  for (const path of ['me', 'sessions/current', 'accounts/current/profile', 'oidc/results']) {
+    await page.route('**/v1/' + path, async (route) => {
+      const response = await route.fetch()
+      const key = path.endsWith('profile') ? 'account_id' : 'id'
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), [key]: id, name: 'Second account' },
+      })
+    })
+  }
+  await page.getByRole('button', { name: 'Sign in with Example Login' }).click()
+  await expect(page.getByRole('button', { name: /Second account/ })).toBeVisible()
+  await expect(page.getByText('Alex Example')).toHaveCount(0)
+})
+
+test('canceling an inline provider challenge returns to the form', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/accounts-totp')
+  await page.goto('/en-US/sign-in')
+  await page.getByRole('button', { name: 'Sign in with Example Login' }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  await expect(page.getByLabel('Email address')).toBeEditable()
 })

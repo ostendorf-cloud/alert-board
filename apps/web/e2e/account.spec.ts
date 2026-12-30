@@ -276,3 +276,17 @@ test('settings tabs keep their forms and close dialogs on Back', async ({ contex
   await page.goto('/de-DE/tokens?keep=yes#old')
   await expect(page).toHaveURL(/de-DE\/settings\?keep=yes&tab=tokens$/)
 })
+
+test('settings redirects keep their tab on wide screens', async ({ context, page }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 2560, height: 1200 })
+  for (const [path, tab] of [
+    ['tokens', 'tokens'],
+    ['notifications', 'channels'],
+  ]) {
+    await page.goto('/en-US/' + path)
+    await expect(page).toHaveURL(new RegExp('/settings\\?tab=' + tab + '$'))
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+  }
+})

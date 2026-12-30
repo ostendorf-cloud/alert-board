@@ -2,7 +2,7 @@
 
 // Writes the screenshots of the board for the landing page, from the built web app against the mock
 // API with the example data of data.ts. Run `task build:web` first, then in apps/web:
-// `node e2e/screenshot.ts`. With `--all <folder>` it writes every page at 1440 and 360 px into the
+// `node e2e/screenshot.ts`. With `--all <folder>` it writes every page at review widths into the
 // folder instead, to look at them.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -58,6 +58,7 @@ try {
     await mkdir(all, { recursive: true })
     const paths = [
       '',
+      'issues',
       'heartbeats',
       'sources',
       'settings',
@@ -67,9 +68,14 @@ try {
       'sign-in',
     ]
     paths.push('alerts/0192f0a0-0000-7000-8000-000000000101')
-    for (const width of [1440, 360]) {
+    for (const width of [390, 1280, 1920, 2560]) {
       for (const mode of ['light', 'dark'] as const) {
         const { context, page } = await open(browser, 'de-DE', mode, width, 900, 1)
+        await page.route('**/v1/me', async (route) => {
+          const response = await route.fetch()
+          if (!response.ok()) return route.fulfill({ response })
+          await route.fulfill({ response, json: { ...(await response.json()), name: 'Demo' } })
+        })
         for (const path of paths) {
           if (path === 'sign-in') await context.clearCookies()
           else await context.addCookies([session])

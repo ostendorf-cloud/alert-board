@@ -226,7 +226,7 @@ class ComposeTest(unittest.TestCase):
             clear=True,
         ):
             ci = image_run.compose_environment()
-            self.assertTrue(image_run.PORTS.keys().isdisjoint(ci))
+            self.assertEqual(len({ci[k] for k in image_run.PORTS}), 7)
             self.assertNotEqual(ci["COMPOSE_PROJECT_NAME"], "dev")
         with patch.dict("os.environ", {}, clear=True):
             local = image_run.compose_environment()
@@ -298,7 +298,7 @@ class ComposeTest(unittest.TestCase):
             connect.return_value.close.assert_called_once()
 
     def test_project_cleanup(self) -> None:
-        for failure in ("none", "up", "wait", "down"):
+        for failure in ("none", "up", "wait", "Browser check", "down"):
             with (
                 self.subTest(failure=failure),
                 patch("image_run.subprocess.run") as run,
@@ -307,6 +307,11 @@ class ComposeTest(unittest.TestCase):
                 error = subprocess.CalledProcessError(1, "private")
                 run.side_effect = [
                     error if failure == "up" else None,
+                    *(
+                        []
+                        if failure in ("up", "wait")
+                        else [error if failure == "Browser check" else None]
+                    ),
                     error if failure == "down" else None,
                 ]
                 if failure == "wait":
@@ -318,7 +323,14 @@ class ComposeTest(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, f"{failure} failed") as raised:
                         image_run.check_compose(command)
                     self.assertNotIn("private", str(raised.exception))
-                up, down = run.call_args_list
+                up, *browser, down = run.call_args_list
+                if failure in ("up", "wait"):
+                    self.assertFalse(browser)
+                else:
+                    self.assertEqual(len(browser), 1)
+                    self.assertEqual(browser[0].args[0], ["node", "e2e/image-run.ts"])
+                    self.assertEqual(browser[0].kwargs["cwd"], ROOT / "apps/web")
+                    self.assertEqual(browser[0].kwargs["env"], up.kwargs["env"])
                 prefix = ["podman", "--connection", "local test", "compose", "--profile", "app"]
                 self.assertEqual(up.args[0], prefix + ["up", "--build", "--detach"])
                 self.assertEqual(down.args[0], prefix + ["down", "--volumes"])

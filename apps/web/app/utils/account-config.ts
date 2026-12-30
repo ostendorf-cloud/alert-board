@@ -37,6 +37,7 @@ export function withConfirmedDeletion(
   config: AccountConfig,
   confirmed: () => string[],
   onRefused: () => void,
+  onAccepted?: () => void,
 ): AccountConfig {
   const send = config.fetch ?? ((request: Request) => fetch(request))
   return {
@@ -59,7 +60,23 @@ export function withConfirmedDeletion(
         }),
       )
       if (response.status === 409) onRefused()
+      // The return page can unmount before the UI announces the result.
+      if (response.status === 202 && onAccepted) {
+        const result: unknown = await response.clone().json()
+        if (result && typeof result === 'object' && 'status' in result && result.status === 'accepted')
+          onAccepted()
+      }
       return response
     },
   }
+}
+
+export function isMailPage(path: string) {
+  return /^\/account\/(deletion|confirm-email)\/?$/.test(path)
+}
+
+export function takeReturnLanguage(storage: Pick<Storage, 'getItem' | 'removeItem'>) {
+  const language = storage.getItem(returnLanguageKey)
+  storage.removeItem(returnLanguageKey)
+  return language
 }

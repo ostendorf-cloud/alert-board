@@ -70,6 +70,7 @@ async function resolve() {
       </UiButton>
     </div>
     <ViewFrame
+      kind="split"
       :title="alert?.title ?? t('alert.title')"
       :status="status"
       :error="query.error.value"
@@ -131,42 +132,9 @@ async function resolve() {
           <span v-else class="break-all text-muted-foreground">{{ alert.link }}</span>
         </p>
 
-        <dl class="grid gap-x-6 gap-y-2 text-sm tabular-nums sm:grid-cols-[10rem_1fr]">
-          <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
-          <dd>{{ dateTime(alert.started_at) }}</dd>
-          <template v-if="alert.ended_at">
-            <dt class="text-muted-foreground">{{ t('alert.ended') }}</dt>
-            <dd>{{ dateTime(alert.ended_at) }}</dd>
-          </template>
-          <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
-          <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
-          <template v-if="alert.acknowledged_at">
-            <dt class="text-muted-foreground">{{ t('alert.acknowledged') }}</dt>
-            <dd>{{ dateTime(alert.acknowledged_at) }}</dd>
-          </template>
-          <template v-if="alert.silenced_until">
-            <dt class="text-muted-foreground">{{ t('alert.silencedUntil') }}</dt>
-            <dd>{{ dateTime(alert.silenced_until) }}</dd>
-          </template>
-        </dl>
-
         <JudgmentList v-if="alert.judgments.length > 0" :alert="alert" />
 
         <TicketList v-if="alert.tickets.length > 0" :alert="alert" :offered="offered" @again="report" />
-
-        <section v-if="labels.length > 0" aria-labelledby="alert-labels">
-          <h2 id="alert-labels" class="mb-2 font-semibold">{{ t('alert.labels') }}</h2>
-          <dl class="divide-y rounded-lg border font-mono text-xs">
-            <div
-              v-for="[name, value] in labels"
-              :key="name"
-              class="flex flex-col gap-1 p-3 sm:flex-row sm:gap-4"
-            >
-              <dt class="break-all text-muted-foreground sm:w-48 sm:shrink-0">{{ name }}</dt>
-              <dd class="min-w-0 break-all">{{ value }}</dd>
-            </div>
-          </dl>
-        </section>
 
         <section aria-labelledby="alert-history">
           <h2 id="alert-history" class="mb-2 font-semibold">{{ t('alert.history.title') }}</h2>
@@ -190,6 +158,38 @@ async function resolve() {
         </section>
       </template>
 
+      <template v-if="alert" #aside
+        ><aside class="grid gap-6">
+          <dl class="grid gap-x-6 gap-y-2 text-sm tabular-nums grid-cols-[auto_minmax(0,1fr)]">
+            <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
+            <dd>{{ dateTime(alert.started_at) }}</dd>
+            <template v-if="alert.ended_at">
+              <dt class="text-muted-foreground">{{ t('alert.ended') }}</dt>
+              <dd>{{ dateTime(alert.ended_at) }}</dd>
+            </template>
+            <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
+            <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
+            <template v-if="alert.acknowledged_at">
+              <dt class="text-muted-foreground">{{ t('alert.acknowledged') }}</dt>
+              <dd>{{ dateTime(alert.acknowledged_at) }}</dd>
+            </template>
+            <template v-if="alert.silenced_until">
+              <dt class="text-muted-foreground">{{ t('alert.silencedUntil') }}</dt>
+              <dd>{{ dateTime(alert.silenced_until) }}</dd>
+            </template>
+          </dl>
+
+          <section v-if="labels.length > 0" aria-labelledby="alert-labels">
+            <h2 id="alert-labels" class="mb-2 font-semibold">{{ t('alert.labels') }}</h2>
+            <dl class="divide-y rounded-lg border font-mono text-xs">
+              <div v-for="[name, value] in labels" :key="name" class="flex flex-col gap-1 p-3">
+                <dt class="break-all text-muted-foreground">{{ name }}</dt>
+                <dd class="min-w-0 break-all">{{ value }}</dd>
+              </div>
+            </dl>
+          </section>
+        </aside></template
+      >
       <template #dialogs>
         <IssueDialog
           v-if="alert"

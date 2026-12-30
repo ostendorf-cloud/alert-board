@@ -2,9 +2,7 @@
 <script setup lang="ts">
 import { useAccounts, type Command, type ProviderReturn } from '#ui/accounts'
 
-// The account of the person: signing in, the profile, the ways to sign in, personal keys and the
-// deletion. The logic comes from the UI library. This component arranges it for one page.
-const props = defineProps<{ mode: 'sign-in' | 'settings' | 'return'; handoff?: ProviderReturn }>()
+const props = defineProps<{ mode: 'settings' | 'return'; handoff?: ProviderReturn }>()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const mailDeletion = ref(false)
@@ -39,10 +37,13 @@ const consequences = computed(() => {
 })
 let shown: string[] = []
 const config = withConfirmedDeletion(
-  props.mode === 'sign-in' ? { ...$accounts, returnTo: localePath('/') } : $accounts,
+  $accounts,
   () => shown,
   () => {
     void impact.refetch()
+  },
+  () => {
+    session.deleted = true
   },
 )
 const state = useAccounts(
@@ -61,7 +62,7 @@ watchEffect(() => {
 watch(
   () => state.snapshot?.account,
   (account) => {
-    signedIn.value = !!account && props.mode !== 'sign-in'
+    signedIn.value = !!account
   },
 )
 // The proof can take time. Send the set shown when the person submitted the dialog.
@@ -75,32 +76,23 @@ watch(
   },
   { flush: 'sync' },
 )
-watch(
-  () => state.message,
-  (message) => {
-    if (message === labels.value.accepted) session.deleted = true
-  },
-  { flush: 'sync' },
-)
 const confirmation = computed(() => state.choices.filter((c) => c.action === 'sendMail'))
 const methods = computed(() => state.snapshot?.methods)
 const ofKeys = (c: Command) => c.action === 'create_api_key' || c.action === 'revoke'
 const visible = computed(() =>
   state.choices.filter((c) => {
     if (props.mode === 'return' || c.action === 'logout') return false
-    if (props.mode === 'sign-in') return ['provider', 'login', 'passkey'].includes(c.action)
     if (!methods.value) return false
     return !(c.action === 'setup_totp' && methods.value.totp_enabled)
   }),
 )
-// The provider first: a new person has no other way in.
-const signIn = computed(() =>
-  [...visible.value].sort((a, b) => Number(b.action === 'provider') - Number(a.action === 'provider')),
-)
 const links = computed(() => visible.value.filter((c) => c.action === 'link_oidc'))
 function linkProvider(id: string) {
   const command = links.value.find((c) => c.target === id)
-  if (command) state.choose(command)
+  if (command) {
+    keepLanguage()
+    state.choose(command)
+  }
 }
 const security = computed(() =>
   visible.value.filter(
@@ -120,11 +112,6 @@ watch(
       session.deleted = false
       // Another tab can have changed the person. Nothing of the one before may stay.
       if (session.me && session.me.id !== account.id) session.clear()
-      if (props.mode === 'sign-in') {
-        session.clear()
-        await navigateTo(localePath('/'))
-        return
-      }
       const before = previous?.account
       if (
         before &&
@@ -133,7 +120,7 @@ watch(
         await session.refresh()
         void picture.refetch()
       }
-    } else if (props.mode !== 'sign-in') {
+    } else {
       session.clear()
       // On the return page, the library goes back to the page before, and the guard to the sign-in.
       if (props.mode === 'settings') await navigateTo(localePath('/sign-in'))
@@ -147,14 +134,15 @@ function keepLanguage() {
   sessionStorage.setItem(returnLanguageKey, locale.value)
 }
 
-// Signing in at the provider has nothing to fill in, so the browser leaves at once.
-function choose(command: Command) {
-  state.choose(command)
-  if (command.action !== 'provider') return
-  keepLanguage()
-  void state.submit({})
-}
-const leaving = computed(() => state.selected?.action === 'provider' && state.pending)
+const error = useState<string>('providerError')
+watch(
+  () => state.failed && state.loginReturn && !state.pending && !state.selected,
+  async (failed) => {
+    if (!failed) return
+    error.value = state.message || t('accounts.nothingToFinish')
+    await navigateTo(localePath('/sign-in'), { replace: true })
+  },
+)
 
 function submit(values: Parameters<typeof state.submit>[0], method: string) {
   // A personal key can only read.
@@ -174,18 +162,12 @@ function keepValue(event: Event) {
 </script>
 
 <template>
-  <div class="grid min-w-0 gap-6" @click.capture="remember">
+  <CustomSignIn v-if="state.loginReturn" primary :state="state" :labels="labels" />
+  <div v-else class="grid min-w-0 gap-6" @click.capture="remember">
     <p v-if="!state.selected" role="status" class="text-sm empty:hidden">{{ state.message }}</p>
     <div v-if="!state.snapshot && !state.pending">
       <UiButton class="max-md:h-11" @click="state.reload">{{ labels.retry }}</UiButton>
     </div>
-    <CustomAccountActions
-      v-if="mode === 'sign-in' && signIn.length"
-      :commands="signIn"
-      :labels="labels"
-      :pending="state.pending"
-      @choose="choose"
-    />
     <div
       v-if="
         mode === 'return' &&
@@ -253,12 +235,7 @@ function keepValue(event: Event) {
         />
       </section>
     </template>
-    <Teleport
-      v-if="mode !== 'sign-in' && state.snapshot?.account"
-      defer
-      to="#account-danger"
-      :disabled="mode === 'return'"
-    >
+    <Teleport v-if="state.snapshot?.account" defer to="#account-danger" :disabled="mode === 'return'">
       <div class="grid gap-3">
         <CustomAccountDeletion
           :state="state"
@@ -280,7 +257,7 @@ function keepValue(event: Event) {
       </div>
     </Teleport>
     <UiDialog
-      :open="Boolean((state.selected && !deleting && !leaving) || secret || codes)"
+      :open="Boolean((state.selected && !deleting) || secret || codes)"
       @update:open="!$event && state.dismiss()"
     >
       <CustomDialogContent

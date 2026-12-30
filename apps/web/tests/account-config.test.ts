@@ -2,7 +2,14 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '@alert-board/api-client'
-import { csrfCookie, readCookie, withConfirmedDeletion } from '../app/utils/account-config'
+import {
+  takeReturnLanguage,
+  returnLanguageKey,
+  isMailPage,
+  csrfCookie,
+  readCookie,
+  withConfirmedDeletion,
+} from '../app/utils/account-config'
 
 describe('the CSRF cookie', () => {
   it('has the prefix on HTTPS only', () => {
@@ -50,6 +57,17 @@ describe('withConfirmedDeletion', () => {
     expect(bodies).toEqual([{ challenge: 'x', organization_ids: ['one'] }, { challenge: 'x' }])
   })
 
+  it('acknowledges only an accepted deletion and leaves the response readable', async () => {
+    const accepted = vi.fn()
+    for (const status of ['confirmation_pending', 'accepted']) {
+      const send = async () => Response.json({ status }, { status: 202 })
+      const wrapped = withConfirmedDeletion({ ...config, fetch: send }, () => [], vi.fn(), accepted)
+      const response = await wrapped.fetch!(new Request(deletion, { method: 'POST', body: '{}' }))
+      expect(await response.json()).toEqual({ status })
+      expect(accepted).toHaveBeenCalledTimes(status === 'accepted' ? 1 : 0)
+    }
+  })
+
   it('reports a list that changed', async () => {
     const refused = vi.fn()
     const send = async () => new Response(null, { status: 409 })
@@ -76,4 +94,21 @@ describe('withConfirmedDeletion', () => {
     expect(confirmed).not.toHaveBeenCalled()
     expect(refused).not.toHaveBeenCalled()
   })
+})
+
+it.each(['/account/deletion', '/account/confirm-email'])('accepts only the two spellings of %s', (path) => {
+  expect(isMailPage(path)).toBe(true)
+  expect(isMailPage(path + '/')).toBe(true)
+  for (const other of [path + '//', path + '/next', path + 's', '/de-DE' + path])
+    expect(isMailPage(other)).toBe(false)
+})
+
+it('restores the provider language only once', () => {
+  const values = new Map([[returnLanguageKey, 'de-DE']])
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => values.delete(key),
+  }
+  expect(takeReturnLanguage(storage)).toBe('de-DE')
+  expect(takeReturnLanguage(storage)).toBeNull()
 })

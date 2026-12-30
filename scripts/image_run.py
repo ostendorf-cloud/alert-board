@@ -322,13 +322,12 @@ def compose_environment() -> dict[str, str]:
     }
     env["COMPOSE_PROJECT_NAME"] = f"{PROGRAM}-check-{uuid.uuid4().hex}"
     env["COMPOSE_DISABLE_ENV_FILE"] = "1"
-    if not env.get("CI"):
-        # Hold the sockets together so the OS cannot pick the same port twice.
-        with ExitStack() as stack:
-            for name in PORTS:
-                sock = stack.enter_context(socket.socket())
-                sock.bind(("127.0.0.1", 0))
-                env[name] = str(sock.getsockname()[1])
+    # Hold the sockets together so the OS cannot pick the same port twice.
+    with ExitStack() as stack:
+        for name in PORTS:
+            sock = stack.enter_context(socket.socket())
+            sock.bind(("127.0.0.1", 0))
+            env[name] = str(sock.getsockname()[1])
     return env
 
 
@@ -423,6 +422,16 @@ def check_compose(compose: str) -> None:
     try:
         invoke("up")
         wait_for_stack(env)
+        try:
+            subprocess.run(
+                ["node", "e2e/image-run.ts"],
+                cwd=ROOT / "apps/web",
+                env=env,
+                check=True,
+                timeout=120,
+            )
+        except subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError:
+            raise RuntimeError("Browser check failed") from None
     finally:
         invoke("down")
 

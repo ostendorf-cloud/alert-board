@@ -17,7 +17,7 @@ useLiveEvents()
         <CustomSidebarTrigger :label="t('nav.toggle')" />
         <span class="font-semibold">{{ productName }}</span>
       </header>
-      <div class="w-full max-w-5xl flex-1 p-4 md:p-8">
+      <div class="w-full min-w-0 flex-1 p-4 md:p-8">
         <slot />
       </div>
     </UiSidebarInset>

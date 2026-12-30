@@ -13,12 +13,14 @@ async function deleted() {
 }
 </script>
 <template>
-  <CustomAccountDeletionPage
-    v-if="ready"
-    :config="$accounts"
-    :link="link"
-    :labels="labels"
-    :consequences="t('accounts.delete.consequences')"
-    @deleted="deleted"
-  />
+  <CustomPageFrame kind="reading">
+    <CustomAccountDeletionPage
+      v-if="ready"
+      :config="$accounts"
+      :link="link"
+      :labels="labels"
+      :consequences="t('accounts.delete.consequences')"
+      @deleted="deleted"
+    />
+  </CustomPageFrame>
 </template>
