@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import type { NuxtError } from '#app'
+import { productName } from '../shared/product'
 
 // Shown when the app cannot start: no valid /config.json. Any other error is a page that does not exist.
 // The page has no shell, so language and color mode float small at the top right.
 const props = defineProps<{ error: NuxtError }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
 type Kind = 'settings' | 'unreachable' | 'page'
@@ -26,6 +27,10 @@ const texts: Record<Kind, string> = {
   unreachable: messageKey('errors.unreachable.text'),
   page: messageKey('errors.page.text'),
 }
+useHead({
+  htmlAttrs: { lang: locale },
+  title: () => `${t(titles[kind.value])} - ${productName}`,
+})
 const { languages, language, languageName } = useAppearance()
 </script>
 

@@ -49,3 +49,23 @@ test('General keeps light and system preferences after reload', async ({ context
     await expect(page.locator('html')).toHaveClass(mode === 'System' ? /dark/ : /^((?!dark).)*$/)
   }
 })
+
+test('the configuration error has a title and a readable line length', async ({ context }) => {
+  // Nuxt reports the startup error that triggers this page.
+  const page = await context.newPage()
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.route('**/config.json', (route) => route.fulfill({ json: {} }))
+  await page.setViewportSize({ width: 2560, height: 900 })
+  await page.goto('/en-US')
+  const heading = page.getByRole('heading', { level: 1, name: 'The settings are missing' })
+  await expect(heading).toBeVisible()
+  await expect(page).toHaveTitle(/The settings are missing/)
+  expect((await heading.boundingBox())!.width).toBeLessThan(800)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await expectAccessible(page)
+  expect(errors).toEqual(['[NUXT_E1005]'])
+})
