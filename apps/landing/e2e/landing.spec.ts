@@ -37,11 +37,19 @@ async function expectAccessible(page: Page) {
 }
 
 const pages = [
-  { locale: 'en-US', heading: 'One board for the alerts of Alertmanager and Uptime Kuma' },
-  { locale: 'de-DE', heading: 'Ein Board für die Alerts von Alertmanager und Uptime Kuma' },
+  {
+    locale: 'en-US',
+    heading: 'One board for the alerts of Alertmanager and Uptime Kuma',
+    heartbeatDeadline: /interval plus the grace period/,
+  },
+  {
+    locale: 'de-DE',
+    heading: 'Ein Board für die Alerts von Alertmanager und Uptime Kuma',
+    heartbeatDeadline: /über das Intervall und die Toleranz hinaus/,
+  },
 ]
 
-for (const { locale, heading } of pages) {
+for (const { locale, heading, heartbeatDeadline } of pages) {
   test.describe(locale, () => {
     test('has one heading, the sections and no finding of axe', async ({ page }) => {
       await page.goto(`/${locale}`)
@@ -50,6 +58,11 @@ for (const { locale, heading } of pages) {
       await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
       await expect(page.getByRole('heading', { level: 3 })).toHaveCount(9)
       await expectAccessible(page)
+    })
+
+    test('shows that the Heartbeat deadline includes the interval and grace', async ({ page }) => {
+      await page.goto(`/${locale}`)
+      await expect(page.getByText(heartbeatDeadline)).toBeVisible()
     })
 
     test('has the head that search engines read', async ({ page }) => {
