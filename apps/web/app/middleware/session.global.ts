@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { matchesProviderReturnPath } from '#ui/accounts'
+
 // Without a session every page goes to the sign-in page of the active locale. When the API cannot
 // be reached, a retry view replaces the page.
 export default defineNuxtRouteMiddleware(async (to) => {
@@ -9,10 +11,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // The first visit of `/` is redirected to a locale by the i18n module.
   if (to.path === '/') return
   // The browser comes back from the provider here, before there is a session.
-  if (
-    [providerReturnPath, '/account/deletion', '/account/confirm-email'].includes(to.path.replace(/\/$/, ''))
-  )
-    return
+  if (matchesProviderReturnPath(to.path, providerReturnPath) || isMailPage(to.path)) return
   const session = useSessionStore()
   let signedIn: boolean
   try {

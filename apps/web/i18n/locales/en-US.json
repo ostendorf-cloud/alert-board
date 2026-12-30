@@ -37,8 +37,7 @@
     "newTab": "(opens in a new tab)"
   },
   "signIn": {
-    "title": "Sign in",
-    "text": "Sign in for the first time through the provider of this installation. After that, you can add a password or a passkey in the settings. Only addresses that the operator allows get in."
+    "title": "Sign in"
   },
   "severity": {
     "critical": "Critical",
@@ -577,8 +576,7 @@
   },
   "accounts": {
     "back": "Go back",
-    "verify": "Confirm your sign-in",
-    "nothingToFinish": "This page finishes a sign-in at your provider. There is none to finish. Sign in to go to the board.",
+    "nothingToFinish": "This sign-in has expired. Sign in again.",
     "saved": "I saved it",
     "secretTitle": "Your new personal key",
     "codesTitle": "Your recovery codes",
@@ -657,7 +655,7 @@
       "passkey": "Sign in with a passkey",
       "registerPasskey": "Add passkey",
       "removePasskey": "Remove passkey",
-      "resetRequest": "Request password reset",
+      "resetRequest": "Forgot password?",
       "reset": "Reset password",
       "sendMail": "Send confirmation",
       "confirmEmail": "Confirm email address"

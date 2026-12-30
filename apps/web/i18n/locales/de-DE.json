@@ -37,8 +37,7 @@
     "newTab": "(öffnet in neuem Tab)"
   },
   "signIn": {
-    "title": "Anmelden",
-    "text": "Beim ersten Mal meldest du dich über den Anbieter dieser Installation an. Danach kannst du in den Einstellungen auch ein Passwort oder einen Passkey hinzufügen. Zugang bekommst du nur mit einer Adresse, die der Betreiber erlaubt."
+    "title": "Anmelden"
   },
   "severity": {
     "critical": "Kritisch",
@@ -577,8 +576,7 @@
   },
   "accounts": {
     "back": "Zurück",
-    "verify": "Anmeldung bestätigen",
-    "nothingToFinish": "Auf dieser Seite wird eine Anmeldung bei deinem Anbieter abgeschlossen. Gerade ist keine offen. Melde dich an, um zum Board zu kommen.",
+    "nothingToFinish": "Diese Anmeldung ist abgelaufen. Melde dich erneut an.",
     "saved": "Ich habe es gespeichert",
     "secretTitle": "Dein neuer persönlicher Schlüssel",
     "codesTitle": "Deine Wiederherstellungscodes",
@@ -657,7 +655,7 @@
       "passkey": "Mit Passkey anmelden",
       "registerPasskey": "Passkey hinzufügen",
       "removePasskey": "Passkey entfernen",
-      "resetRequest": "Passwort zurücksetzen lassen",
+      "resetRequest": "Passwort vergessen?",
       "reset": "Passwort zurücksetzen",
       "sendMail": "Bestätigung senden",
       "confirmEmail": "E-Mail-Adresse bestätigen"
