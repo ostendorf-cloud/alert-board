@@ -22,8 +22,8 @@ const { languages, language, languageName } = useAppearance()
         :system-label="t('theme.system')"
       />
     </div>
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-md p-4 pt-20 outline-none md:pt-28">
-      <p class="mb-8 flex items-center gap-2 font-semibold">
+    <main id="main" tabindex="-1" class="w-full p-4 pt-20 outline-none md:pt-28">
+      <p class="mb-8 flex justify-center items-center gap-2 font-semibold">
         <BrandMark />
         {{ productName }}
       </p>

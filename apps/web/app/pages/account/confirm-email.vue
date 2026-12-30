@@ -7,9 +7,11 @@ const labels = useAccountLabels()
 useHead({ title: () => labels.value.confirmEmail })
 </script>
 <template>
-  <section class="grid gap-4">
-    <h1 tabindex="-1" class="text-xl font-semibold">{{ labels.confirmEmail }}</h1>
-    <ConfirmAddress v-if="link" :link="link" />
-    <p v-else-if="ready">{{ t('accounts.delete.invalid') }}</p>
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="grid gap-4">
+      <h1 tabindex="-1" class="text-xl font-semibold">{{ labels.confirmEmail }}</h1>
+      <ConfirmAddress v-if="link" :link="link" />
+      <p v-else-if="ready">{{ t('accounts.delete.invalid') }}</p>
+    </section>
+  </CustomPageFrame>
 </template>

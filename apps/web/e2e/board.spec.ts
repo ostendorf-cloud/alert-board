@@ -260,3 +260,25 @@ test.describe('board', () => {
     await expect(page.getByRole('link', { name: 'Heartbeats' })).toBeVisible()
   })
 })
+
+test('the board fills the workspace and alert metadata stacks on phones', async ({ context, page }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.goto('/en-US')
+  const alert = page.getByRole('link', { name: /requests fail/ })
+  await expect(alert).toBeVisible()
+  const header = page.getByRole('heading', { name: 'Board', level: 1 }).locator('xpath=ancestor::header')
+  expect((await header.boundingBox())!.width).toBeGreaterThan(1450)
+  await alert.click()
+  const history = page.getByRole('region', { name: 'History' })
+  const metadata = page.getByRole('main').getByRole('complementary')
+  await expect(metadata).toBeVisible()
+  expect((await metadata.boundingBox())!.x).toBeGreaterThan((await history.boundingBox())!.x)
+  await page.setViewportSize({ width: 360, height: 800 })
+  expect((await metadata.boundingBox())!.y).toBeGreaterThan((await history.boundingBox())!.y)
+  await expectNoSidewaysScroll(page)
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%'
+  })
+  await expectNoSidewaysScroll(page)
+})
