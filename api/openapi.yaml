@@ -22,8 +22,8 @@ info:
     A person **acknowledges** an open alert to say that it is seen, and **silences** an alert until a
     time, which holds back its messages. Both exist on the board only.
 
-    A **target** is a place where a person creates an issue from an alert, today a GitHub repository.
-    A **ticket** links one episode of an alert to what was created there. Only a signed-in person
+    A **target** is a GitHub repository or windkraft project where a person can create an issue or task from an alert.
+    A **ticket** links one episode of an alert to the issue or task. Only a signed-in person
     adds a target or creates a ticket.
 
     Read the board with an API token: `Authorization: Bearer <token>`. A token belongs to one
@@ -60,7 +60,7 @@ tags:
   - name: alerts
     description: The board.
   - name: tickets
-    description: Issues that a person creates from an alert.
+    description: GitHub issues and windkraft tasks that a person creates from an alert.
   - name: github
     description: The return address of GitHub.
   - name: sources
@@ -3852,7 +3852,7 @@ components:
         repository: { type: string, description: The repository when the ticket was created., example: example/shop }
         number: { type: integer, format: int64, description: The issue or task number. Absent until confirmed., example: 12 }
         url: { type: string, description: The issue or task link when available., example: "https://github.com/example/shop/issues/12" }
-        created_at: { type: string, format: date-time, description: When the issue was last asked for., example: "2026-01-01T10:00:00Z" }
+        created_at: { type: string, format: date-time, description: When the issue or task was last requested., example: "2026-01-01T10:00:00Z" }
     TicketCreate:
       type: object
       required: [target_id, title, body]

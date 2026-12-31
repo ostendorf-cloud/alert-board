@@ -1636,7 +1636,7 @@ type TargetList struct {
 
 // Ticket The link from an episode of an alert to what was created in a target.
 type Ticket struct {
-	// CreatedAt When the issue was last asked for.
+	// CreatedAt When the issue or task was last requested.
 	//
 	// Example: 2026-01-01T10:00:00Z
 	CreatedAt time.Time `json:"created_at"`

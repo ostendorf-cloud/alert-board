@@ -2647,7 +2647,7 @@ export interface components {
             url?: string;
             /**
              * Format: date-time
-             * @description When the issue was last asked for.
+             * @description When the issue or task was last requested.
              * @example 2026-01-01T10:00:00Z
              */
             created_at: string;
