@@ -454,7 +454,7 @@ paths:
       tags: [tickets]
       summary: List the targets
       description: |
-        The repositories in which a person can create issues. `github_install_url` is present only
+        The repositories and projects for tickets. `github_install_url` is present only
         when the server has a GitHub App. It needs a session.
       parameters:
         - $ref: "#/components/parameters/limit"
@@ -497,6 +497,60 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/targets/windkraft/projects:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    post:
+      operationId: listWindkraftProjects
+      tags: [tickets]
+      summary: List windkraft projects
+      description: |
+        Checks for Create tasks access and lists up to 1000 projects without saving the token.
+        Requires a session. Shares 10 calls per minute per organization with ticket creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WindkraftCredentials" }
+      responses:
+        "200":
+          description: The available projects.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WindkraftProjects" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/targets/windkraft:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    post:
+      operationId: addWindkraftTarget
+      tags: [tickets]
+      summary: Save a windkraft project
+      description: |
+        Checks for Create tasks access and saves or replaces the encrypted token for the selected project.
+        Requires a session. Shares 10 calls per minute per organization with ticket creation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WindkraftTargetCreate" }
+      responses:
+        "201":
+          description: The saved target.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Target" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "502": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/targets/{target_id}:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -505,7 +559,7 @@ paths:
       operationId: deleteTarget
       tags: [tickets]
       summary: Remove a target
-      description: No new issue can be created there. The tickets stay. It needs a session.
+      description: No new ticket can be created there. The tickets stay. It needs a session.
       responses:
         "204":
           description: The target is removed.
@@ -519,16 +573,13 @@ paths:
     post:
       operationId: createTicket
       tags: [tickets]
-      summary: Create an issue from an alert
+      summary: Create a GitHub issue or windkraft task from an alert
       description: |
-        Creates an issue in the repository of the target and links it to the latest episode of the
-        alert. There is one ticket per episode and target: a second call answers `409`. Everyone who
-        can read the repository can read the title and the text.
-
-        `502` with the code `target_failed` means that the issue was not created, or, when GitHub did
-        not answer clearly, that it may exist. In the second case the alert has a ticket without
-        `url`, and the call can be repeated one minute later. The server never repeats it by itself.
-        It needs a session. At most 10 calls per minute and organization.
+        Links the latest episode to one ticket per target. A second call returns 409.
+        People with access to the project or repository can read the title and text.
+        After an unclear answer (502), check the destination before trying again.
+        A ticket without a number can be retried after one minute. The server never retries.
+        Requires a session. At most 10 calls per minute per organization.
       requestBody:
         required: true
         content:
@@ -3378,8 +3429,8 @@ components:
           type: string
           example: issues_off
           description: |
-            Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
-            With `unclear` the issue may exist, with every other value there is none.
+            Why a target request failed. It is set with the code `target_failed` only.
+            With `unclear` or `windkraft_unclear` the ticket may exist.
           enum:
             - unclear
             - issues_off
@@ -3388,6 +3439,16 @@ components:
             - refused
             - limited
             - unreachable
+            - windkraft_access
+            - windkraft_old
+            - windkraft_invalid
+            - windkraft_forbidden
+            - windkraft_limited
+            - windkraft_refused
+            - windkraft_unreachable
+            - windkraft_unclear
+            - windkraft_renew
+            - windkraft_project
     Me:
       type: object
       required: [id, organizations]
@@ -3708,18 +3769,47 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Alert" }
         next_cursor: { type: string, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+    WindkraftCredentials:
+      type: object
+      required: [server_url, token]
+      properties:
+        server_url: { type: string, maxLength: 500, example: "https://api.windkraft.dev" }
+        token: { type: string, writeOnly: true, maxLength: 200, pattern: "^wkp_[A-Za-z0-9_-]+$", example: wkp_example }
+    WindkraftTargetCreate:
+      type: object
+      required: [server_url, token, project_id]
+      properties:
+        server_url: { type: string, maxLength: 500, example: "https://api.windkraft.dev" }
+        token: { type: string, writeOnly: true, maxLength: 200, pattern: "^wkp_[A-Za-z0-9_-]+$", example: wkp_example }
+        project_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+    WindkraftProjects:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WindkraftProject" }
+    WindkraftProject:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        name: { type: string, example: Shop }
     TargetKind:
       type: string
       description: What a target is.
       example: github
-      enum: [github]
+      enum: [github, windkraft]
     Target:
       type: object
-      required: [id, kind, repository, created_at]
+      required: [id, kind, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { $ref: "#/components/schemas/TargetKind" }
-        repository: { type: string, description: The repository as `owner/name`., example: example/shop }
+        server_url: { type: string, example: "https://api.windkraft.dev" }
+        project_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        project_name: { type: string, example: Shop }
+        repository: { type: string, description: The GitHub repository as `owner/name`., example: example/shop }
         created_at: { type: string, format: date-time, example: "2026-01-01T10:00:00Z" }
     TargetList:
       type: object
@@ -3752,22 +3842,24 @@ components:
     Ticket:
       type: object
       description: The link from an episode of an alert to what was created in a target.
-      required: [id, episode_id, target_id, kind, repository, created_at]
+      required: [id, episode_id, target_id, kind, created_at]
       properties:
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         episode_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { $ref: "#/components/schemas/TargetKind" }
+        project_name: { type: string, example: Shop }
         repository: { type: string, description: The repository when the ticket was created., example: example/shop }
-        number: { type: integer, format: int64, description: The number of the issue. Absent while GitHub has not confirmed it., example: 12 }
-        url: { type: string, description: The page of the issue. Absent while GitHub has not confirmed it., example: "https://github.com/example/shop/issues/12" }
+        number: { type: integer, format: int64, description: The issue or task number. Absent until confirmed., example: 12 }
+        url: { type: string, description: The issue or task link when available., example: "https://github.com/example/shop/issues/12" }
         created_at: { type: string, format: date-time, description: When the issue was last asked for., example: "2026-01-01T10:00:00Z" }
     TicketCreate:
       type: object
       required: [target_id, title, body]
       properties:
         target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
-        title: { type: string, minLength: 1, maxLength: 256, example: Pod is crash looping }
+        state: { type: string, enum: [new, backlog], description: Required only for windkraft. Omit for GitHub., example: new }
+        title: { type: string, minLength: 1, maxLength: 256, description: Up to 200 characters for windkraft., example: Pod is crash looping }
         body: { type: string, maxLength: 60000, description: Markdown., example: The pod shop/api restarted 5 times. }
     DefaultSeverity:
       x-enum-varnames: [DefaultSeverityCritical, DefaultSeverityWarning, DefaultSeverityInfo]

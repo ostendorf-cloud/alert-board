@@ -32,6 +32,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/telemetry"
 	"github.com/ostendorf-cloud/alert-board/internal/ticket"
+	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
 	"github.com/ostendorf-cloud/alert-board/internal/worker"
 )
 
@@ -197,7 +198,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	if service.GitHub.ClientID != "" {
 		app = github.New(github.Options{Settings: service.GitHub})
 	}
-	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, AppURL: service.AppURL, Logger: logger})
+	tickets := ticket.New(ticket.Options{Pool: pool, Cipher: cipher, GitHub: app, Windkraft: windkraft.New(windkraft.Options{}), AppURL: service.AppURL, Logger: logger})
 	locks, err := db.Connect(ctx, service.Database.URL.Reveal(), db.WithWait(wait))
 	if err != nil {
 		return err

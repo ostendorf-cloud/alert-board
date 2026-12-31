@@ -101,7 +101,7 @@ Kubernetes: `>=1.30.0-0`
 | docsResources | object | `{}` | Resources of the documentation container. |
 | docsServicePort | int | `8080` | Port of the Service of the documentation. |
 | encryptionKeySecretKey | string | `"key"` | Key in that Secret. |
-| encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. |
+| encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the key that encrypts Telegram bot tokens and windkraft tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. |
 | extraEnv | list | `[]` | More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. `OTEL_*` variables configure the telemetry, for example `[{name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://collector.example.com:4318"}]` sends the metrics over OTLP. |
 | extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
 | extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |

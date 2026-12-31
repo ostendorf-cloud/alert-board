@@ -60,7 +60,7 @@ databaseRuntimeRole: ""
 oidcClientSecretName: ""
 # -- Key in that Secret.
 oidcClientSecretKey: "clientSecret"
-# -- Name of the existing Secret that holds the key that encrypts the bot tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required.
+# -- Name of the existing Secret that holds the key that encrypts Telegram bot tokens and windkraft tokens (`API_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required.
 encryptionKeySecretName: ""
 # -- Key in that Secret.
 encryptionKeySecretKey: "key"

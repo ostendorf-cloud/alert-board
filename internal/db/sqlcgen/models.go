@@ -365,12 +365,17 @@ type Target struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
 	Kind           string
-	Repository     string
-	RepositoryID   int64
-	InstallationID int64
+	Repository     *string
+	RepositoryID   *int64
+	InstallationID *int64
 	DeletedAt      *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ServerUrl      *string
+	ProjectID      *uuid.UUID
+	ProjectName    *string
+	Token          []byte
+	KeyID          *string
 }
 
 type Ticket struct {
@@ -379,12 +384,13 @@ type Ticket struct {
 	AlertID        uuid.UUID
 	EpisodeID      uuid.UUID
 	TargetID       uuid.UUID
-	Repository     string
+	Repository     *string
 	Number         *int64
 	Url            *string
 	RequestedAt    time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	ProjectName    *string
 }
 
 type User struct {
