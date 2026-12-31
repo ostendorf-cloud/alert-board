@@ -3,12 +3,17 @@
 package windkraft
 
 import (
+	"context"
 	"crypto/x509"
+	"encoding/binary"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ostendorf-cloud/alert-board/internal/secret"
@@ -51,6 +56,7 @@ func TestCalls(t *testing.T) {
 		{201, `{"number":1,"web_url":"http://example.org"}`, "", "http://example.org"},
 		{201, `{"number":1,"web_url":"javascript:alert(1)"}`, "", ""},
 		{201, `{"number":1,"web_url":"/tasks"}`, "", ""},
+		{201, `{"number":1,"web_url":false}`, "", ""},
 		{201, `{"number":1}`, "", ""},
 		{201, "{}", "unclear", ""},
 		{201, "bad", "unclear", ""},
@@ -83,5 +89,67 @@ func TestCalls(t *testing.T) {
 				t.Errorf("task %v error %v", task, err)
 			}
 		})
+	}
+}
+
+// A lookup before dialing cannot establish which IP the next lookup will return.
+func TestChangedAddress(t *testing.T) {
+	t.Parallel()
+	var lookups, requests atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+	t.Cleanup(srv.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	resolver := &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer func() { _ = server.Close() }()
+			var size [2]byte
+			if _, err := io.ReadFull(server, size[:]); err != nil {
+				return
+			}
+			query := make([]byte, binary.BigEndian.Uint16(size[:]))
+			if _, err := io.ReadFull(server, query); err != nil {
+				return
+			}
+			// Keep the question, drop EDNS and add one answer for IPv4.
+			end := 12
+			for query[end] != 0 {
+				end += 1 + int(query[end])
+			}
+			end += 5
+			answer := query[:end]
+			answer[2], answer[3], answer[11] = 0x81, 0x80, 0
+			if binary.BigEndian.Uint16(answer[end-4:]) == 1 {
+				ip := []byte{127, 0, 0, 1}
+				if lookups.Add(1) == 1 {
+					ip = []byte{8, 8, 8, 8}
+				}
+				answer[7] = 1
+				answer = append(answer, 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4)
+				answer = append(answer, ip...)
+			}
+			if len(answer) > 65535 {
+				return
+			}
+			binary.BigEndian.PutUint16(size[:], uint16(len(answer))) //nolint:gosec // The length is checked above.
+			_, _ = server.Write(append(size[:], answer...))
+		}()
+		return client, nil
+	}}
+	const name = "example.com"
+	first, err := resolver.LookupHost(t.Context(), name)
+	if err != nil || len(first) != 1 || first[0] != "8.8.8.8" {
+		t.Fatalf("first lookup %v %v", first, err)
+	}
+	c := New(Options{Resolver: resolver, Roots: roots})
+	for _, host := range []string{name, name, "127.0.0.1", "[::1]", "[::ffff:10.0.0.1]"} {
+		_, err := c.Projects(t.Context(), strings.Replace(srv.URL, "127.0.0.1", host, 1), "wkp_test")
+		if err == nil || err.Error() != "unreachable" {
+			t.Errorf("address %s: %v", host, err)
+		}
+	}
+	if lookups.Load() < 3 || requests.Load() != 0 {
+		t.Error("expected fresh resolution and no requests")
 	}
 }

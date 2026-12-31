@@ -51,8 +51,14 @@ var tokenPattern = regexp.MustCompile(`^wkp_[a-zA-Z0-9_-]+$`)
 
 // Server checks credentials and returns the canonical API base address.
 func Server(raw string, token secret.String) (string, bool) {
+	if len(token) > 200 || !tokenPattern.MatchString(token.Reveal()) || strings.Contains(raw, token.Reveal()) {
+		return "", false
+	}
+	if utf8.RuneCountInString(raw) > 500 || strings.ContainsAny(raw, "?#\\") {
+		return "", false
+	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#\\") || strings.Contains(u.Host, "%") || utf8.RuneCountInString(raw) > 500 || len(token) > 200 || !tokenPattern.MatchString(token.Reveal()) || strings.Contains(raw, token.Reveal()) {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Contains(u.Host, "%") {
 		return "", false
 	}
 	u.Host = strings.ToLower(strings.TrimSuffix(u.Host, ":443"))
@@ -104,7 +110,7 @@ func (c *Client) Projects(ctx context.Context, server string, token secret.Strin
 		if f := c.call(ctx, server+"/v1/projects?"+query.Encode(), token, nil, &page); f != nil {
 			return nil, f
 		}
-		if page.Items == nil || len(page.Items) > 200 {
+		if page.Items == nil || len(page.Items) > 200 || strings.Contains(page.Next, token.Reveal()) {
 			return nil, &Failure{200, "refused"}
 		}
 		for _, p := range page.Items {
@@ -135,12 +141,19 @@ func (c *Client) Create(ctx context.Context, server string, token secret.String,
 	if err != nil {
 		return Task{}, &Failure{0, "refused"}
 	}
-	var task Task
-	if f := c.call(ctx, server+"/v1/tasks", token, data, &task); f != nil {
+	var result struct {
+		Number int64           `json:"number"`
+		URL    json.RawMessage `json:"web_url"`
+	}
+	if f := c.call(ctx, server+"/v1/tasks", token, data, &result); f != nil {
 		return Task{}, f
 	}
-	if task.Number <= 0 {
+	if result.Number <= 0 {
 		return Task{}, &Failure{201, "unclear"}
+	}
+	task := Task{Number: result.Number}
+	if json.Unmarshal(result.URL, &task.URL) != nil {
+		return task, nil
 	}
 	u, err := url.Parse(task.URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || utf8.RuneCountInString(task.URL) > 2000 || strings.Contains(task.URL, token.Reveal()) {

@@ -46,9 +46,9 @@ const (
 	// finishTimeout bounds all calls to GitHub of one return. It ends well before the server stops
 	// writing, so that the browser still gets its redirect.
 	finishTimeout = 20 * time.Second
-	// createTimeout bounds all calls to GitHub of one new issue.
+	// createTimeout bounds the calls for one ticket or project lookup.
 	createTimeout = 20 * time.Second
-	// storeTimeout bounds the writes that record what GitHub answered.
+	// storeTimeout bounds the writes that record the result of a ticket request.
 	storeTimeout = 5 * time.Second
 	// maxTickets is how many tickets one alert returns.
 	maxTickets = 50
@@ -77,7 +77,7 @@ var (
 	ErrLimited = errors.New("too many requests")
 )
 
-// FailedError says why GitHub got no issue, or that it may have got one. Both fields are fixed
+// FailedError reports a refused or unconfirmed request. Both fields are fixed
 // values that hold nothing of the answer: Code for a program, Reason in English for a person.
 type FailedError struct{ Code, Reason string }
 
@@ -431,7 +431,7 @@ func (s *Service) send(ctx context.Context, target sqlcgen.Target, d Draft) (con
 	return confirmation{&repo.Name, &issue.URL, issue.Number}, err
 }
 
-// failure says why there is no issue.
+// failure maps remote errors to fixed messages.
 func failure(err error) FailedError {
 	if _, ok := errors.AsType[*windkraft.Failure](err); ok {
 		return *windkraftFailure(err)

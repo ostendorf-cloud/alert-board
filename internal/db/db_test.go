@@ -589,3 +589,50 @@ func TestOpsgenieUpgrade(t *testing.T) {
 		exec("UPDATE sources SET deleted_at=now() WHERE kind='opsgenie'")
 	}
 }
+
+func TestWindkraftUpgrade(t *testing.T) {
+	t.Parallel()
+	const version = 20261231210415
+	ctx := t.Context()
+	url := dbtest.New(t)
+	conn, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	org, source, alert, episode := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	exec("INSERT INTO organizations (id,name) VALUES ($1,'Test')", org)
+	exec("INSERT INTO sources (id,organization_id,kind,name,token_hash) VALUES ($1,$2,'alertmanager','Test',$3)", source, org, source[:])
+	exec("INSERT INTO alerts (id,organization_id,source_id,source_key,title,severity,state,goes_stale,last_seen_at) VALUES ($1,$2,$3,'test','Test','info','open',false,now())", alert, org, source)
+	exec("INSERT INTO alert_episodes (id,organization_id,alert_id,started_at,reported_start) VALUES ($1,$2,$3,now(),now())", episode, org, alert)
+	target := uuid.Must(uuid.NewV7())
+	exec("INSERT INTO targets (id,organization_id,kind,repository,repository_id,installation_id) VALUES ($1,$2,'github','example/shop',1,2)", target, org)
+	exec("INSERT INTO tickets (id,organization_id,alert_id,episode_id,target_id,repository,number,url,requested_at) VALUES (uuidv7(),$1,$2,$3,$4,'example/shop',42,'https://github.com/example/shop/issues/42',now())", org, alert, episode, target)
+	if _, err := p.ApplyVersion(ctx, version, true); err != nil {
+		t.Fatal(err)
+	}
+	var kept bool
+	if err := pool.QueryRow(ctx, `SELECT g.kind='github' AND g.repository=t.repository AND g.project_id IS NULL
+ AND t.number=42 AND t.url='https://github.com/example/shop/issues/42' AND t.project_name IS NULL
+ FROM targets g JOIN tickets t ON g.id=t.target_id WHERE g.id=$1`, target).Scan(&kept); err != nil || !kept {
+		t.Fatalf("GitHub ticket after upgrade: %v, %v", kept, err)
+	}
+}
