@@ -78,7 +78,7 @@ func (q *Queries) ModelOwnerEmail(ctx context.Context, organizationID uuid.UUID)
 
 const modelSettings = `-- name: ModelSettings :one
 
-SELECT enabled, own_country, confirmed_recipient, activation_id
+SELECT enabled, own_country, confirmed_recipient, activation_id, judgment_language
 FROM organization_model_settings WHERE organization_id = $1
 `
 
@@ -87,6 +87,7 @@ type ModelSettingsRow struct {
 	OwnCountry         *string
 	ConfirmedRecipient *string
 	ActivationID       *uuid.UUID
+	JudgmentLanguage   string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -98,8 +99,26 @@ func (q *Queries) ModelSettings(ctx context.Context, organizationID uuid.UUID) (
 		&i.OwnCountry,
 		&i.ConfirmedRecipient,
 		&i.ActivationID,
+		&i.JudgmentLanguage,
 	)
 	return i, err
+}
+
+const setJudgmentLanguage = `-- name: SetJudgmentLanguage :exec
+INSERT INTO organization_model_settings (organization_id, judgment_language)
+VALUES ($1, $2)
+ON CONFLICT (organization_id) DO UPDATE SET
+    judgment_language = excluded.judgment_language, updated_at = now()
+`
+
+type SetJudgmentLanguageParams struct {
+	OrganizationID   uuid.UUID
+	JudgmentLanguage string
+}
+
+func (q *Queries) SetJudgmentLanguage(ctx context.Context, arg SetJudgmentLanguageParams) error {
+	_, err := q.db.Exec(ctx, setJudgmentLanguage, arg.OrganizationID, arg.JudgmentLanguage)
+	return err
 }
 
 const setModelActivation = `-- name: SetModelActivation :exec

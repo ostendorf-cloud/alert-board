@@ -104,6 +104,12 @@ func TestSortingSendsWhatNeedsAPerson(t *testing.T) {
 	f.wantSent(t, "opened serious")
 
 	harmless, serious := p.alertNamed(t, "harmless"), p.alertNamed(t, "serious")
+	if harmless.Grouping == nil || harmless.Grouping.NeedsPerson || serious.Grouping == nil || !serious.Grouping.NeedsPerson {
+		t.Fatal("current judgments missing from board")
+	}
+	if !strings.Contains(f.telegram.sent()[0], serious.Judgments[0].Reason) {
+		t.Error("missing reason in immediate message")
+	}
 	if len(harmless.Judgments) != 1 {
 		t.Fatalf("judgments = %+v", harmless.Judgments)
 	}

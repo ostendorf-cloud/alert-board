@@ -195,7 +195,10 @@ func (q *Queries) GetChannel(ctx context.Context, arg GetChannelParams) (Channel
 }
 
 const getMessageFacts = `-- name: GetMessageFacts :one
-SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+SELECT coalesce((SELECT j.reason FROM judgments j
+    WHERE j.organization_id = e.organization_id AND j.episode_id = e.id
+    ORDER BY j.judged_at DESC, j.id DESC LIMIT 1), '')::text AS reason,
+    a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
 FROM notifications n
 JOIN alert_episodes e ON e.id = n.episode_id AND e.organization_id = n.organization_id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id
@@ -211,6 +214,7 @@ type GetMessageFactsParams struct {
 }
 
 type GetMessageFactsRow struct {
+	Reason     string
 	AlertID    uuid.UUID
 	Title      string
 	Severity   string
@@ -226,6 +230,7 @@ func (q *Queries) GetMessageFacts(ctx context.Context, arg GetMessageFactsParams
 	row := q.db.QueryRow(ctx, getMessageFacts, arg.OrganizationID, arg.ID, arg.Claim)
 	var i GetMessageFactsRow
 	err := row.Scan(
+		&i.Reason,
 		&i.AlertID,
 		&i.Title,
 		&i.Severity,

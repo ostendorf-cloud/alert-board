@@ -193,6 +193,31 @@ paths:
         "409": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/model-settings/language:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    put:
+      operationId: setJudgmentLanguage
+      tags: [account]
+      summary: Choose the language for future judgment reasons
+      description: Only the owner can change the language. Stored judgments and external judges are unaffected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [judgment_language]
+              properties:
+                judgment_language: { $ref: "#/components/schemas/JudgmentLanguage" }
+      responses:
+        "204": { description: The setting changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/model-settings/activation:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -3370,11 +3395,16 @@ components:
           enum: [supported, key_refused, model_unknown, unreachable, feature_unsupported, truncated, provider_limit, budget_denied, unclear]
           x-enum-varnames: [SchemaSupported, KeyRefused, ModelUnknown, ModelUnreachable, FeatureUnsupported, ModelTruncated, ProviderLimit, BudgetDenied, ModelUnclear]
       example: { result: supported }
+    JudgmentLanguage:
+      type: string
+      enum: [en-US, de-DE]
+      description: Language for future built-in judgments. Defaults to English (en-US).
     ModelSettings:
       type: object
-      required: [edit, allow_own, shared_eligible, own_saved, enabled, source, has_key, budget_limited]
+      required: [judgment_language, edit, allow_own, shared_eligible, own_saved, enabled, source, has_key, budget_limited]
       properties:
         edit: { type: boolean }
+        judgment_language: { $ref: "#/components/schemas/JudgmentLanguage" }
         allow_own: { type: boolean }
         shared_eligible: { type: boolean }
         shared_name: { type: string }
@@ -3609,10 +3639,23 @@ components:
         kind: { type: string, enum: [alertmanager, uptime_kuma, opsgenie, heartbeat], example: alertmanager }
         id: { type: string, format: uuid, description: The source or the Heartbeat., example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
+    AlertGrouping:
+      type: object
+      description: Combined judgments for the open episode and current revision. Absent without a current judgment.
+      required: [needs_person, relevant, disputed, external, related_alert_ids]
+      properties:
+        needs_person: { type: boolean }
+        relevant: { type: boolean }
+        disputed: { type: boolean }
+        external: { type: boolean }
+        related_alert_ids:
+          type: array
+          items: { type: string, format: uuid }
     Alert:
       type: object
       required: [id, source, title, description, severity, state, labels, started_at, last_seen_at, revision, judgments]
       properties:
+        grouping: { $ref: "#/components/schemas/AlertGrouping" }
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         source: { $ref: "#/components/schemas/AlertSource" }
         title: { type: string, description: A short line from the source., example: Pod is crash looping. }

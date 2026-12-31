@@ -23,6 +23,7 @@ var ErrSelection = errors.New("model selection unavailable or changed")
 // Selection contains the disclosed recipient and a service bound to it.
 // Only a matching, nonzero Activation authorizes sending alert data.
 type Selection struct {
+	Language               string
 	Choice                 ai.Choice
 	Recipient, Country, ID string
 	SharedEligible         bool
@@ -75,7 +76,10 @@ func (l LockedModel) selection(ctx context.Context, org uuid.UUID) (Selection, e
 	if err != nil {
 		return Selection{}, err
 	}
-	result := Selection{Service: svc, SharedEligible: eligible, OwnSaved: row.OwnCountry != nil}
+	if row.JudgmentLanguage == "" {
+		row.JudgmentLanguage = "en-US"
+	}
+	result := Selection{Language: row.JudgmentLanguage, Service: svc, SharedEligible: eligible, OwnSaved: row.OwnCountry != nil}
 	choice, err := svc.Resolve(ctx, l.subject)
 	if errors.Is(err, ai.ErrKey) {
 		// Keep removal and replacement available after loss of a sealing key.
@@ -171,4 +175,14 @@ func (s *Service) Active(ctx context.Context) ([]uuid.UUID, error) {
 			return active, nil
 		}
 	}
+}
+
+// SetLanguage leaves the recipient and activation unchanged.
+func (m Models) SetLanguage(ctx context.Context, org uuid.UUID, language string) error {
+	return m.WithLock(ctx, org, func(_ LockedModel) error {
+		if err := sqlcgen.New(m.Pool).SetJudgmentLanguage(ctx, sqlcgen.SetJudgmentLanguageParams{OrganizationID: org, JudgmentLanguage: language}); err != nil {
+			return fmt.Errorf("save judgment language: %w", err)
+		}
+		return nil
+	})
 }

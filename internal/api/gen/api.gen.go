@@ -183,6 +183,24 @@ func (e JudgeKind) Valid() bool {
 	}
 }
 
+// Defines values for JudgmentLanguage.
+const (
+	JudgmentLanguageDeDE JudgmentLanguage = "de-DE"
+	JudgmentLanguageEnUS JudgmentLanguage = "en-US"
+)
+
+// Valid indicates whether the value is a known member of the JudgmentLanguage enum.
+func (e JudgmentLanguage) Valid() bool {
+	switch e {
+	case JudgmentLanguageDeDE:
+		return true
+	case JudgmentLanguageEnUS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Language.
 const (
 	LanguageDeDE Language = "de-DE"
@@ -602,6 +620,9 @@ type Alert struct {
 	// Example: 2026-01-01T10:00:00Z
 	EndedAt *time.Time `json:"ended_at,omitempty"`
 
+	// Grouping Combined judgments for the open episode and current revision. Absent without a current judgment.
+	Grouping *AlertGrouping `json:"grouping,omitempty"`
+
 	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	Id openapi_types.UUID `json:"id"`
 
@@ -680,6 +701,9 @@ type AlertDetail struct {
 	EndedAt  *time.Time `json:"ended_at,omitempty"`
 	Episodes []Episode  `json:"episodes"`
 
+	// Grouping Combined judgments for the open episode and current revision. Absent without a current judgment.
+	Grouping *AlertGrouping `json:"grouping,omitempty"`
+
 	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	Id openapi_types.UUID `json:"id"`
 
@@ -741,6 +765,15 @@ type AlertDetail struct {
 	//
 	// Example: Pod is crash looping.
 	Title string `json:"title"`
+}
+
+// AlertGrouping Combined judgments for the open episode and current revision. Absent without a current judgment.
+type AlertGrouping struct {
+	Disputed        bool                 `json:"disputed"`
+	External        bool                 `json:"external"`
+	NeedsPerson     bool                 `json:"needs_person"`
+	RelatedAlertIds []openapi_types.UUID `json:"related_alert_ids"`
+	Relevant        bool                 `json:"relevant"`
 }
 
 // AlertList defines model for AlertList.
@@ -1202,6 +1235,9 @@ type JudgmentCreate struct {
 	Revision *int64 `json:"revision"`
 }
 
+// JudgmentLanguage Language for future built-in judgments. Defaults to English (en-US).
+type JudgmentLanguage string
+
 // Language The language of the messages.
 //
 // Example: en-US
@@ -1246,17 +1282,20 @@ type ModelSettings struct {
 	Endpoint *string `json:"endpoint,omitempty"`
 
 	// HasKey Whether an organization key is stored.
-	HasKey          bool                `json:"has_key"`
-	Name            *string             `json:"name,omitempty"`
-	OwnSaved        bool                `json:"own_saved"`
-	Protocol        *string             `json:"protocol,omitempty"`
-	Recipient       *string             `json:"recipient,omitempty"`
-	Selection       *string             `json:"selection,omitempty"`
-	SharedCountry   *string             `json:"shared_country,omitempty"`
-	SharedEligible  bool                `json:"shared_eligible"`
-	SharedName      *string             `json:"shared_name,omitempty"`
-	SharedRecipient *string             `json:"shared_recipient,omitempty"`
-	Source          ModelSettingsSource `json:"source"`
+	HasKey bool `json:"has_key"`
+
+	// JudgmentLanguage Language for future built-in judgments. Defaults to English (en-US).
+	JudgmentLanguage JudgmentLanguage    `json:"judgment_language"`
+	Name             *string             `json:"name,omitempty"`
+	OwnSaved         bool                `json:"own_saved"`
+	Protocol         *string             `json:"protocol,omitempty"`
+	Recipient        *string             `json:"recipient,omitempty"`
+	Selection        *string             `json:"selection,omitempty"`
+	SharedCountry    *string             `json:"shared_country,omitempty"`
+	SharedEligible   bool                `json:"shared_eligible"`
+	SharedName       *string             `json:"shared_name,omitempty"`
+	SharedRecipient  *string             `json:"shared_recipient,omitempty"`
+	Source           ModelSettingsSource `json:"source"`
 }
 
 // ModelSettingsSource defines model for ModelSettings.Source.
@@ -1876,6 +1915,12 @@ type ListHeartbeatsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// SetJudgmentLanguageJSONBody defines body for SetJudgmentLanguage for application/json ContentType.
+type SetJudgmentLanguageJSONBody struct {
+	// JudgmentLanguage Language for future built-in judgments. Defaults to English (en-US).
+	JudgmentLanguage JudgmentLanguage `json:"judgment_language"`
+}
+
 // ListSourcesParams defines parameters for ListSources.
 type ListSourcesParams struct {
 	// Limit The most items of one page.
@@ -1947,6 +1992,9 @@ type SaveOwnModelJSONRequestBody = OwnModelInput
 
 // ActivateModelJSONRequestBody defines body for ActivateModel for application/json ContentType.
 type ActivateModelJSONRequestBody = ModelActivation
+
+// SetJudgmentLanguageJSONRequestBody defines body for SetJudgmentLanguage for application/json ContentType.
+type SetJudgmentLanguageJSONRequestBody SetJudgmentLanguageJSONBody
 
 // TestModelJSONRequestBody defines body for TestModel for application/json ContentType.
 type TestModelJSONRequestBody = ModelTest
@@ -2061,6 +2109,9 @@ type ServerInterface interface {
 	// ActivateModel Change consent for alert sorting
 	// (PUT /v1/organizations/{organization_id}/model-settings/activation)
 	ActivateModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// SetJudgmentLanguage Choose the language for future judgment reasons
+	// (PUT /v1/organizations/{organization_id}/model-settings/language)
+	SetJudgmentLanguage(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
 	// TestModel Check schema support
 	// (POST /v1/organizations/{organization_id}/model-settings/test)
 	TestModel(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
@@ -3128,6 +3179,32 @@ func (siw *ServerInterfaceWrapper) ActivateModel(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// SetJudgmentLanguage operation middleware
+func (siw *ServerInterfaceWrapper) SetJudgmentLanguage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetJudgmentLanguage(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TestModel operation middleware
 func (siw *ServerInterfaceWrapper) TestModel(w http.ResponseWriter, r *http.Request) {
 
@@ -3867,6 +3944,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.RemoveOwnModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.GetModelSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.SaveOwnModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings/language", wrapper.SetJudgmentLanguage)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings/activation", wrapper.ActivateModel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings/test", wrapper.TestModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts", wrapper.ListAlerts)
@@ -6619,6 +6697,109 @@ func (response ActivateModel503ApplicationProblemPlusJSONResponse) VisitActivate
 	return err
 }
 
+type SetJudgmentLanguageRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *SetJudgmentLanguageJSONRequestBody
+}
+
+type SetJudgmentLanguageResponseObject interface {
+	VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error
+}
+
+type SetJudgmentLanguage204Response struct {
+}
+
+func (response SetJudgmentLanguage204Response) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetJudgmentLanguage400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetJudgmentLanguage400ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetJudgmentLanguage401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetJudgmentLanguage401ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetJudgmentLanguage403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetJudgmentLanguage403ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetJudgmentLanguage404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetJudgmentLanguage404ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetJudgmentLanguage413ApplicationProblemPlusJSONResponse Problem
+
+func (response SetJudgmentLanguage413ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetJudgmentLanguage503ApplicationProblemPlusJSONResponse Problem
+
+func (response SetJudgmentLanguage503ApplicationProblemPlusJSONResponse) VisitSetJudgmentLanguageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestModelRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	Body           *TestModelJSONRequestBody
@@ -8233,6 +8414,9 @@ type StrictServerInterface interface {
 	// ActivateModel Change consent for alert sorting
 	// (PUT /v1/organizations/{organization_id}/model-settings/activation)
 	ActivateModel(ctx context.Context, request ActivateModelRequestObject) (ActivateModelResponseObject, error)
+	// SetJudgmentLanguage Choose the language for future judgment reasons
+	// (PUT /v1/organizations/{organization_id}/model-settings/language)
+	SetJudgmentLanguage(ctx context.Context, request SetJudgmentLanguageRequestObject) (SetJudgmentLanguageResponseObject, error)
 	// TestModel Check schema support
 	// (POST /v1/organizations/{organization_id}/model-settings/test)
 	TestModel(ctx context.Context, request TestModelRequestObject) (TestModelResponseObject, error)
@@ -9158,6 +9342,39 @@ func (sh *strictHandler) ActivateModel(w http.ResponseWriter, r *http.Request, o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ActivateModelResponseObject); ok {
 		if err := validResponse.VisitActivateModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetJudgmentLanguage operation middleware
+func (sh *strictHandler) SetJudgmentLanguage(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request SetJudgmentLanguageRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body SetJudgmentLanguageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetJudgmentLanguage(ctx, request.(SetJudgmentLanguageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetJudgmentLanguage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetJudgmentLanguageResponseObject); ok {
+		if err := validResponse.VisitSetJudgmentLanguageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

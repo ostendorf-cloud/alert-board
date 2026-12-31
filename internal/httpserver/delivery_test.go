@@ -113,7 +113,7 @@ func TestSwitchOffAfterIntakeSendsNothing(t *testing.T) {
 func TestSummaryListsAnAlertThatWasStoredLate(t *testing.T) {
 	t.Parallel()
 	f := newSortingFixture(t)
-	_, src := f.board(t)
+	p, src := f.board(t)
 	tx, err := f.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +151,9 @@ func TestSummaryListsAnAlertThatWasStoredLate(t *testing.T) {
 	f.clock.Advance(24 * time.Hour)
 	if !f.summaryNames(t, at, "harmless late") {
 		t.Errorf("the next summary misses the alert: %q", f.telegram.sent())
+	}
+	if !strings.Contains(strings.Join(f.telegram.sent(), "\n"), p.alertNamed(t, "harmless late").Judgments[0].Reason) {
+		t.Error("missing reason in summary")
 	}
 	f.clock.Advance(24 * time.Hour)
 	if f.summaryNames(t, at, "harmless late") {

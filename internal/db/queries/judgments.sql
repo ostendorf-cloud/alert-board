@@ -135,3 +135,16 @@ LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization
 LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organization_id
 WHERE a.organization_id = @organization_id AND a.state = 'open' AND a.id <> @alert_id
 ORDER BY a.id DESC LIMIT @max_rows;
+
+-- name: CurrentJudgments :many
+SELECT j.episode_id, j.revision, j.needs_person, j.relevant, (j.api_token_id IS NOT NULL)::boolean AS external,
+    ARRAY(SELECT r.alert_id FROM judgment_related_alerts r
+        JOIN alert_episodes target ON target.organization_id = r.organization_id AND target.alert_id = r.alert_id
+        WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id AND r.alert_id <> j.alert_id
+          AND target.ended_at IS NULL AND target.created_at <= j.judged_at AND e.created_at <= j.judged_at
+        ORDER BY r.alert_id)::uuid[] AS related_alert_ids
+FROM judgments j
+JOIN alert_episodes e ON e.organization_id = j.organization_id AND e.id = j.episode_id
+JOIN alerts a ON a.organization_id = j.organization_id AND a.id = j.alert_id
+WHERE j.organization_id = @organization_id AND j.episode_id = ANY(@episode_ids::uuid[])
+    AND e.ended_at IS NULL AND a.revision = j.revision;

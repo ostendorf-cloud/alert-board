@@ -329,6 +329,7 @@ type OrganizationModelSetting struct {
 	ActivationID       *uuid.UUID
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	JudgmentLanguage   string
 }
 
 type Source struct {

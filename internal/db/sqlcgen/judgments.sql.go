@@ -80,6 +80,61 @@ func (q *Queries) CountAlerts(ctx context.Context, arg CountAlertsParams) (int64
 	return count, err
 }
 
+const currentJudgments = `-- name: CurrentJudgments :many
+SELECT j.episode_id, j.revision, j.needs_person, j.relevant, (j.api_token_id IS NOT NULL)::boolean AS external,
+    ARRAY(SELECT r.alert_id FROM judgment_related_alerts r
+        JOIN alert_episodes target ON target.organization_id = r.organization_id AND target.alert_id = r.alert_id
+        WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id AND r.alert_id <> j.alert_id
+          AND target.ended_at IS NULL AND target.created_at <= j.judged_at AND e.created_at <= j.judged_at
+        ORDER BY r.alert_id)::uuid[] AS related_alert_ids
+FROM judgments j
+JOIN alert_episodes e ON e.organization_id = j.organization_id AND e.id = j.episode_id
+JOIN alerts a ON a.organization_id = j.organization_id AND a.id = j.alert_id
+WHERE j.organization_id = $1 AND j.episode_id = ANY($2::uuid[])
+    AND e.ended_at IS NULL AND a.revision = j.revision
+`
+
+type CurrentJudgmentsParams struct {
+	OrganizationID uuid.UUID
+	EpisodeIds     []uuid.UUID
+}
+
+type CurrentJudgmentsRow struct {
+	EpisodeID       uuid.UUID
+	Revision        int64
+	NeedsPerson     bool
+	Relevant        bool
+	External        bool
+	RelatedAlertIds []uuid.UUID
+}
+
+func (q *Queries) CurrentJudgments(ctx context.Context, arg CurrentJudgmentsParams) ([]CurrentJudgmentsRow, error) {
+	rows, err := q.db.Query(ctx, currentJudgments, arg.OrganizationID, arg.EpisodeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CurrentJudgmentsRow{}
+	for rows.Next() {
+		var i CurrentJudgmentsRow
+		if err := rows.Scan(
+			&i.EpisodeID,
+			&i.Revision,
+			&i.NeedsPerson,
+			&i.Relevant,
+			&i.External,
+			&i.RelatedAlertIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteJudgmentRequest = `-- name: DeleteJudgmentRequest :exec
 DELETE FROM judgment_requests WHERE organization_id = $1 AND id = $2
 `
