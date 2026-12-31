@@ -4,6 +4,7 @@
 // API with the example data of data.ts. Run `task build:web` first, then in apps/web:
 // `node e2e/screenshot.ts`. With `--all <folder>` it writes every page at review widths into the
 // folder instead, to look at them.
+import { layoutData, layouts, readyLayout } from './layout.ts'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { mkdir } from 'node:fs/promises'
@@ -56,34 +57,29 @@ try {
   const all = process.argv[2] === '--all' ? process.argv[3] : null
   if (all) {
     await mkdir(all, { recursive: true })
-    const paths = [
-      '',
-      'issues',
-      'heartbeats',
-      'sources',
-      'settings',
-      'settings?tab=channels',
-      'settings?tab=tokens',
-      'settings?tab=ai',
-      'sign-in',
-    ]
-    paths.push('alerts/0192f0a0-0000-7000-8000-000000000101')
-    for (const width of [390, 1280, 1920, 2560]) {
+
+    for (const width of [390, 1440, 1920, 2560]) {
       for (const mode of ['light', 'dark'] as const) {
         const { context, page } = await open(browser, 'de-DE', mode, width, 900, 1)
-        await page.route('**/v1/me', async (route) => {
-          const response = await route.fetch()
-          if (!response.ok()) return route.fulfill({ response })
-          await route.fulfill({ response, json: { ...(await response.json()), name: 'Demo' } })
-        })
-        for (const path of paths) {
-          if (path === 'sign-in') await context.clearCookies()
-          else await context.addCookies([session])
-          await page.goto(`${app}/de-DE/${path}`)
-          await page.getByRole('heading', { level: 1 }).waitFor()
-          await page.waitForTimeout(400)
-          const name = `${path.replace('?tab=', '-').split('/')[0] || 'board'}-${width}-${mode}.png`
-          await page.screenshot({ path: `${all}/${name}`, fullPage: true })
+        await layoutData(page)
+        for (const item of layouts('de-DE')) {
+          await fetch(api + '/__mock/reset', { method: 'POST' })
+          if (item.url.includes('/deletion'))
+            await fetch(api + '/__mock/accounts-pending', { method: 'POST' })
+          if (item.text === 'return') await fetch(api + '/__mock/accounts-totp', { method: 'POST' })
+          if (!item.signedIn) await context.clearCookies()
+          await page.goto(app + item.url)
+          await readyLayout(page, item, mode, 'de-DE')
+          const name =
+            item.url
+              .split('#')[0]!
+              .replace(/^\/de-DE/, '')
+              .replace(/^\//, '')
+              .replace(/\W+/g, '-') || 'board'
+          await page.screenshot({
+            path: all + '/' + name + '-' + width + '-' + mode + '.png',
+            fullPage: true,
+          })
         }
         await context.close()
       }

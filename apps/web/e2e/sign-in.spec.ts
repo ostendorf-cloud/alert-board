@@ -318,7 +318,7 @@ for (const signedIn of [true, false]) {
     await page.goto(url)
     await expect(page.getByText(/This link no longer works/)).toBeVisible()
     if (signedIn) {
-      await page.goto('/en-US/account?panel=delete')
+      await page.goto('/en-US/account')
       await expect(page.getByRole('main')).toContainText('alex@example.com')
     }
   })

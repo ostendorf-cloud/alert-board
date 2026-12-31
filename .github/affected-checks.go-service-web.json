@@ -125,17 +125,7 @@
     ".npmrc",
     "build/web/**"
   ],
-  "web-e2e": [
-    "charts/alert-board/countries.json",
-    "apps/web/**",
-    "packages/theme/**",
-    "packages/api-client/**",
-    "package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    ".npmrc",
-    "build/web/**"
-  ],
+  "web-e2e": ["**"],
   "web-format": [
     "apps/**",
     "packages/**",
