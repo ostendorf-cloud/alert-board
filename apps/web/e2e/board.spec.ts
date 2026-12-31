@@ -320,14 +320,17 @@ test.describe('board', () => {
   })
 })
 
-test('the board fills the workspace and alert metadata stacks on phones', async ({ context, page }) => {
+test('the board centers beside navigation and alert metadata stacks on phones', async ({ context, page }) => {
   await signIn(context)
   await page.setViewportSize({ width: 1920, height: 1000 })
   await page.goto('/en-US')
   const alert = page.getByRole('link', { name: /requests fail/ })
   await expect(alert).toBeVisible()
   const header = page.getByRole('heading', { name: 'Board', level: 1 }).locator('xpath=ancestor::header')
-  expect((await header.boundingBox())!.width).toBeGreaterThan(1450)
+  const inset = (await page.getByRole('main').boundingBox())!
+  const frame = (await header.boundingBox())!
+  expect(frame.width).toBe(1280)
+  expect(frame.x + frame.width / 2).toBeCloseTo(inset.x + inset.width / 2, 0)
   await alert.click()
   const history = page.getByRole('region', { name: 'History' })
   const metadata = page.getByRole('main').getByRole('complementary')

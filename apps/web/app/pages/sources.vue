@@ -188,7 +188,7 @@ const kindOptions = computed(() => sourceKinds.map((value) => ({ value, label: t
       <li v-for="source in items" :key="source.id" class="flex flex-col gap-3 p-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="font-semibold break-words">{{ source.name }}</h2>
+            <h2 class="font-semibold wrap-anywhere">{{ source.name }}</h2>
             <p class="text-sm text-muted-foreground">
               {{ t(`sourceKind.${source.kind}`) }},
               <template v-if="source.last_delivery_at">

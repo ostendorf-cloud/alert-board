@@ -19,7 +19,7 @@ const marked = computed(() => needsPerson(props.alert))
       <!-- The link covers the whole row. -->
       <NuxtLink
         :to="localePath({ path: `/alerts/${alert.id}`, query: boardQuery })"
-        class="rounded-sm font-medium break-words underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        class="rounded-sm font-medium wrap-anywhere underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >{{ alert.title }}</NuxtLink
       >
       <UiBadge v-if="marked" variant="outline" class="ml-2 align-middle">
@@ -35,20 +35,20 @@ const marked = computed(() => needsPerson(props.alert))
       <UiBadge v-if="alert.silenced_until" variant="outline" class="ml-2 align-middle whitespace-normal">
         {{ t('board.silencedUntil', { time: dateTime(alert.silenced_until) }) }}
       </UiBadge>
-      <p v-if="alert.description" class="line-clamp-2 text-sm break-words text-muted-foreground">
+      <p v-if="alert.description" class="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
         {{ alert.description }}
       </p>
     </div>
     <dl
-      class="flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums sm:w-56 sm:shrink-0 sm:flex-col"
+      class="flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums min-w-0 sm:basis-52 sm:flex-col"
     >
-      <div v-if="since" class="flex gap-1">
+      <div v-if="since" class="flex flex-wrap gap-1">
         <dt>{{ t(`board.row.${alert.state}`) }}</dt>
         <dd>
           <time :datetime="since" :title="dateTime(since)">{{ relative(since, now) }}</time>
         </dd>
       </div>
-      <div class="flex gap-1">
+      <div class="flex flex-wrap gap-1">
         <dt>{{ t('board.row.lastSeen') }}</dt>
         <dd>
           <time :datetime="alert.last_seen_at" :title="dateTime(alert.last_seen_at)">{{

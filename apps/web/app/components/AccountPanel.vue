@@ -1,9 +1,12 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { settingsLabels } from '#ui/settings'
 import { useAccounts, type Command, type ProviderReturn } from '#ui/accounts'
 
 const props = defineProps<{ mode: 'settings' | 'return'; handoff?: ProviderReturn }>()
 const { t, locale } = useI18n()
+const { languages, language } = useAppearance()
+const settings = computed(() => settingsLabels[locale.value])
 const localePath = useLocalePath()
 const mailDeletion = ref(false)
 const labels = useAccountLabels(mailDeletion)
@@ -180,18 +183,86 @@ function keepValue(event: Event) {
     >
       <UiButton class="max-md:h-11" @click="state.dismiss">{{ t('accounts.back') }}</UiButton>
     </div>
-    <template v-if="mode === 'settings' && state.snapshot?.account">
-      <CustomProfileEditor
-        v-if="labels.editor"
-        :key="state.snapshot.account.id"
-        :account="state.snapshot.account"
-        :state="state"
-        :labels="labels.editor"
-        :cancel="labels.cancel"
-      />
-      <section class="grid min-w-0 gap-3" aria-labelledby="account-security">
-        <h3 id="account-security" class="font-medium">{{ labels.security }}</h3>
-        <p class="text-sm text-muted-foreground">{{ t('accounts.securityText') }}</p>
+
+    <CustomAccountPage
+      v-if="mode === 'settings'"
+      :labels="{
+        ...settings,
+        title: t('accounts.page.title'),
+        description: t('settings.account.text'),
+        signIn: labels.security,
+        devices: t('accounts.page.devices'),
+        close: labels.dismiss,
+      }"
+      :loading="!state.snapshot && state.pending"
+      :profile="
+        state.snapshot?.account && {
+          id: state.snapshot.account.id,
+          name: state.snapshot.account.displayName || session.me?.name || '',
+          email: session.me?.email,
+          pictureUrl: picture.data.value ?? undefined,
+        }
+      "
+      :panels="{
+        profile: { label: labels.profile },
+        passkeys: { label: t('accounts.page.passkeys') },
+        password: { label: labels.password },
+        'second-factor': { label: t('accounts.page.factor') },
+        'linked-sign-ins': { label: t('accounts.page.linked') },
+        'api-keys': { label: labels.apiKeys },
+        export: { label: t('settings.account.export.title') },
+        delete: { label: t('accounts.page.delete') },
+      }"
+      :second-factor-enabled="methods?.totp_enabled"
+    >
+      <template v-if="state.snapshot?.account" #profile>
+        <CustomProfileEditor
+          v-if="labels.editor"
+          :key="state.snapshot.account.id"
+          :account="state.snapshot.account"
+          :state="state"
+          :labels="labels.editor"
+          :cancel="labels.cancel"
+        />
+
+        <UiButton
+          v-if="confirmation.length"
+          :disabled="state.pending"
+          @click="state.sendConfirmationMail()"
+          >{{ labels.sendMail }}</UiButton
+        >
+        <p role="status">{{ state.message }}</p>
+      </template>
+      <template v-if="security.some((c) => c.action.includes('passkey'))" #passkeys
+        ><CustomAccountActions
+          :commands="security.filter((c) => ['register_passkey', 'remove_passkey'].includes(c.action))"
+          :labels="labels"
+          :pending="state.pending"
+          @choose="state.choose"
+      /></template>
+      <template v-if="security.some((c) => c.action === 'change_password')" #password
+        ><CustomAccountActions
+          :commands="security.filter((c) => ['change_password'].includes(c.action))"
+          :labels="labels"
+          :pending="state.pending"
+          @choose="state.choose"
+      /></template>
+      <template
+        v-if="security.some((c) => c.action.includes('totp') || c.action === 'regenerate_codes')"
+        #second-factor
+        ><p v-if="methods?.totp_enabled" class="text-sm">
+          {{ t('accounts.remainingCodes', { count: methods.recovery_codes_remaining }) }}
+        </p>
+        <CustomAccountActions
+          :commands="
+            security.filter((c) => ['setup_totp', 'disable_totp', 'regenerate_codes'].includes(c.action))
+          "
+          :labels="labels"
+          :pending="state.pending"
+          @choose="state.choose"
+      /></template>
+      <template v-if="methods?.identities.items.length || links.length" #linked-sign-ins
+        ><p>{{ t('accounts.securityText') }}</p>
         <ul v-if="methods?.identities.items.length" class="space-y-1 text-sm">
           <li v-for="(identity, i) in methods.identities.items" :key="i" class="break-all">
             {{
@@ -202,9 +273,6 @@ function keepValue(event: Event) {
             }}
           </li>
         </ul>
-        <p v-if="methods?.totp_enabled" class="text-sm">
-          {{ t('accounts.remainingCodes', { count: methods.recovery_codes_remaining }) }}
-        </p>
         <CustomSignInButtons
           v-if="links.length"
           :providers="
@@ -214,30 +282,50 @@ function keepValue(event: Event) {
           "
           :label="labels.link_oidc"
           :disabled="state.pending"
-          @choose="linkProvider"
-        />
+          @choose="linkProvider" />
         <CustomAccountActions
-          :commands="security"
+          :commands="security.filter((c) => ['unlink_oidc'].includes(c.action))"
           :labels="labels"
           :pending="state.pending"
           @choose="state.choose"
-        />
-      </section>
-      <section class="grid min-w-0 gap-3" aria-labelledby="account-keys">
-        <h3 id="account-keys" class="font-medium">{{ labels.apiKeys }}</h3>
-        <p class="text-sm text-muted-foreground">{{ t('accounts.keysText') }}</p>
-        <p v-if="!state.snapshot.keys.length" class="text-sm">{{ labels.emptyKeys }}</p>
+      /></template>
+      <template #api-keys
+        ><p class="text-sm text-muted-foreground">{{ t('accounts.keysText') }}</p>
+        <p v-if="!state.snapshot?.keys.length" class="text-sm">{{ labels.emptyKeys }}</p>
         <CustomAccountActions
           :commands="keys"
           :labels="labels"
           :pending="state.pending"
           @choose="state.choose"
         />
-      </section>
-    </template>
-    <Teleport v-if="state.snapshot?.account" defer to="#account-danger" :disabled="mode === 'return'">
-      <div class="grid gap-3">
-        <CustomAccountDeletion
+      </template>
+      <template #appearance>
+        <CustomSettingsRow
+          >{{ settings.language
+          }}<template #control
+            ><CustomLanguageSwitch
+              v-model="language"
+              show-name
+              :locales="languages"
+              :label="settings.language" /></template
+        ></CustomSettingsRow>
+        <CustomSettingsRow
+          >{{ settings.theme
+          }}<template #control
+            ><CustomThemeSwitch
+              inline
+              :label="settings.theme"
+              :light-label="settings.light"
+              :dark-label="settings.dark"
+              :system-label="settings.system" /></template
+        ></CustomSettingsRow>
+      </template>
+      <template #export
+        ><p>{{ t('settings.account.export.text') }}</p>
+        <AccountExport
+      /></template>
+      <template #delete
+        ><CustomAccountDeletion
           :state="state"
           :labels="labels"
           :locale="locale"
@@ -246,6 +334,7 @@ function keepValue(event: Event) {
         >
           <template #export><AccountExport /></template>
         </CustomAccountDeletion>
+
         <CustomAccountActions
           v-if="address && !owners.length && !state.returning && confirmation.length"
           :commands="confirmation"
@@ -254,10 +343,23 @@ function keepValue(event: Event) {
           @choose="state.choose"
         />
         <UiButton v-if="impact.error.value" @click="impact.refetch()">{{ labels.retry }}</UiButton>
-      </div>
-    </Teleport>
+      </template>
+    </CustomAccountPage>
+    <template v-else-if="state.snapshot?.account"
+      ><CustomAccountDeletion
+        :state="state"
+        :labels="labels"
+        :locale="locale"
+        :blocked="blocked"
+        :consequences="consequences"
+      >
+        <template #export><AccountExport /></template>
+      </CustomAccountDeletion>
+      <UiButton v-if="impact.error.value" @click="impact.refetch()">{{ labels.retry }}</UiButton></template
+    >
     <UiDialog
-      :open="Boolean((state.selected && !deleting) || secret || codes)"
+      v-if="(state.selected && !deleting) || secret || codes"
+      open
       @update:open="!$event && state.dismiss()"
     >
       <CustomDialogContent

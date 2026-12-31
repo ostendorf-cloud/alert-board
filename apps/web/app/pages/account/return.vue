@@ -25,5 +25,7 @@ if (!handoff) {
 }
 </script>
 <template>
-  <AccountPanel v-if="handoff" mode="return" :handoff="handoff" />
+  <CustomPageFrame kind="full"
+    ><AccountPanel v-if="handoff" mode="return" :handoff="handoff"
+  /></CustomPageFrame>
 </template>

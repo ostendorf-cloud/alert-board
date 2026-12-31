@@ -43,13 +43,15 @@ useHead({ title: () => t('signIn.title') })
 </script>
 
 <template>
-  <div class="grid justify-items-center gap-6">
-    <p v-if="error" role="alert" class="max-w-prose">{{ error }}</p>
-    <UiAlert v-if="session.deleted" role="status">
-      <CircleCheck />
-      <UiAlertDescription>{{ t('accounts.accepted') }}</UiAlertDescription>
-    </UiAlert>
-    <CustomSignIn primary :heading="t('signIn.title')" :state="state" :labels="labels" />
-    <LegalLinks />
-  </div>
+  <CustomPageFrame kind="full">
+    <div class="grid justify-items-center gap-6">
+      <p v-if="error" role="alert" class="max-w-prose">{{ error }}</p>
+      <UiAlert v-if="session.deleted" role="status">
+        <CircleCheck />
+        <UiAlertDescription>{{ t('accounts.accepted') }}</UiAlertDescription>
+      </UiAlert>
+      <CustomSignIn primary :heading="t('signIn.title')" :state="state" :labels="labels" />
+      <LegalLinks />
+    </div>
+  </CustomPageFrame>
 </template>

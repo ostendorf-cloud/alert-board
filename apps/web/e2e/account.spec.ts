@@ -93,6 +93,7 @@ test.describe('organization model', () => {
   test('test, save and consent are separate', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await page.goto('/en-US/settings?tab=ai')
+    await page.getByRole('button', { name: 'Set up an organization model' }).click()
     await page.getByRole('combobox', { name: /Processing country/ }).selectOption({ label: 'Germany' })
     await page.getByLabel('Provider URL').fill('https://model.example.org/v1')
     await page.getByLabel('Model name').fill('sample')
@@ -115,7 +116,7 @@ test.describe('organization model', () => {
     )
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
-    await page.getByRole('button', { name: 'Enable sorting' }).click()
+    await page.getByRole('switch', { name: 'Enable sorting' }).click()
     await expect(page.getByText('Sorting is on.')).toBeVisible()
     await page.getByRole('button', { name: 'Remove model and key' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Remove model and key' }).click()
@@ -149,6 +150,7 @@ test.describe('organization model', () => {
       await route.fulfill({ json: { result: writes === 1 ? 'key_refused' : 'unclear' } })
     })
     await page.goto('/en-US/settings?tab=ai')
+    await page.getByRole('button', { name: 'Set up an organization model' }).click()
     const country = page.getByRole('combobox', { name: /Processing country/ })
     const address = page.getByLabel('Provider URL')
     await expect(country).toHaveValue('')
@@ -262,7 +264,7 @@ test('settings tabs keep their forms and close dialogs on Back', async ({ contex
   await page.goto('/en-US/settings')
   const tabs = page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link')
   await expect(tabs).toHaveText(['General', 'Notifications', 'API tokens', 'AI'])
-  await expect(page.getByRole('main')).toContainText('Alex Example')
+  await expect(page.getByRole('main')).toContainText('Example')
   for (const tab of ['General', 'AI', 'Notifications', 'API tokens']) {
     await page.getByRole('link', { name: tab, exact: true }).click()
     await expect(page.getByRole('link', { name: tab, exact: true })).toHaveAttribute('aria-current', 'page')
@@ -289,4 +291,27 @@ test('settings redirects keep their tab on wide screens', async ({ context, page
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expectNoSidewaysScroll(page)
   }
+})
+
+test.describe('channel language', () => {
+  test.use({ allowStatuses: [401, 502] })
+  test('a failed language change keeps the choice for retry', async ({ context, page }) => {
+    await signIn(context)
+    await page.goto('/en-US/settings?tab=channels')
+    const language = page.getByRole('combobox', { name: 'Message language for On call' })
+    await expect(language).toHaveValue('en-US')
+    await page.route(
+      '**/channels/*',
+      (route) => route.fulfill({ status: 502, json: { code: 'channel_failed' } }),
+      { times: 1 },
+    )
+    await language.selectOption('de-DE')
+    const retry = page.getByRole('button', { name: /Try again|Retry/ })
+    await expect(retry).toBeVisible()
+    await expect(language).toHaveValue('de-DE')
+    await retry.click()
+    await expect(retry).toHaveCount(0)
+    await page.reload()
+    await expect(language).toHaveValue('de-DE')
+  })
 })

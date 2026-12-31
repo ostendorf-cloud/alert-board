@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
+import { accountLink } from '../app/utils/account-link'
 import { loadSettings, parseSettings } from '../app/utils/runtime-settings'
 
 describe('parseSettings', () => {
@@ -49,5 +50,14 @@ describe('loadSettings', () => {
   it('fails when the file is not there', async () => {
     const fetchMock = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
     await expect(loadSettings(fetchMock)).rejects.toThrow('status 404')
+  })
+})
+
+describe('personal links from Settings', () => {
+  it('keeps unrelated parameters and opens deletion before any action', () => {
+    expect(accountLink({ tab: 'general', keep: 'yes' }, '#delete')).toEqual({ keep: 'yes', panel: 'delete' })
+    expect(accountLink({ tab: 'general' }, '')).toEqual({})
+    expect(accountLink({ tab: 'general' }, '#delivery')).toBeUndefined()
+    expect(accountLink({ tab: 'organization' }, '')).toBeUndefined()
   })
 })

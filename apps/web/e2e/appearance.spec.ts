@@ -20,19 +20,16 @@ test('the sign-in page switches the language and keeps a chosen dark mode', asyn
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark')
 })
 
-test('the account menu keeps the open tab when switching language', async ({ context, page }) => {
+test('Your account keeps the selected language across reloads', async ({ context, page }) => {
   await signIn(context)
   await page.goto('/en-US/settings?tab=tokens')
   await page.getByRole('button', { name: /Alex Example/ }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Language' }).press('ArrowRight')
+  await page.getByRole('menuitem', { name: 'Your account' }).press('Enter')
+  await page.getByRole('button', { name: /English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/de-DE\/settings\?tab=tokens$/)
+  await expect(page).toHaveURL(/de-DE\/account$/)
   await page.reload()
-  await page.getByRole('link', { name: 'Allgemein', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Darstellung' })).toHaveCount(1)
-  await expect(page.getByText('Example Login:', { exact: false }).first()).toBeVisible()
-  await page.getByRole('button', { name: /Farbschema/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
+  await page.getByText('Dunkel', { exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)
 })
 
@@ -41,9 +38,7 @@ test('General keeps light and system preferences after reload', async ({ context
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/en-US/settings?tab=general')
   for (const mode of ['Light', 'System']) {
-    await expect(page.getByText('Example Login:', { exact: false }).first()).toBeVisible()
-    await page.getByRole('main').getByRole('button', { name: /Theme/ }).click()
-    await page.getByRole('menuitemradio', { name: mode }).click()
+    await page.getByText(mode, { exact: true }).click()
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme-preference', mode.toLowerCase())
     await expect(page.locator('html')).toHaveClass(mode === 'System' ? /dark/ : /^((?!dark).)*$/)
@@ -68,4 +63,18 @@ test('the configuration error has a title and a readable line length', async ({ 
   await page.setViewportSize({ width: 360, height: 800 })
   await expectAccessible(page)
   expect(errors).toEqual(['[NUXT_E1005]'])
+})
+
+test('old deletion bookmarks retain the locale and open the panel without deleting', async ({
+  context,
+  page,
+}) => {
+  await signIn(context)
+  await page.goto('/de-DE/settings?tab=general&keep=yes#delete')
+  await expect(page).toHaveURL(/de-DE\/account\?keep=yes&panel=delete$/)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Konto löschen', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/de-DE\/account\?keep=yes$/)
 })

@@ -11,7 +11,7 @@ const onlyPixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
   'base64',
 )
-const dialog = (page: Page) => page.getByRole('dialog')
+const dialog = (page: Page) => page.getByRole('dialog').last()
 async function enterCode(page: Page) {
   await page.getByRole('textbox', { name: 'Authenticator code' }).first().click()
   await page.keyboard.type('123456')
@@ -58,14 +58,14 @@ for (const suffix of ['', '/'])
   })
 
 for (const [locale, width, title] of [
-  ['en-US', 1280, 'Account'],
-  ['de-DE', 360, 'Konto'],
+  ['en-US', 1280, 'Your account'],
+  ['de-DE', 360, 'Dein Konto'],
 ] as const) {
   test(`the account page is accessible in ${locale} at ${width} pixels`, async ({ context, page }) => {
     await signIn(context)
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/${locale}/settings`)
-    await expect(page.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible()
+    await page.goto(`/${locale}/account`)
+    await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
     await expect(page.getByRole('main')).toContainText('alex@example.com')
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
@@ -75,7 +75,7 @@ for (const [locale, width, title] of [
 test.describe('account', () => {
   test.beforeEach(async ({ context, page }) => {
     await signIn(context)
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/account')
   })
 
   test('sign out ends the session and drops the data', async ({ page }) => {
@@ -87,20 +87,39 @@ test.describe('account', () => {
   })
 
   test('a new name and picture show in the menu', async ({ page }) => {
+    await page.getByRole('button', { name: 'Profile' }).click()
     await page.getByRole('textbox', { name: 'Display name' }).fill('Robin Example')
     await page.getByRole('button', { name: 'Save name' }).click()
-    await expect(page.getByRole('button', { name: /Robin Example/ })).toBeVisible()
+    await expect(
+      page
+        .getByRole('complementary', { includeHidden: true })
+        .getByRole('button', { includeHidden: true })
+        .filter({ hasText: 'Robin Example' }),
+    ).toBeVisible()
 
     const chosen = page.waitForEvent('filechooser')
     await page.getByRole('button', { name: 'Choose a picture' }).click()
     await (await chosen).setFiles({ name: 'me.png', mimeType: 'image/png', buffer: onlyPixel })
     await page.getByRole('button', { name: 'Save picture' }).click()
-    await expect(page.getByRole('button', { name: /Robin Example/ }).locator('img')).toBeVisible()
+    await expect(
+      page
+        .getByRole('complementary', { includeHidden: true })
+        .getByRole('button', { includeHidden: true })
+        .filter({ hasText: 'Robin Example' })
+        .locator('img'),
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Remove picture' }).click()
-    await expect(page.getByRole('button', { name: /Robin Example/ }).locator('img')).toHaveCount(0)
+    await expect(
+      page
+        .getByRole('complementary', { includeHidden: true })
+        .getByRole('button', { includeHidden: true })
+        .filter({ hasText: 'Robin Example' })
+        .locator('img'),
+    ).toHaveCount(0)
   })
 
   test('a personal key is shown once and can be revoked', async ({ page }) => {
+    await page.getByRole('button', { name: 'Personal keys' }).click()
     await page.getByRole('button', { name: 'Create personal key' }).click()
     await dialog(page).getByRole('textbox', { name: 'Name of the key' }).fill('Laptop')
     await dialog(page).getByRole('button', { name: 'Create personal key' }).click()
@@ -114,6 +133,7 @@ test.describe('account', () => {
   })
 
   test('an authenticator app gives recovery codes', async ({ page }) => {
+    await page.getByRole('switch', { name: 'Two-step verification' }).click()
     await page.getByRole('button', { name: 'Set up an authenticator app' }).click()
     await dialog(page).getByRole('button', { name: 'Set up an authenticator app' }).click()
     await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible()
@@ -126,6 +146,7 @@ test.describe('account', () => {
   })
 
   test('a new password ends the session', async ({ page }) => {
+    await page.getByRole('button', { name: 'Password' }).click()
     await page.getByRole('button', { name: 'Set a new password' }).click()
     await dialog(page).getByLabel('New password').fill('correct horse battery')
     await dialog(page).getByRole('button', { name: 'Set a new password' }).click()
@@ -138,15 +159,18 @@ test.describe('account', () => {
   })
 
   test('a second sign-in can be connected', async ({ page }) => {
+    await page.getByRole('button', { name: 'Linked sign-ins' }).click()
     await page.getByRole('button', { name: /^Connect/ }).click()
 
-    await expect(page).toHaveURL(/\/en-US\/settings$/)
+    await expect(page).toHaveURL(/\/en-US\/account$/)
+    await page.getByRole('button', { name: 'Linked sign-ins' }).click()
     await expect(
       page.getByRole('listitem').filter({ hasText: 'Example Login: alex@example.com' }),
     ).toHaveCount(2)
   })
 
   test('the export is a file without a secret', async ({ page }) => {
+    await page.getByRole('button', { name: 'Your data' }).click()
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download my data' }).click()
     const file = await download
@@ -156,6 +180,7 @@ test.describe('account', () => {
 
   /** Opens the deletion and proves the account at the provider, which leads to the return page. */
   async function proveDeletion(page: Page) {
+    await page.getByRole('button', { name: 'Manage deletion' }).click()
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(dialog(page)).toBeVisible()
     await dialog(page).getByRole('button', { name: 'Example Login' }).click()
@@ -201,7 +226,8 @@ test.describe('account', () => {
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
     await expect(dialog(page).getByText(/Check the list again/)).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/\/en-US\/settings$/)
+    await expect(page).toHaveURL(/\/en-US\/account$/)
+    await page.getByRole('button', { name: 'Manage deletion' }).click()
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(dialog(page)).toContainText('Shared operations')
     await expect(dialog(page)).not.toContainText('Old list')
@@ -238,12 +264,13 @@ test('retry a failed provider list', async ({ page }) => {
 test('mail deletion can be withdrawn after a reload', async ({ page, context, request }) => {
   await signIn(context)
   await request.post(`${apiOrigin}/__mock/accounts-mail`)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=delete')
   await page.getByRole('button', { name: 'Delete account' }).click()
   await dialog(page).getByRole('button', { name: 'Example Login' }).click()
   await expect(page).toHaveURL(/account\/return$/)
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
-  await expect(page).toHaveURL(/en-US\/settings$/)
+  await expect(page).toHaveURL(/en-US\/account$/)
+  await page.getByRole('button', { name: 'Manage deletion' }).click()
   const withdraw = page.getByRole('button', { name: 'Withdraw request' })
   await expect(withdraw).toBeVisible()
   await page.reload()
@@ -254,7 +281,7 @@ test('mail deletion can be withdrawn after a reload', async ({ page, context, re
 test('the last owner must contact the operator', async ({ page, context, request }) => {
   await signIn(context)
   await request.post(`${apiOrigin}/__mock/accounts-blocked`)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=delete')
   await expect(page.getByText(/last owner of Example/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
 })
@@ -262,12 +289,12 @@ test('the last owner must contact the operator', async ({ page, context, request
 test('unverified address requires a separate click', async ({ page, context, request }) => {
   await signIn(context)
   await request.post(`${apiOrigin}/__mock/accounts-unconfirmed`)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=delete')
   await expect(page.getByText(/Confirm your email address before/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Send confirmation' }).click()
   await dialog(page).getByRole('button', { name: 'Send confirmation' }).click()
-  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(1)
   await context.clearCookies()
   await page.goto('/account/confirm-email#' + 'a'.repeat(43))
   await expect(page).toHaveURL(/\/account\/confirm-email$/)
@@ -291,7 +318,7 @@ for (const signedIn of [true, false]) {
     await page.goto(url)
     await expect(page.getByText(/This link no longer works/)).toBeVisible()
     if (signedIn) {
-      await page.goto('/en-US/settings')
+      await page.goto('/en-US/account?panel=delete')
       await expect(page.getByRole('main')).toContainText('alex@example.com')
     }
   })
@@ -318,7 +345,7 @@ test('a refused mail queue asks for another link', async ({ page, context, reque
         })
       : route.fallback(),
   )
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=delete')
   await page.getByRole('button', { name: 'Delete account' }).click()
   await dialog(page).getByRole('button', { name: 'Example Login' }).click()
   await expect(page).toHaveURL(/account\/return$/)
