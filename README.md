@@ -68,4 +68,4 @@ Install [mise](https://mise.jdx.dev) and Task. Run `task setup` once, then `task
 
 ## 📄 License
 
-[Elastic License 2.0](LICENSE). Two parts are not under it: the legal texts of the landing page, and the [OpenTofu provider](terraform-provider-alertboard/README.md), which is under the [Apache License 2.0](terraform-provider-alertboard/LICENSE). [NOTICE](NOTICE) names both.
+[Elastic License 2.0](LICENSE) applies to the project except for the legal texts of the landing page. [NOTICE](NOTICE) lists those texts.

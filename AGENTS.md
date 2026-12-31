@@ -19,7 +19,6 @@ A feature changes every component it touches.
 
 - OpenAPI and generated code: `api/openapi.yaml` comes first. `internal/api/gen` and `packages/api-client` come from it.
 - Server: `cmd/` only wires, the code is in `internal/`.
-- OpenTofu provider: `terraform-provider-alertboard/`, a module of its own.
 - Migrations: `internal/db/migrations/`, queries in `internal/db/queries/`.
 - Web app: `apps/web`, texts in both `i18n/locales` files.
 - Chart: `charts/alert-board/`. Every setting of the server is a value.
