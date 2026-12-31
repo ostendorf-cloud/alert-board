@@ -39,12 +39,12 @@ async function expectAccessible(page: Page) {
 const pages = [
   {
     locale: 'en-US',
-    heading: 'One board for the alerts of Alertmanager and Uptime Kuma',
+    heading: 'One board for the alerts of Alertmanager, Uptime Kuma and Opsgenie',
     heartbeatDeadline: /interval plus the grace period/,
   },
   {
     locale: 'de-DE',
-    heading: 'Ein Board für die Alerts von Alertmanager und Uptime Kuma',
+    heading: 'Ein Board für die Alerts von Alertmanager, Uptime Kuma und Opsgenie',
     heartbeatDeadline: /über das Intervall und die Toleranz hinaus/,
   },
 ]

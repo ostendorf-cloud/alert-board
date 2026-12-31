@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import type { State } from './data.ts'
 import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
@@ -63,4 +64,55 @@ test('fits a phone', async ({ page }) => {
   await page.goto('/en-US/sources')
   await expect(page.getByRole('heading', { level: 2, name: 'Cluster' })).toBeVisible()
   await expectNoSidewaysScroll(page)
+})
+
+test('copies the TrueNAS URL and key and edits the fallback', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/en-US/sources?new=1')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox').selectOption('opsgenie')
+  const severity = dialog.getByRole('combobox', { name: 'Default severity' })
+  await expect(severity).toHaveValue('warning')
+  await severity.selectOption('critical')
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Storage')
+  await dialog.getByRole('button', { name: 'Create source' }).click()
+  for (const [field, value] of [
+    ['API URL', 'https://api.example.com/v1/intake/opsgenie'],
+    ['API Key', 'abs_example-token'],
+  ] as const) {
+    await dialog.getByRole('button', { name: 'Copy ' + field }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(value)
+  }
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Edit Storage' }).click()
+  await expect(severity).toHaveValue('critical')
+  await severity.selectOption('info')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'New token Storage' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'New token' }).click()
+  await expect(dialog.getByRole('region', { name: 'API Key' })).toHaveText('abs_new-example-token')
+  await page.goto('/de-DE/sources')
+  await page.getByRole('button', { name: /Storage.*bearbeiten|Bearbeiten.*Storage/i }).click()
+  await expect(dialog.getByRole('combobox')).toHaveValue('info')
+})
+
+test('shows Opsgenie HTML as text on the board and in details', async ({ page }) => {
+  const title = '<b>Quota exceeded</b>'
+  const description = '<img alt="usage"> 99%'
+  await page.route(/\/v1\/organizations\/[^/]+\/alerts(?:\/[^?]+)?(?:\?.*)?$/, async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { items: State['alerts'] } | State['alerts'][number]
+    const alerts = 'items' in json ? json.items.slice(0, 1) : [json]
+    for (const alert of alerts) {
+      alert.source.kind = 'opsgenie'
+      alert.title = title
+      alert.description = description
+    }
+    await route.fulfill({ response, json })
+  })
+  await page.goto('/en-US')
+  await page.getByText(title, { exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByText(description, { exact: true })).toBeVisible()
+  await expect(page.locator('img[alt=usage]')).toHaveCount(0)
 })

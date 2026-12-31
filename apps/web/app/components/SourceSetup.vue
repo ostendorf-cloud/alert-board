@@ -17,6 +17,11 @@ const { t } = useI18n()
       {{ t('sources.setup.alertmanager.hint', { hours: secret.source.stale_after_hours }) }}
     </p>
   </template>
+  <template v-else-if="secret.source.kind === 'opsgenie'">
+    <p class="text-sm">{{ t('sources.setup.opsgenie.steps') }}</p>
+    <CopyBlock :label="t('sources.setup.opsgenie.url')" :value="secret.source.intake_url" />
+    <CopyBlock :label="t('sources.setup.opsgenie.key')" :value="secret.token" />
+  </template>
   <template v-else>
     <p class="text-sm">{{ t('sources.setup.kuma.steps') }}</p>
     <CopyBlock :label="t('sources.setup.kuma.url')" :value="secret.source.intake_url" />

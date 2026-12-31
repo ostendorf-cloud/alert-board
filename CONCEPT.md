@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Alerts arrive in several places: Alertmanager, Uptime Kuma and the scripts that report nothing when they stop. Alert Board collects them in one place that a person can read at a glance and that an AI model can read through an API.
+Alerts arrive in several places: Alertmanager, Uptime Kuma, Opsgenie and the scripts that report nothing when they stop. Alert Board collects them in one place that a person can read at a glance and that an AI model can read through an API.
 
 ## Users
 
@@ -10,7 +10,7 @@ People who run their own systems and want one overview of what is wrong. Anyone 
 
 ## What it does
 
-- Takes alerts from Alertmanager and Uptime Kuma, which push them with a token of their own.
+- Takes alerts from Alertmanager, Uptime Kuma and Opsgenie, which push them with a token of their own.
 - Keeps one alert per problem of a source, with the history of each time it lasted.
 - Watches services through Heartbeats: a service calls an address, and an alert opens when the calls stop.
 - Sends a Telegram message when an alert opens and when it is resolved.
