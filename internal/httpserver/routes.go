@@ -24,6 +24,9 @@ import (
 const (
 	intakeAlertmanagerPath = "/v1/intake/alertmanager"
 	intakeUptimeKumaPath   = "/v1/intake/uptime-kuma"
+	intakeOpsgeniePath     = "/v1/intake/opsgenie"
+	opsgeniePost           = "POST " + intakeOpsgeniePath + "/v2/alerts"
+	opsgenieDelete         = "DELETE " + intakeOpsgeniePath + "/v2/alerts/{alias}"
 	pingPath               = "/v1/pings/"
 )
 
@@ -34,6 +37,12 @@ func (s *server) mountByHand(mux *guardedMux) {
 	mux.HandleFunc("GET /v1/organizations/{organization_id}/events", s.streamEvents)
 	mux.HandleFunc("POST "+intakeAlertmanagerPath, s.receive(intake.KindAlertmanager, intake.ParseAlertmanager))
 	mux.HandleFunc("POST "+intakeUptimeKumaPath, s.receive(intake.KindUptimeKuma, intake.ParseUptimeKuma))
+	mux.HandleFunc(opsgeniePost, s.receive(intake.KindOpsgenie, intake.ParseOpsgenie))
+	mux.HandleFunc(opsgenieDelete, func(w http.ResponseWriter, r *http.Request) {
+		s.receive(intake.KindOpsgenie, func(body []byte, _ time.Time) (intake.Delivery, error) {
+			return intake.DeleteOpsgenie(r.PathValue("alias"), r.URL.Query()["identifierType"], body)
+		})(w, r)
+	})
 	mux.HandleFunc("GET /v1/pings/{token}", s.ping)
 	mux.HandleFunc("POST /v1/pings/{token}", s.ping)
 }
@@ -50,7 +59,11 @@ type parser func([]byte, time.Time) (intake.Delivery, error)
 // receive takes the deliveries of one kind of source.
 func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		value, ok := bearer(r)
+		scheme := "Bearer"
+		if kind == intake.KindOpsgenie {
+			scheme = "GenieKey"
+		}
+		value, ok := authorization(r, scheme)
 		var from intake.Source
 		err := intake.ErrUnknownSource
 		if ok {
@@ -62,7 +75,7 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			writeInternal(w, r, "checking the source failed", err)
+			writeInternal(w, r, "checking the source failed", errors.New("source lookup failed"))
 			return
 		}
 		body, err := io.ReadAll(r.Body)
@@ -104,7 +117,7 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 		}
 		if err != nil {
 			s.Metrics.Delivery(r.Context(), kind, "failed")
-			writeInternal(w, r, "storing a delivery failed", err)
+			writeInternal(w, r, "storing a delivery failed", errors.New("delivery transaction failed"))
 			return
 		}
 		s.Metrics.Delivery(r.Context(), kind, "stored")

@@ -1205,6 +1205,69 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/TooManyWrongTokens" }
+  /v1/intake/opsgenie/v2/alerts:
+    post:
+      operationId: receiveOpsgenie
+      tags: [intake]
+      summary: Open or update an Opsgenie alert
+      description: |
+        Send a nonblank message and case-sensitive, nonblank alias. P1 and P2 mean critical,
+        P3 warning, P4 and P5 info. Without priority the source default applies.
+      security: [{ genieKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, alias]
+              properties:
+                message: { type: string, minLength: 1, maxLength: 130 }
+                alias: { type: string, minLength: 1, maxLength: 512 }
+                description: { type: string, maxLength: 15000 }
+                source: { type: string, maxLength: 100 }
+                priority: { type: string, enum: [P1, P2, P3, P4, P5] }
+                tags:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, maxLength: 50 }
+                details:
+                  type: object
+                  description: Keys and values together can have up to 8000 characters.
+                  additionalProperties: { type: string }
+            example: { alias: quota, message: Quota exceeded }
+      responses:
+        "204": { description: Accepted. Deleting an unknown or resolved alias also succeeds. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
+        "500": { $ref: "#/components/responses/Problem" }
+  /v1/intake/opsgenie/v2/alerts/{alias}:
+    delete:
+      operationId: resolveOpsgenie
+      tags: [intake]
+      summary: Resolve an Opsgenie alert
+      description: Send an empty body and the exact alias encoded as one path segment.
+      security: [{ genieKey: [] }]
+      parameters:
+        - name: alias
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 512 }
+          example: quota
+        - name: identifierType
+          in: query
+          required: true
+          schema: { type: string, enum: [alias] }
+          example: alias
+      responses:
+        "204": { description: Accepted. Deleting an unknown or resolved alias also succeeds. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/TooManyWrongTokens" }
+        "500": { $ref: "#/components/responses/Problem" }
   /v1/pings/{token}:
     parameters:
       - name: token
@@ -3038,6 +3101,11 @@ paths:
           $ref: "#/components/responses/SharedError"
 components:
   securitySchemes:
+    genieKey:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "GenieKey followed by a space and the source key."
     session:
       type: apiKey
       in: cookie
@@ -3477,7 +3545,7 @@ components:
       description: Who reports the alert.
       required: [kind, id, name]
       properties:
-        kind: { type: string, enum: [alertmanager, uptime_kuma, heartbeat], example: alertmanager }
+        kind: { type: string, enum: [alertmanager, uptime_kuma, opsgenie, heartbeat], example: alertmanager }
         id: { type: string, format: uuid, description: The source or the Heartbeat., example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         name: { type: string, example: Production cluster }
     Alert:
@@ -3701,23 +3769,31 @@ components:
         target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         title: { type: string, minLength: 1, maxLength: 256, example: Pod is crash looping }
         body: { type: string, maxLength: 60000, description: Markdown., example: The pod shop/api restarted 5 times. }
+    DefaultSeverity:
+      x-enum-varnames: [DefaultSeverityCritical, DefaultSeverityWarning, DefaultSeverityInfo]
+      type: string
+      enum: [critical, warning, info]
+      description: Only for Opsgenie sources. Defaults to warning on creation. Omit on update to keep the current value.
+      example: warning
     SourceKind:
       type: string
       description: Which program delivers.
       example: alertmanager
-      enum: [alertmanager, uptime_kuma]
+      enum: [alertmanager, uptime_kuma, opsgenie]
     Source:
       type: object
       required: [id, kind, name, notify, stale_after_hours, intake_url, secret_set, created_at]
       properties:
+        default_severity:
+          $ref: "#/components/schemas/DefaultSeverity"
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         kind: { $ref: "#/components/schemas/SourceKind" }
         name: { type: string, example: Production cluster }
         notify: { type: boolean, description: Whether alerts of this source send messages., example: false }
         stale_after_hours:
           type: integer
-          description: An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale.
-        intake_url: { type: string, description: Where the source delivers., example: "https://api.example.com/v1/intake/alertmanager" }
+          description: An alert that is not repeated for this long ends as stale. Uptime Kuma monitors and Opsgenie alerts never time out.
+        intake_url: { type: string, description: For Opsgenie use this API URL as supplied. The sender appends /v2/alerts., example: "https://api.example.com/v1/intake/alertmanager" }
         last_delivery_at: { type: string, format: date-time, description: Absent while the source never delivered., example: "2026-01-01T10:00:00Z" }
         secret_set: { type: boolean, description: Whether a token is stored. Its value is never returned here., example: true }
         secret_renewed_at: { type: string, format: date-time, description: When the token was last replaced. Absent when no replacement is known., example: "2026-01-01T10:00:00Z" }
@@ -3727,11 +3803,13 @@ components:
       required: [source, token]
       properties:
         source: { $ref: "#/components/schemas/Source" }
-        token: { type: string, description: The bearer token of the source. Shown only this once., example: abs_example-only-not-a-real-token }
+        token: { type: string, description: The source token. Use GenieKey for Opsgenie and Bearer for other sources. Shown only this once., example: abs_example-only-not-a-real-token }
     SourceCreate:
       type: object
       required: [kind, name]
       properties:
+        default_severity:
+          $ref: "#/components/schemas/DefaultSeverity"
         kind: { $ref: "#/components/schemas/SourceKind" }
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         notify: { type: boolean, default: false, example: false }
@@ -3764,6 +3842,8 @@ components:
     SourceUpdate:
       type: object
       properties:
+        default_severity:
+          $ref: "#/components/schemas/DefaultSeverity"
         name: { type: string, minLength: 1, maxLength: 80, example: Production cluster }
         notify: { type: boolean, example: false }
         stale_after_hours: { type: integer, minimum: 1, maximum: 720, example: 24 }

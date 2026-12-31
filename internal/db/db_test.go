@@ -512,3 +512,80 @@ func TestInstallRuntime(t *testing.T) {
 		t.Fatal("table owner accepted")
 	}
 }
+
+func TestOpsgenieUpgrade(t *testing.T) {
+	t.Parallel()
+	const version = 20261231190402
+	ctx := t.Context()
+	conn, err := sql.Open("pgx", dbtest.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = p.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(query string) string {
+		t.Helper()
+		var result string
+		if err := conn.QueryRowContext(ctx, query).Scan(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	apply := func(up bool) {
+		t.Helper()
+		if _, err := p.ApplyVersion(ctx, version, up); err != nil {
+			t.Fatal(err)
+		}
+	}
+	org := uuid.Must(uuid.NewV7())
+	exec("INSERT INTO organizations (id,name) VALUES ($1,'Test')", org)
+	const insert = "INSERT INTO sources (id,organization_id,kind,name,token_hash) VALUES ($1,$2,$3,'Lab',$4)"
+	for _, kind := range []string{"uptime_kuma", "alertmanager"} {
+		exec(insert, uuid.Must(uuid.NewV7()), org, kind, []byte(kind))
+	}
+	const legacy = "SELECT jsonb_agg(to_jsonb(s)-'default_severity' ORDER BY id)::text FROM sources s"
+	rows, before := read(legacy), schema(t, conn)
+	apply(true)
+	after := schema(t, conn)
+	if read("SELECT count(*) FROM sources WHERE default_severity='warning'") != "2" {
+		t.Fatal("missing defaults")
+	}
+	for _, q := range []string{"UPDATE sources SET kind='other'", "UPDATE sources SET default_severity='unknown'"} {
+		if _, err := conn.ExecContext(ctx, q); err == nil {
+			t.Fatal("accepted invalid source")
+		}
+	}
+	apply(false)
+	if diff := cmp.Diff(before, schema(t, conn)); diff != "" || rows != read(legacy) {
+		t.Fatalf("down changed legacy data or schema: %s", diff)
+	}
+	apply(true)
+	if diff := cmp.Diff(after, schema(t, conn)); diff != "" || rows != read(legacy) {
+		t.Fatalf("up changed legacy data or schema: %s", diff)
+	}
+	exec(insert, uuid.Must(uuid.NewV7()), org, "opsgenie", []byte("opsgenie"))
+	exec("UPDATE sources SET default_severity='critical' WHERE kind='opsgenie'")
+	const all = "SELECT jsonb_agg(s ORDER BY id)::text FROM sources s"
+	for range 2 {
+		data := read(all)
+		if _, err := p.ApplyVersion(ctx, version, false); err == nil {
+			t.Fatal("unsafe downgrade")
+		}
+		if diff := cmp.Diff(after, schema(t, conn)); diff != "" || data != read(all) {
+			t.Fatalf("failed down changed data or schema: %s", diff)
+		}
+		exec("UPDATE sources SET deleted_at=now() WHERE kind='opsgenie'")
+	}
+}

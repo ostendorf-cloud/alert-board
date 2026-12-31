@@ -81,3 +81,39 @@ func TestExtremeTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestOpsgenieRefusals(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	other := p.source(t, "alertmanager", false)
+	const body = `{"message":"private","alias":"secret-alias"}`
+	for _, suffix := range []string{"/secret-alias", "/secret-alias?identifierType=id", "/secret-alias?identifierType=alias&identifierType=id"} {
+		want(t, f.send(t, genieCall(src.Token, suffix, nil)), http.StatusBadRequest)
+	}
+	want(t, f.send(t, genieCall(src.Token, "/secret-alias?identifierType=alias", body)), http.StatusBadRequest)
+	want(t, f.send(t, genieCall(src.Token, "", strings.Repeat("x", 1<<20+1))), http.StatusRequestEntityTooLarge)
+	want(t, f.send(t, genieCall(other.Token, "", body)), http.StatusUnauthorized)
+	want(t, f.send(t, call{method: http.MethodPost, path: "/v1/intake/opsgenie/v2/alerts", bearer: src.Token, body: body}), http.StatusUnauthorized)
+	next := decode[gen.SourceSecret](t, p.send(t, http.MethodPost, p.path("sources", src.Source.Id.String(), "token"), nil), http.StatusOK)
+	want(t, f.send(t, genieCall(src.Token, "", body)), http.StatusUnauthorized)
+	missing := genieCall("", "", body)
+	missing.header = nil
+	want(t, f.send(t, missing), http.StatusUnauthorized)
+	for range 26 {
+		want(t, f.send(t, genieCall("wrong", "", body)), http.StatusUnauthorized)
+	}
+	want(t, f.send(t, genieCall("wrong", "", body)), http.StatusTooManyRequests)
+	want(t, f.send(t, genieCall(next.Token, "", body)), http.StatusNoContent)
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE alerts ADD CONSTRAINT reject_delivery CHECK (title <> 'private') NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.send(t, genieCall(next.Token, "", body))
+	want(t, rec, http.StatusInternalServerError)
+	for _, value := range []string{"secret-alias", "private", src.Token, next.Token} {
+		if strings.Contains(f.log.String()+rec.Body.String(), value) {
+			t.Fatal("delivery leaked")
+		}
+	}
+}

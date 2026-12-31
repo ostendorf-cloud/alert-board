@@ -74,7 +74,7 @@ func (q *Queries) FindSourceByToken(ctx context.Context, tokenHash []byte) (Find
 }
 
 const getSource = `-- name: GetSource :one
-SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
+SELECT id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
 WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
@@ -88,6 +88,7 @@ type GetSourceRow struct {
 	Kind            string
 	Name            string
 	Notify          bool
+	DefaultSeverity string
 	StaleAfterHours int32
 	LastDeliveryAt  *time.Time
 	SecretRenewedAt *time.Time
@@ -102,6 +103,7 @@ func (q *Queries) GetSource(ctx context.Context, arg GetSourceParams) (GetSource
 		&i.Kind,
 		&i.Name,
 		&i.Notify,
+		&i.DefaultSeverity,
 		&i.StaleAfterHours,
 		&i.LastDeliveryAt,
 		&i.SecretRenewedAt,
@@ -112,9 +114,9 @@ func (q *Queries) GetSource(ctx context.Context, arg GetSourceParams) (GetSource
 
 const insertSource = `-- name: InsertSource :one
 
-INSERT INTO sources (id, organization_id, kind, name, token_hash, notify, stale_after_hours)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
+INSERT INTO sources (id, organization_id, kind, name, token_hash, notify, default_severity, stale_after_hours)
+VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::text, 'warning'), $8)
+RETURNING id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
 `
 
 type InsertSourceParams struct {
@@ -124,6 +126,7 @@ type InsertSourceParams struct {
 	Name            string
 	TokenHash       []byte
 	Notify          bool
+	DefaultSeverity *string
 	StaleAfterHours int32
 }
 
@@ -132,6 +135,7 @@ type InsertSourceRow struct {
 	Kind            string
 	Name            string
 	Notify          bool
+	DefaultSeverity string
 	StaleAfterHours int32
 	LastDeliveryAt  *time.Time
 	SecretRenewedAt *time.Time
@@ -147,6 +151,7 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Ins
 		arg.Name,
 		arg.TokenHash,
 		arg.Notify,
+		arg.DefaultSeverity,
 		arg.StaleAfterHours,
 	)
 	var i InsertSourceRow
@@ -155,6 +160,7 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Ins
 		&i.Kind,
 		&i.Name,
 		&i.Notify,
+		&i.DefaultSeverity,
 		&i.StaleAfterHours,
 		&i.LastDeliveryAt,
 		&i.SecretRenewedAt,
@@ -164,7 +170,7 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Ins
 }
 
 const listSources = `-- name: ListSources :many
-SELECT id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
+SELECT id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
 WHERE organization_id = $1 AND deleted_at IS NULL AND id > $2
 ORDER BY id LIMIT $3
 `
@@ -180,6 +186,7 @@ type ListSourcesRow struct {
 	Kind            string
 	Name            string
 	Notify          bool
+	DefaultSeverity string
 	StaleAfterHours int32
 	LastDeliveryAt  *time.Time
 	SecretRenewedAt *time.Time
@@ -200,6 +207,7 @@ func (q *Queries) ListSources(ctx context.Context, arg ListSourcesParams) ([]Lis
 			&i.Kind,
 			&i.Name,
 			&i.Notify,
+			&i.DefaultSeverity,
 			&i.StaleAfterHours,
 			&i.LastDeliveryAt,
 			&i.SecretRenewedAt,
@@ -218,7 +226,7 @@ func (q *Queries) ListSources(ctx context.Context, arg ListSourcesParams) ([]Lis
 const lockSourceForDelivery = `-- name: LockSourceForDelivery :one
 UPDATE sources SET last_delivery_at = $1, updated_at = now()
 WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
-RETURNING notify
+RETURNING notify, default_severity
 `
 
 type LockSourceForDeliveryParams struct {
@@ -227,19 +235,24 @@ type LockSourceForDeliveryParams struct {
 	ID             uuid.UUID
 }
 
+type LockSourceForDeliveryRow struct {
+	Notify          bool
+	DefaultSeverity string
+}
+
 // The row stays locked for the batch, so two deliveries of one source take turns and a delete
 // waits for them.
-func (q *Queries) LockSourceForDelivery(ctx context.Context, arg LockSourceForDeliveryParams) (bool, error) {
+func (q *Queries) LockSourceForDelivery(ctx context.Context, arg LockSourceForDeliveryParams) (LockSourceForDeliveryRow, error) {
 	row := q.db.QueryRow(ctx, lockSourceForDelivery, arg.Now, arg.OrganizationID, arg.ID)
-	var notify bool
-	err := row.Scan(&notify)
-	return notify, err
+	var i LockSourceForDeliveryRow
+	err := row.Scan(&i.Notify, &i.DefaultSeverity)
+	return i, err
 }
 
 const replaceSourceToken = `-- name: ReplaceSourceToken :one
 UPDATE sources SET token_hash = $1, secret_renewed_at = $2, updated_at = now()
 WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL AND token_hash <> $1
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
+RETURNING id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
 `
 
 type ReplaceSourceTokenParams struct {
@@ -254,6 +267,7 @@ type ReplaceSourceTokenRow struct {
 	Kind            string
 	Name            string
 	Notify          bool
+	DefaultSeverity string
 	StaleAfterHours int32
 	LastDeliveryAt  *time.Time
 	SecretRenewedAt *time.Time
@@ -274,6 +288,7 @@ func (q *Queries) ReplaceSourceToken(ctx context.Context, arg ReplaceSourceToken
 		&i.Kind,
 		&i.Name,
 		&i.Notify,
+		&i.DefaultSeverity,
 		&i.StaleAfterHours,
 		&i.LastDeliveryAt,
 		&i.SecretRenewedAt,
@@ -284,14 +299,16 @@ func (q *Queries) ReplaceSourceToken(ctx context.Context, arg ReplaceSourceToken
 
 const updateSource = `-- name: UpdateSource :one
 UPDATE sources SET name = coalesce($1, name), notify = coalesce($2, notify),
-    stale_after_hours = coalesce($3, stale_after_hours), updated_at = now()
-WHERE organization_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, kind, name, notify, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
+    default_severity = coalesce($3::text, default_severity),
+    stale_after_hours = coalesce($4, stale_after_hours), updated_at = now()
+WHERE organization_id = $5 AND id = $6 AND deleted_at IS NULL
+RETURNING id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at
 `
 
 type UpdateSourceParams struct {
 	Name            *string
 	Notify          *bool
+	DefaultSeverity *string
 	StaleAfterHours *int32
 	OrganizationID  uuid.UUID
 	ID              uuid.UUID
@@ -302,6 +319,7 @@ type UpdateSourceRow struct {
 	Kind            string
 	Name            string
 	Notify          bool
+	DefaultSeverity string
 	StaleAfterHours int32
 	LastDeliveryAt  *time.Time
 	SecretRenewedAt *time.Time
@@ -312,6 +330,7 @@ func (q *Queries) UpdateSource(ctx context.Context, arg UpdateSourceParams) (Upd
 	row := q.db.QueryRow(ctx, updateSource,
 		arg.Name,
 		arg.Notify,
+		arg.DefaultSeverity,
 		arg.StaleAfterHours,
 		arg.OrganizationID,
 		arg.ID,
@@ -322,6 +341,7 @@ func (q *Queries) UpdateSource(ctx context.Context, arg UpdateSourceParams) (Upd
 		&i.Kind,
 		&i.Name,
 		&i.Notify,
+		&i.DefaultSeverity,
 		&i.StaleAfterHours,
 		&i.LastDeliveryAt,
 		&i.SecretRenewedAt,

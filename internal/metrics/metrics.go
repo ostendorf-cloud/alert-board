@@ -45,7 +45,7 @@ func New(ctx context.Context, provider metric.MeterProvider) (*Metrics, error) {
 		m.judgments.Add(ctx, 0, metric.WithAttributes(attribute.String("result", result)))
 	}
 	m.Tokens(ctx, 0, 0)
-	for _, kind := range []string{"alertmanager", "uptime_kuma"} {
+	for _, kind := range []string{"alertmanager", "uptime_kuma", "opsgenie"} {
 		for _, result := range []string{"stored", "invalid", "refused", "failed"} {
 			m.deliveries.Add(ctx, 0, metric.WithAttributes(attribute.String("source_kind", kind), attribute.String("result", result)))
 		}

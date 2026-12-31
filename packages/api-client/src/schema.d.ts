@@ -1001,6 +1001,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/intake/opsgenie/v2/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open or update an Opsgenie alert
+         * @description Send a nonblank message and case-sensitive, nonblank alias. P1 and P2 mean critical,
+         *     P3 warning, P4 and P5 info. Without priority the source default applies.
+         */
+        post: operations["receiveOpsgenie"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/intake/opsgenie/v2/alerts/{alias}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Resolve an Opsgenie alert
+         * @description Send an empty body and the exact alias encoded as one path segment.
+         */
+        delete: operations["resolveOpsgenie"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pings/{token}": {
         parameters: {
             query?: never;
@@ -2137,7 +2178,7 @@ export interface components {
              * @example alertmanager
              * @enum {string}
              */
-            kind: "alertmanager" | "uptime_kuma" | "heartbeat";
+            kind: "alertmanager" | "uptime_kuma" | "opsgenie" | "heartbeat";
             /**
              * Format: uuid
              * @description The source or the Heartbeat.
@@ -2535,12 +2576,19 @@ export interface components {
             body: string;
         };
         /**
+         * @description Only for Opsgenie sources. Defaults to warning on creation. Omit on update to keep the current value.
+         * @example warning
+         * @enum {string}
+         */
+        DefaultSeverity: "critical" | "warning" | "info";
+        /**
          * @description Which program delivers.
          * @example alertmanager
          * @enum {string}
          */
-        SourceKind: "alertmanager" | "uptime_kuma";
+        SourceKind: "alertmanager" | "uptime_kuma" | "opsgenie";
         Source: {
+            default_severity?: components["schemas"]["DefaultSeverity"];
             /**
              * Format: uuid
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -2554,10 +2602,10 @@ export interface components {
              * @example false
              */
             notify: boolean;
-            /** @description An alert that is not repeated for this long ends as stale. Monitors of Uptime Kuma never go stale. */
+            /** @description An alert that is not repeated for this long ends as stale. Uptime Kuma monitors and Opsgenie alerts never time out. */
             stale_after_hours: number;
             /**
-             * @description Where the source delivers.
+             * @description For Opsgenie use this API URL as supplied. The sender appends /v2/alerts.
              * @example https://api.example.com/v1/intake/alertmanager
              */
             intake_url: string;
@@ -2587,12 +2635,13 @@ export interface components {
         SourceSecret: {
             source: components["schemas"]["Source"];
             /**
-             * @description The bearer token of the source. Shown only this once.
+             * @description The source token. Use GenieKey for Opsgenie and Bearer for other sources. Shown only this once.
              * @example abs_example-only-not-a-real-token
              */
             token: string;
         };
         SourceCreate: {
+            default_severity?: components["schemas"]["DefaultSeverity"];
             kind: components["schemas"]["SourceKind"];
             /** @example Production cluster */
             name: string;
@@ -2624,6 +2673,7 @@ export interface components {
             token?: string;
         };
         SourceUpdate: {
+            default_severity?: components["schemas"]["DefaultSeverity"];
             /** @example Production cluster */
             name?: string;
             /** @example false */
@@ -5290,6 +5340,80 @@ export interface operations {
             401: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             429: components["responses"]["TooManyWrongTokens"];
+        };
+    };
+    receiveOpsgenie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "alias": "quota",
+                 *       "message": "Quota exceeded"
+                 *     }
+                 */
+                "application/json": {
+                    message: string;
+                    alias: string;
+                    description?: string;
+                    source?: string;
+                    /** @enum {string} */
+                    priority?: "P1" | "P2" | "P3" | "P4" | "P5";
+                    tags?: string[];
+                    /** @description Keys and values together can have up to 8000 characters. */
+                    details?: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted. Deleting an unknown or resolved alias also succeeds. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    resolveOpsgenie: {
+        parameters: {
+            query: {
+                /** @example alias */
+                identifierType: "alias";
+            };
+            header?: never;
+            path: {
+                /** @example quota */
+                alias: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. Deleting an unknown or resolved alias also succeeds. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            429: components["responses"]["TooManyWrongTokens"];
+            500: components["responses"]["Problem"];
         };
     };
     pingByGet: {

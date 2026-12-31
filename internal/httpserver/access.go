@@ -29,6 +29,7 @@ var publicRoutes = []string{
 	"POST /v1/pings/{token}",
 	"POST /v1/intake/alertmanager",
 	"POST /v1/intake/uptime-kuma",
+	opsgeniePost, opsgenieDelete,
 }
 
 // judgmentRoute writes a judgment. Only external models write them, so it takes no session.
@@ -109,8 +110,12 @@ func writing(method string) bool {
 // bearer returns the token of a request. An empty one is still a bearer: it is wrong, not missing.
 // Another scheme can be that of a proxy in front, so it says nothing about the caller.
 func bearer(r *http.Request) (string, bool) {
+	return authorization(r, "Bearer")
+}
+
+func authorization(r *http.Request, expected string) (string, bool) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return strings.TrimSpace(value), strings.EqualFold(scheme, "Bearer")
+	return strings.TrimSpace(value), strings.EqualFold(scheme, expected)
 }
 
 func (s *server) clientKey(r *http.Request) string { return auth.ClientKey(r, s.TrustedProxyHeader) }
