@@ -3,9 +3,12 @@
 package intake
 
 import (
+	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/ostendorf-cloud/alert-board/internal/alert"
@@ -19,6 +22,35 @@ func (v *genieText) UnmarshalJSON(data []byte) error {
 		return ErrPayload
 	}
 	return nil
+}
+
+// encoding/json silently replaces unpaired surrogates with U+FFFD. Check the
+// escapes in syntactically valid JSON before decoding an alias can lose its identity.
+func pairedSurrogates(data []byte) bool {
+	for {
+		i := bytes.IndexByte(data, '\\')
+		if i < 0 {
+			return true
+		}
+		data = data[i+1:]
+		if data[0] != 'u' {
+			data = data[1:]
+			continue
+		}
+		unit, _ := strconv.ParseUint(string(data[1:5]), 16, 16)
+		data = data[5:]
+		if !utf16.IsSurrogate(rune(unit)) {
+			continue
+		}
+		if unit >= 0xdc00 || len(data) < 6 || data[0] != '\\' || data[1] != 'u' {
+			return false
+		}
+		low, _ := strconv.ParseUint(string(data[2:6]), 16, 16)
+		if low < 0xdc00 || low > 0xdfff {
+			return false
+		}
+		data = data[6:]
+	}
 }
 
 func validAlias(alias string) bool {
@@ -36,7 +68,7 @@ func DeleteOpsgenie(alias string, identifiers []string, body []byte) (Delivery, 
 // ParseOpsgenie keeps the full identity and description supplied by the sender.
 func ParseOpsgenie(body []byte, now time.Time) (Delivery, error) {
 	var fields map[string]json.RawMessage
-	if !utf8.Valid(body) || json.Unmarshal(body, &fields) != nil {
+	if !utf8.Valid(body) || json.Unmarshal(body, &fields) != nil || !pairedSurrogates(body) {
 		return Delivery{}, ErrPayload
 	}
 	var alias, message, description, source, priority genieText

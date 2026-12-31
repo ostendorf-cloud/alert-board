@@ -12,7 +12,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/ostendorf-cloud/alert-board/internal/alert"
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
 
 func fixtureFile(t *testing.T, name string) []byte {
@@ -394,4 +397,72 @@ func TestOpsgenieIsolation(t *testing.T) {
 	if len(a.alerts(t, "?state=open")) != 3 || len(b.alerts(t, "?state=open")) != 2 {
 		t.Fatal("distinct aliases merged")
 	}
+}
+
+func TestReopenAtSameTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, ending := range []string{alert.EndingResolved, alert.EndingManual} {
+		t.Run(ending, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			src := p.source(t, "opsgenie", false)
+			report := alert.Report{SourceID: &src.Source.Id, Key: "quota", Title: "Quota", Severity: alert.SeverityWarning, Started: now, Firing: true, ArrivalOrder: true}
+			apply := func() {
+				t.Helper()
+				if err := db.InTx(t.Context(), f.pool, func(q *sqlcgen.Queries) error {
+					return alert.NewRecorder(q, p.org, now).Apply(t.Context(), report)
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			apply()
+			id := only(t, p, "").Id
+			if ending == alert.EndingManual {
+				if err := alert.Resolve(t.Context(), f.pool, p.org, id, now); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				report.Firing = false
+				apply()
+			}
+			report.Firing = true
+			report.ArrivalOrder = false
+			apply()
+			if diff := cmp.Diff([]string{ending}, endings(p.alert(t, id))); diff != "" {
+				t.Fatal(diff)
+			}
+			report.ArrivalOrder = true
+			apply()
+			if diff := cmp.Diff([]string{"open", ending}, endings(p.alert(t, id))); diff != "" {
+				t.Fatal(diff)
+			}
+		})
+	}
+}
+
+func TestOpsgenieUnicodeAlias(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	send := func(body string) {
+		t.Helper()
+		want(t, f.send(t, genieCall(src.Token, "", body)), http.StatusNoContent)
+	}
+	send(`{"alias":"�","message":"original"}`)
+	original := only(t, p, "")
+	for _, alias := range []string{`\uD800`, `\uDC00`} {
+		invalidDetail(t, f.send(t, genieCall(src.Token, "", `{"alias":"`+alias+`","message":"changed"}`)), "the body is not a delivery of this kind of source")
+		if diff := cmp.Diff(original, only(t, p, "")); diff != "" {
+			t.Fatal(diff)
+		}
+	}
+	send(`{"alias":"\uD83D\uDE80","message":"escaped"}`)
+	send(`{"alias":"🚀","message":"literal"}`)
+	if got := p.alerts(t, ""); len(got) != 2 || (got[0].Title != "literal" && got[1].Title != "literal") {
+		t.Fatal("pair and literal did not update one alert")
+	}
+	send(`{"alias":"\\uD800","message":"literal backslash"}`)
 }
