@@ -76,19 +76,12 @@
   },
   "board": {
     "title": "Board",
-    "truncated": "The list shows {count} alerts. Choose a source or a severity to see the others.",
     "filter": {
       "state": "State",
       "severity": "Severity",
       "source": "Source",
       "allSeverities": "All severities",
       "allSources": "All sources"
-    },
-    "row": {
-      "open": "Started",
-      "resolved": "Resolved",
-      "stale": "Ended",
-      "lastSeen": "Last seen"
     },
     "empty": {
       "none": {
@@ -109,9 +102,34 @@
       "lastPing": "Last ping",
       "neverPinged": "Never pinged"
     },
-    "needsPerson": "Needs a person",
     "acknowledged": "Acknowledged",
-    "silencedUntil": "Silenced until {time}"
+    "silencedUntil": "Silenced until {time}",
+    "groups": {
+      "all": "Alerts",
+      "attention": "Needs a person",
+      "wait": "Can wait",
+      "unknown": "Not judged yet",
+      "irrelevant": "Irrelevant"
+    },
+    "attentionCount": "Needs a person ({count})",
+    "search": "Title, device or label",
+    "total": "{count} open alerts · {attention} causes need a person",
+    "members": "{count} alerts",
+    "auto": "May resolve automatically",
+    "flapping": "Flapping",
+    "absent": "No judgment yet.",
+    "silent": "Silenced {count} of {total}",
+    "changed": "The group changed. Review the alerts and choose again.",
+    "failed": "Could not update {names}.",
+    "affected": "Affected alerts",
+    "message": "Source message",
+    "more": "Load more alerts",
+    "others": "Other judgments ({count})",
+    "row": {
+      "open": "Started",
+      "resolved": "Resolved",
+      "stale": "Ended"
+    }
   },
   "alert": {
     "title": "Alert",
@@ -144,16 +162,7 @@
         "no": "Does not need a person now"
       },
       "relevant": {
-        "yes": "Relevant",
         "no": "Not relevant"
-      },
-      "autoResolvable": {
-        "yes": "Could be resolved automatically",
-        "no": "Cannot be resolved automatically"
-      },
-      "flapping": {
-        "yes": "Opens and ends again and again",
-        "no": "Not flapping"
       },
       "related": "Alerts that likely have the same cause"
     },
@@ -581,7 +590,9 @@
     "countryRequired": "Choose the country where the provider processes data.",
     "nameRequired": "Enter a model name of up to 256 bytes.",
     "keyInvalid": "Enter a valid API key without spaces.",
-    "testLimited": "Too many model tests. Wait a minute before trying again."
+    "testLimited": "Too many model tests. Wait a minute before trying again.",
+    "language": "Judgment language",
+    "future": "The model uses this language for future reasons in this organization."
   },
   "accounts": {
     "back": "Go back",

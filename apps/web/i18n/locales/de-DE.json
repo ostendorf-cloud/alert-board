@@ -76,19 +76,12 @@
   },
   "board": {
     "title": "Board",
-    "truncated": "Die Liste zeigt {count} Alerts. Wenn du nach einer Quelle oder einem Schweregrad filterst, siehst du auch die übrigen.",
     "filter": {
       "state": "Status",
       "severity": "Schweregrad",
       "source": "Quelle",
       "allSeverities": "Alle Schweregrade",
       "allSources": "Alle Quellen"
-    },
-    "row": {
-      "open": "Begonnen",
-      "resolved": "Behoben",
-      "stale": "Beendet",
-      "lastSeen": "Zuletzt gesehen"
     },
     "empty": {
       "none": {
@@ -109,9 +102,34 @@
       "lastPing": "Letzter Ping",
       "neverPinged": "Noch nie gepingt"
     },
-    "needsPerson": "Eingreifen nötig",
     "acknowledged": "Quittiert",
-    "silencedUntil": "Stumm bis {time}"
+    "silencedUntil": "Stumm bis {time}",
+    "groups": {
+      "all": "Alerts",
+      "attention": "Eingreifen nötig",
+      "wait": "Kann warten",
+      "unknown": "Noch nicht eingeschätzt",
+      "irrelevant": "Ohne Bedeutung"
+    },
+    "attentionCount": "Eingreifen nötig ({count})",
+    "search": "Titel, Gerät oder Label",
+    "total": "{count} offene Alerts · Eingreifen bei {attention} Ursachen nötig",
+    "members": "{count} Alerts",
+    "auto": "Automatisch lösbar",
+    "flapping": "Kommt und geht",
+    "absent": "Noch keine Einschätzung.",
+    "silent": "{count} von {total} stummgeschaltet",
+    "changed": "Die Gruppe hat sich geändert. Prüfe die Alerts und wähle erneut.",
+    "failed": "Änderung für {names} fehlgeschlagen.",
+    "affected": "Betrifft",
+    "message": "Nachricht der Quelle",
+    "more": "Weitere Alerts laden",
+    "others": "Weitere Einschätzungen ({count})",
+    "row": {
+      "open": "Begonnen",
+      "resolved": "Behoben",
+      "stale": "Beendet"
+    }
   },
   "alert": {
     "title": "Alert",
@@ -144,16 +162,7 @@
         "no": "Derzeit kein Eingreifen nötig"
       },
       "relevant": {
-        "yes": "Relevant",
         "no": "Nicht relevant"
-      },
-      "autoResolvable": {
-        "yes": "Ließe sich automatisch beheben",
-        "no": "Lässt sich nicht automatisch beheben"
-      },
-      "flapping": {
-        "yes": "Kommt und geht immer wieder",
-        "no": "Kommt und geht nicht ständig"
       },
       "related": "Alerts mit wahrscheinlich derselben Ursache"
     },
@@ -581,7 +590,9 @@
     "countryRequired": "Wähle das Land, in dem der Anbieter die Daten verarbeitet.",
     "nameRequired": "Gib einen Modellnamen mit höchstens 256 Byte ein.",
     "keyInvalid": "Gib einen gültigen API-Schlüssel ohne Leerzeichen ein.",
-    "testLimited": "Es wurden zu viele Tests gestartet. Warte eine Minute und versuche es erneut."
+    "testLimited": "Es wurden zu viele Tests gestartet. Warte eine Minute und versuche es erneut.",
+    "language": "Sprache der Einschätzungen",
+    "future": "Das Modell schreibt künftige Begründungen für diese Organisation in dieser Sprache."
   },
   "accounts": {
     "back": "Zurück",

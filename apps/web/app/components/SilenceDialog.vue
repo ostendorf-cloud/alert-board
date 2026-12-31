@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 // Asks until when an alert is silenced, and silences it.
-const props = defineProps<{ alertId: string; title: string }>()
+const props = defineProps<{
+  submitGroup: (until: string) => Promise<boolean>
+  busy: boolean
+  title: string
+}>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const { dateTime, duration } = useFormat()
 const notify = useNotify()
-const { silenceAlert } = useMutations()
 
 const choice = ref<SilenceChoice>('1h')
 const own = ref('')
@@ -34,7 +37,10 @@ async function submit() {
   }
   failure.value = null
   try {
-    await silenceAlert.mutateAsync({ id: props.alertId, until: end.until })
+    if (!(await props.submitGroup(end.until))) {
+      open.value = false
+      return
+    }
   } catch (cause) {
     // The dialog shows it and keeps the input.
     failure.value = cause
@@ -51,7 +57,7 @@ async function submit() {
     :title="t('alert.silence.title', { title })"
     :description="t('alert.silence.text')"
     :submit-label="t('alert.silence.action')"
-    :busy="silenceAlert.asyncStatus.value === 'loading'"
+    :busy="busy"
     :failure="failure"
     @submit="submit"
   >

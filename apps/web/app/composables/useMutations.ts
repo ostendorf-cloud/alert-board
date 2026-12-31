@@ -282,3 +282,11 @@ export function useMutations() {
     revokeToken,
   }
 }
+
+export async function applyMembers<T extends { id: string }>(
+  targets: T[],
+  mutate: (id: string) => Promise<unknown>,
+) {
+  const results = await Promise.allSettled(targets.map(async (a) => mutate(a.id)))
+  return targets.filter((_, i) => results[i]?.status === 'rejected')
+}

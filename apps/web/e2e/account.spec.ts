@@ -335,3 +335,16 @@ test.describe('channel language', () => {
     await expect(language).toHaveValue('de-DE')
   })
 })
+
+test('the organization keeps its judgment language across locales', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US/settings?tab=ai')
+  const field = page.getByLabel('Judgment language')
+  await expect(field).toHaveValue('en-US')
+  await field.selectOption('de-DE')
+  await expect(field).toBeEnabled()
+  await page.goto('/de-DE/settings?tab=ai')
+  await expect(page.getByLabel('Sprache der Einschätzungen')).toHaveValue('de-DE')
+  await page.goto('/en-US/settings?tab=ai')
+  await expect(field).toHaveValue('de-DE')
+})

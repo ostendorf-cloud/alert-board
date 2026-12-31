@@ -11,40 +11,47 @@ const { dateTime } = useFormat()
 
 <template>
   <section aria-labelledby="alert-judgments">
-    <h2 id="alert-judgments" class="mb-2 font-semibold">{{ t('alert.judgments.title') }}</h2>
-    <ul class="divide-y rounded-lg border text-sm">
-      <li
-        v-for="(judgment, index) in alert.judgments"
-        :key="`${judgment.judged_at} ${index}`"
-        class="flex flex-col gap-2 p-3"
-      >
-        <div class="flex flex-wrap justify-between gap-2">
-          <h3 class="font-medium break-words">
-            {{ t(`alert.judgments.judge.${judgment.judge.kind}`, { name: judgment.judge.name }) }}
-          </h3>
-          <time :datetime="judgment.judged_at" class="text-muted-foreground tabular-nums">{{
-            dateTime(judgment.judged_at)
-          }}</time>
-        </div>
-        <p v-if="judgment.revision < alert.revision" class="text-muted-foreground">
-          {{ t('alert.judgments.older') }}
-        </p>
-        <ul class="flex flex-wrap gap-x-4 gap-y-1">
-          <li>{{ t(`alert.judgments.needsPerson.${judgment.needs_person ? 'yes' : 'no'}`) }}</li>
-          <li>{{ t(`alert.judgments.relevant.${judgment.relevant ? 'yes' : 'no'}`) }}</li>
-          <li>{{ t(`alert.judgments.autoResolvable.${judgment.auto_resolvable ? 'yes' : 'no'}`) }}</li>
-          <li>{{ t(`alert.judgments.flapping.${judgment.flapping ? 'yes' : 'no'}`) }}</li>
-        </ul>
-        <p class="max-w-2xl break-words whitespace-pre-line">{{ judgment.reason }}</p>
-        <div v-if="judgment.related_alert_ids.length > 0">
-          <p class="text-muted-foreground">{{ t('alert.judgments.related') }}</p>
-          <ul>
-            <li v-for="related in judgment.related_alert_ids" :key="related">
-              <RelatedAlertLink :id="related" />
-            </li>
-          </ul>
-        </div>
-      </li>
-    </ul>
+    <p class="sr-only" id="alert-judgments">{{ t('alert.judgments.title') }}</p>
+    <template v-for="part in [0, 1]" :key="part">
+      <component :is="part ? 'details' : 'div'" v-if="!part || alert.judgments.length > 1">
+        <summary v-if="part" class="my-2">
+          {{ t('board.others', { count: alert.judgments.length - 1 }) }}
+        </summary>
+        <ul class="divide-y rounded-xl border text-sm">
+          <li
+            v-for="(judgment, index) in alert.judgments.slice(part, part ? undefined : 1)"
+            :key="index"
+            class="flex flex-col gap-2 p-4 wrap-anywhere"
+            :class="judgment.needs_person ? 'bg-destructive/5' : 'bg-primary/5'"
+          >
+            <p class="text-lg font-semibold">
+              {{ t(`alert.judgments.needsPerson.${judgment.needs_person ? 'yes' : 'no'}`) }}
+            </p>
+            <p v-if="judgment.revision < alert.revision" class="text-muted-foreground">
+              {{ t('alert.judgments.older') }}
+            </p>
+            <p class="whitespace-pre-line">{{ judgment.reason }}</p>
+            <div class="flex flex-wrap gap-2">
+              <UiBadge v-if="!judgment.relevant" variant="outline">{{
+                t('alert.judgments.relevant.no')
+              }}</UiBadge>
+              <UiBadge v-if="judgment.auto_resolvable" variant="outline">{{ t('board.auto') }}</UiBadge>
+              <UiBadge v-if="judgment.flapping" variant="outline">{{ t('board.flapping') }}</UiBadge>
+            </div>
+            <div class="flex flex-wrap gap-2 text-muted-foreground">
+              <h3>{{ t(`alert.judgments.judge.${judgment.judge.kind}`, { name: judgment.judge.name }) }}</h3>
+              <time :datetime="judgment.judged_at">{{ dateTime(judgment.judged_at) }}</time>
+            </div>
+            <div v-if="judgment.related_alert_ids.length > 0">
+              <p class="text-muted-foreground">{{ t('alert.judgments.related') }}</p>
+              <ul>
+                <li v-for="related in judgment.related_alert_ids" :key="related">
+                  <RelatedAlertLink :id="related" />
+                </li>
+              </ul>
+            </div>
+          </li>
+        </ul> </component
+    ></template>
   </section>
 </template>

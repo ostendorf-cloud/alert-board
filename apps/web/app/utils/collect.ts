@@ -17,12 +17,15 @@ export async function collect<T>(
   maxPages = 25,
 ): Promise<Collected<T>> {
   const items: T[] = []
+  const seen = new Set<string>()
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page++) {
     const result = await read(cursor)
     items.push(...result.items)
     cursor = result.next_cursor
     if (!cursor) return { items, more: false }
+    if (page + 1 < maxPages && seen.has(cursor)) throw new Error('Repeated page cursor')
+    seen.add(cursor)
   }
   return { items, more: true }
 }

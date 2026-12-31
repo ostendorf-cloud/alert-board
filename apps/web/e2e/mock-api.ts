@@ -25,6 +25,7 @@ const publicUrl = 'https://api.example.com'
 
 let state: State = seed(Date.now(), publicUrl)
 let model: { name: string; country: string; protocol: string; endpoint: string } | undefined
+let judgmentLanguage = 'en-US'
 let enabled = false
 let counter = 1000
 let unclear = false
@@ -72,6 +73,7 @@ createServer(async (request, response) => {
     if (action === 'reset') {
       state = seed(Date.now(), publicUrl)
       model = undefined
+      judgmentLanguage = 'en-US'
       enabled = false
     }
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
@@ -131,6 +133,7 @@ createServer(async (request, response) => {
   if (resource === 'model-settings') {
     if (method === 'GET')
       return send(response, 200, {
+        judgment_language: judgmentLanguage,
         edit: true,
         allow_own: true,
         enabled,
@@ -143,7 +146,8 @@ createServer(async (request, response) => {
         ...(model ? { recipient: new URL(model.endpoint).host, selection: 'a'.repeat(64) } : {}),
       })
     if (item === 'test') return send(response, 200, { result: 'supported' })
-    if (item === 'activation') enabled = Boolean((await read(request))['enabled'])
+    if (item === 'language') judgmentLanguage = String((await read(request))['judgment_language'])
+    else if (item === 'activation') enabled = Boolean((await read(request))['enabled'])
     else {
       enabled = false
       if (method === 'DELETE') model = undefined

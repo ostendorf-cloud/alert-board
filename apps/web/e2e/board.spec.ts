@@ -81,20 +81,22 @@ test.describe('board', () => {
     await signIn(context)
   })
 
-  test('groups open alerts by source with the critical ones first', async ({ page }) => {
+  test('shows one group without sorting with the critical ones first', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page).toHaveTitle(/Alert Board$/)
     await expect(page.getByRole('complementary')).toContainText('Alert Board')
     const groups = page.getByRole('main').getByRole('heading', { level: 2 })
-    await expect(groups).toHaveText([/Cluster/, /Nightly backup/, /Websites/])
-    const cluster = page.getByRole('region', { name: /Cluster/ }).getByRole('listitem')
-    await expect(cluster).toHaveText([
-      /Critical.*requests fail/s,
-      /Warning.*85 percent full/s,
-      /Info.*new node/s,
-    ])
-    await expect(cluster.first()).toContainText('Started')
-    await expect(cluster.first()).toContainText('Last seen')
+    await expect(groups).toHaveText([/Alerts.*5/])
+    const rows = page.getByRole('region', { name: /Alerts/ }).getByRole('listitem')
+    await expect(rows).toHaveCount(5)
+    await expect(rows.first()).toContainText('Critical')
+    await expect(rows.last()).toContainText('Info')
+    await page.getByRole('searchbox').fill('diskfillingup')
+    await expect(rows).toHaveCount(1)
+    await rows.getByRole('link').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('searchbox')).toHaveValue('diskfillingup')
     await expectAccessible(page)
   })
 
@@ -166,6 +168,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: /requests fail/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: /requests fail/ })).toBeVisible()
+    await page.getByText('History', { exact: true }).click()
     await expect(page.getByText('Resolved by the source')).toBeVisible()
     await expect(page.getByRole('link', { name: /Open at the source/ })).toHaveAttribute('rel', /noopener/)
     await expectAccessible(page)
@@ -197,7 +200,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: /requests fail/ }).click()
     await page.getByRole('button', { name: 'Silence', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('dialog', { name: /Silence/ })
     await expect(dialog).toBeVisible()
     await expectAccessible(page)
     await dialog.getByLabel('Duration').selectOption('4h')
@@ -229,8 +232,22 @@ test.describe('board', () => {
 
   test('marks an alert that needs a person and shows each judgment', async ({ page }) => {
     await page.goto(`/en-US?source=${id(10)}`)
+    await page.route('**/alerts?*', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      const first = json.items.find((item: { id: string }) => item.id === id(101))
+      first.grouping = {
+        external: true,
+        disputed: false,
+        needs_person: true,
+        relevant: true,
+        related_alert_ids: [],
+      }
+      await route.fulfill({ json })
+    })
+    await page.reload()
     const rows = page.getByRole('main').getByRole('listitem')
-    await expect(rows.filter({ hasText: 'requests fail' })).toContainText('Needs a person')
+    await expect(page.getByRole('region', { name: /Needs a person/ })).toContainText('requests fail')
     await expect(rows.filter({ hasText: '85 percent full' })).not.toContainText('Needs a person')
 
     await page.getByRole('link', { name: /requests fail/ }).click()
@@ -239,6 +256,7 @@ test.describe('board', () => {
     await expect(builtin).toContainText('Needs a person')
     await expect(builtin).toContainText('Customers get errors from the API right now.')
     await expect(builtin).not.toContainText('has changed since')
+    await judgments.getByText(/Other judgments/).click()
     const external = judgments
       .getByRole('listitem')
       .filter({ hasText: 'External model with the token Model' })
@@ -257,6 +275,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await request.post(`${apiOrigin}/__mock/namesake`)
     await page.getByRole('link', { name: /requests fail/ }).click()
+    await page.getByText(/Other judgments/).click()
     const entries = page.getByRole('region', { name: 'Judgments' }).getByRole('heading', { level: 3 })
     const names = [
       'Model claude-haiku-5-5',
@@ -313,7 +332,9 @@ test.describe('board', () => {
     await phoneWithLongSource(page)
     await page.goto('/en-US')
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 2, name: `${longName} Alertmanager` })).toBeVisible()
+    await expect(
+      page.getByRole('main').getByText(longName, { exact: true }).filter({ visible: true }).first(),
+    ).toBeVisible()
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
     await expect(page.getByRole('link', { name: 'Heartbeats' })).toBeVisible()
@@ -332,15 +353,54 @@ test('the board centers beside navigation and alert metadata stacks on phones', 
   expect(frame.width).toBe(1280)
   expect(frame.x + frame.width / 2).toBeCloseTo(inset.x + inset.width / 2, 0)
   await alert.click()
-  const history = page.getByRole('region', { name: 'History' })
-  const metadata = page.getByRole('main').getByRole('complementary')
-  await expect(metadata).toBeVisible()
-  expect((await metadata.boundingBox())!.x).toBeGreaterThan((await history.boundingBox())!.x)
+  const panel = page.getByRole('dialog')
+  await expect(panel).toBeVisible()
+  await expect(panel.getByText('Last seen', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 800 })
-  expect((await metadata.boundingBox())!.y).toBeGreaterThan((await history.boundingBox())!.y)
   await expectNoSidewaysScroll(page)
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%'
   })
   await expectNoSidewaysScroll(page)
+  await panel.getByRole('button', { name: 'Back to the board' }).click()
+  await expect(alert).toBeVisible()
+})
+
+test('filters a cause before acknowledging and retries only a failed member', async ({ context, page }) => {
+  await signIn(context)
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    async (route) => {
+      const response = await route.fetch()
+      const json: { items: State['alerts'] } = await response.json()
+      for (const alert of json.items)
+        alert.grouping = {
+          external: true,
+          disputed: false,
+          needs_person: true,
+          relevant: true,
+          related_alert_ids: alert.id === id(101) ? [id(102), id(104)] : [],
+        }
+      await route.fulfill({ response, json })
+    },
+  )
+  const sent: string[] = []
+  await page.route('**/acknowledgment', async (route) => {
+    const member = route.request().url().split('/').at(-2)!
+    sent.push(member)
+    if (member === id(102) && sent.filter((value) => value === member).length === 1)
+      await route.fulfill({ status: 200, body: 'invalid response' })
+    else await route.continue()
+  })
+  await page.goto('/en-US/alerts/' + id(101) + '?source=' + id(10))
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('button', { name: 'Acknowledge (2)' }).click()
+  await panel
+    .getByRole('button', { name: /\(1\)/ })
+    .filter({ hasText: /Retry|Try again/ })
+    .click()
+  await expect.poll(() => sent).toHaveLength(3)
+  expect(sent.sort()).toEqual([id(101), id(102), id(102)])
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Source')).toHaveValue(id(10))
 })

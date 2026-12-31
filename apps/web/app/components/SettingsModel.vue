@@ -7,10 +7,10 @@ import type { ModelDiagnostic } from '../composables/useModelSettings'
 import countries from '../../../../charts/alert-board/countries.json'
 
 const props = defineProps<{ subject: string; name: string }>()
+const { languages } = useAppearance()
 const { t, locale } = useI18n()
-const { view, failed, status, load, save, remove, activate, test, clearStatus } = useModelSettings(
-  props.subject,
-)
+const { setLanguage, view, failed, status, load, save, remove, activate, test, clearStatus } =
+  useModelSettings(props.subject)
 const panelActive = inject(settingsActive, null)
 const id = useId()
 const draft = reactive<AiModel>({ protocol: 'openai', endpoint: '', name: '' })
@@ -166,6 +166,25 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
             :model-value="view.enabled"
             @update:model-value="activate(view.enabled ? undefined : view.selection)"
         /></template>
+      </CustomSettingsRow>
+      <CustomSettingsRow>
+        <p>{{ t('model.language') }}</p>
+        <p class="text-sm text-muted-foreground">{{ t('model.future') }}</p>
+        <template #control>
+          <UiNativeSelect
+            v-if="view.edit"
+            :key="status?.result"
+            :aria-label="t('model.language')"
+            :disabled="busy"
+            :model-value="view.judgment_language"
+            @update:model-value="(value) => setLanguage(String(value))"
+          >
+            <UiNativeSelectOption v-for="language in languages" :key="language.code" :value="language.code">{{
+              language.name
+            }}</UiNativeSelectOption>
+          </UiNativeSelect>
+          <span v-else>{{ languages.find((l) => l.code === view?.judgment_language)?.name }}</span>
+        </template>
       </CustomSettingsRow>
       <p class="text-sm">{{ t('model.data') }}</p>
       <p v-if="!view.recipient || !view.country">{{ t('model.none') }}</p>

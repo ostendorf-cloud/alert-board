@@ -17,34 +17,54 @@ function useOrganizationId() {
   return computed(() => session.organization?.id ?? '')
 }
 
-export function useAlertsQuery(filters: MaybeRefOrGetter<BoardFilters>) {
+export function useSortingQuery() {
   const { $api } = useNuxtApp()
   const org = useOrganizationId()
   return useQuery({
-    key: () => ['alerts', org.value, filterQuery(toValue(filters))],
+    key: () => ['sorting', org.value],
+    enabled: () => !!org.value,
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/organizations/{organization_id}/model-settings', {
+          params: { path: { organization_id: org.value } },
+          signal,
+        }),
+      ).enabled,
+  })
+}
+
+export function useAlertsQuery(filters: MaybeRefOrGetter<BoardFilters>, pages: MaybeRefOrGetter<number> = 5) {
+  const { $api } = useNuxtApp()
+  const org = useOrganizationId()
+  return useQuery({
+    key: () => [
+      'alerts',
+      org.value,
+      toValue(filters).state,
+      toValue(filters).state === 'open' ? 0 : toValue(pages),
+    ],
     enabled: () => org.value !== '',
     query: ({ signal }) => {
-      const { state, severity, source } = toValue(filters)
+      const { state } = toValue(filters)
+      const organization_id = org.value
       // Open alerts are read in full. A history can be long, so it stops after 1000.
       return collect(
         async (cursor) =>
           body(
             await $api.GET('/v1/organizations/{organization_id}/alerts', {
               params: {
-                path: { organization_id: org.value },
+                path: { organization_id },
                 query: {
                   state,
                   limit: 200,
-                  ...(severity ? { severity } : {}),
-                  ...(source ? { source_id: source } : {}),
                   ...(cursor ? { cursor } : {}),
                 },
               },
               signal,
             }),
           ),
-        state === 'open' ? 25 : 5,
-      )
+        state === 'open' ? Infinity : toValue(pages),
+      ).then(({ items, more }) => ({ items: [...new Map(items.map((a) => [a.id, a])).values()], more }))
     },
   })
 }
