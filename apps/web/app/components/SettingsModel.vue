@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { canActivate } from '../utils/model-entry'
 import { settingsActive } from '#ui/settings/panel'
 import type { AiEntry, AiModel } from '#ui/ai-settings'
 import type { ModelDiagnostic } from '../composables/useModelSettings'
@@ -15,6 +16,7 @@ const id = useId()
 const draft = reactive<AiModel>({ protocol: 'openai', endpoint: '', name: '' })
 const country = ref('')
 const key = ref('')
+const editing = ref(false)
 const attempted = ref(false)
 const confirming = ref(false)
 const busy = computed(() => status.value?.result === 'pending')
@@ -119,6 +121,7 @@ async function submit(check: boolean) {
 }
 
 function cancel() {
+  editing.value = false
   reset()
   clearStatus()
 }
@@ -145,176 +148,184 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
 </script>
 
 <template>
-  <UiCard>
-    <UiCardContent class="space-y-4">
-      <div v-if="failed" role="alert">
-        <p>{{ t('states.error.title') }}</p>
-        <UiButton @click="load">{{ t('states.error.retry') }}</UiButton>
-      </div>
-      <section v-else-if="view" :aria-labelledby="id" class="space-y-4 [overflow-wrap:anywhere]">
-        <header>
-          <h2 :id="id">{{ t('model.title') }}</h2>
-          <p>{{ t('model.organization') }} · {{ name }}</p>
-          <p>{{ view.edit ? t('model.editor') : t('model.viewer') }}</p>
-        </header>
-        <p>{{ t('model.precedence') }}</p>
-        <div class="grid gap-4 md:grid-cols-2">
-          <div class="space-y-2">
-            <h3>{{ t('model.operator') }}</h3>
-            <p v-if="view.shared_eligible">
-              {{ view.shared_recipient }} · {{ view.shared_country }} · {{ view.shared_name }}
+  <CustomSettingsCard :title="t('model.title')">
+    <div v-if="failed" role="alert">
+      <p>{{ t('states.error.title') }}</p>
+      <UiButton @click="load">{{ t('states.error.retry') }}</UiButton>
+    </div>
+    <section v-else-if="view" :aria-label="t('model.title')" class="space-y-4 [overflow-wrap:anywhere]">
+      <CustomSettingsRow>
+        <p>{{ view.enabled ? t('model.on') : t('model.off') }}</p>
+        <p class="text-sm text-muted-foreground">
+          {{ t('model.organization') }} · {{ name }} · {{ view.edit ? t('model.editor') : t('model.viewer') }}
+        </p>
+        <template v-if="view.edit" #control
+          ><UiSwitch
+            :aria-label="view.enabled ? t('model.disable') : t('model.enable')"
+            :disabled="busy || (!view.enabled && !canActivate(view))"
+            :model-value="view.enabled"
+            @update:model-value="activate(view.enabled ? undefined : view.selection)"
+        /></template>
+      </CustomSettingsRow>
+      <p class="text-sm">{{ t('model.data') }}</p>
+      <p v-if="!view.recipient || !view.country">{{ t('model.none') }}</p>
+      <div class="grid gap-3 sm:grid-cols-2" data-layout-group>
+        <UiCard class="min-w-0 gap-2 p-4">
+          <h3>{{ t('model.operator') }}</h3>
+          <UiBadge v-if="view.source === 'operator'">{{ t('model.current') }}</UiBadge>
+          <template v-if="view.shared_eligible">
+            <p>{{ view.shared_name }}</p>
+            <p>
+              {{ t('model.destination', { recipient: view.shared_recipient, country: view.shared_country }) }}
             </p>
-            <p v-else>{{ t('model.missing') }}</p>
-          </div>
-          <div class="space-y-2">
-            <h3>{{ t('model.own') }}</h3>
-            <p v-if="own">{{ own.name }}</p>
-            <p v-else-if="view.own_saved">{{ t('model.unavailable') }}</p>
-            <p v-else>{{ t('model.empty') }}</p>
-            <p v-if="view.has_key && view.edit">{{ t('model.stored') }}</p>
-            <p v-if="!view.allow_own">{{ t('model.forbidden') }}</p>
-            <UiDialog v-if="view.own_saved && view.edit" v-model:open="confirming">
-              <UiDialogTrigger as-child>
-                <UiButton type="button" variant="outline" :disabled="busy">{{ t('model.remove') }}</UiButton>
-              </UiDialogTrigger>
-              <CustomDialogContent :close-label="t('model.close')">
-                <UiDialogTitle>{{ t('model.confirm') }}</UiDialogTitle>
-                <UiDialogDescription>{{ t('model.fallback') }}</UiDialogDescription>
-                <CustomDialogFooter :close-label="t('model.cancel')">
-                  <UiButton type="button" variant="destructive" @click="removeOwn">{{
-                    t('model.remove')
-                  }}</UiButton>
-                </CustomDialogFooter>
-              </CustomDialogContent>
-            </UiDialog>
-          </div>
+          </template>
+          <p v-else>{{ t('model.missing') }}</p>
+        </UiCard>
+        <UiCard class="min-w-0 gap-2 p-4">
+          <h3>{{ t('model.own') }}</h3>
+          <UiBadge v-if="own">{{ t('model.current') }}</UiBadge>
+          <template v-if="own"
+            ><p>{{ own.name }}</p>
+            <p v-if="own.recipient && own.country">
+              {{ t('model.destination', { recipient: own.recipient, country: own.country }) }}
+            </p></template
+          >
+          <p v-else-if="view.own_saved">{{ t('model.unavailable') }}</p>
+          <p v-else>{{ t('model.empty') }}</p>
+          <p v-if="view.has_key && view.edit">{{ t('model.stored') }}</p>
+          <p v-if="!view.allow_own">{{ t('model.forbidden') }}</p>
+        </UiCard>
+      </div>
+      <p class="text-sm">{{ t('model.precedence') }}</p>
+      <div v-if="view.edit && (view.selection || view.own_saved || view.allow_own)" class="space-y-3">
+        <p class="text-sm">{{ t('model.cost') }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <UiButton
+            v-if="view.allow_own"
+            variant="outline"
+            class="h-auto min-h-11 whitespace-normal"
+            :aria-expanded="editing"
+            :disabled="busy"
+            @click="editing = !editing"
+            >{{ t('model.draft') }}</UiButton
+          >
+          <UiButton
+            v-if="view.selection"
+            variant="outline"
+            :disabled="busy"
+            @click="test({ selection: view.selection })"
+            >{{ t('model.selected') }}</UiButton
+          >
+          <UiDialog v-if="view.own_saved && view.edit" v-model:open="confirming">
+            <UiDialogTrigger as-child>
+              <UiButton type="button" variant="outline" :disabled="busy">{{ t('model.remove') }}</UiButton>
+            </UiDialogTrigger>
+            <CustomDialogContent :close-label="t('model.close')">
+              <UiDialogTitle>{{ t('model.confirm') }}</UiDialogTitle>
+              <UiDialogDescription>{{ t('model.fallback') }}</UiDialogDescription>
+              <CustomDialogFooter :close-label="t('model.cancel')">
+                <UiButton type="button" variant="destructive" @click="removeOwn">{{
+                  t('model.remove')
+                }}</UiButton>
+              </CustomDialogFooter>
+            </CustomDialogContent>
+          </UiDialog>
         </div>
-        <div class="space-y-2">
-          <h3>{{ t('model.current') }}</h3>
-          <p v-if="view.recipient && view.country">
-            {{ t('model.destination', { recipient: view.recipient, country: view.country }) }}
-          </p>
-          <p v-else>{{ t('model.none') }}</p>
-          <p v-if="view.selection">{{ t('model.data') }}</p>
-          <p>{{ view.enabled ? t('model.on') : t('model.off') }}</p>
-          <div v-if="view.edit" class="flex flex-wrap gap-2">
-            <UiButton
-              type="button"
-              :disabled="busy || (!view.enabled && (!view.selection || !view.recipient || !view.country))"
-              @click="activate(view.enabled ? undefined : view.selection)"
-            >
-              {{ view.enabled ? t('model.disable') : t('model.enable') }}
-            </UiButton>
-            <UiButton
-              v-if="view.selection"
-              type="button"
-              variant="outline"
-              :disabled="busy"
-              @click="test({ selection: view.selection })"
-              >{{ t('model.selected') }}</UiButton
-            >
+      </div>
+      <form v-if="view.edit && view.allow_own && editing" novalidate @submit.prevent="submit(false)">
+        <fieldset :disabled="busy" class="min-w-0 space-y-4">
+          <UiFieldLegend variant="legend" class="sr-only">{{ t('model.draft') }}</UiFieldLegend>
+          <div class="grid gap-4 md:grid-cols-2">
+            <UiField>
+              <UiLabel :for="`${id}-country`">{{ t('model.country') }}</UiLabel>
+              <UiNativeSelect
+                :id="`${id}-country`"
+                v-model="country"
+                required
+                class="w-full"
+                :aria-invalid="attempted && !!errors.country"
+                :aria-describedby="attempted && errors.country ? `${id}-country-error` : undefined"
+              >
+                <option value="">{{ t('model.chooseCountry') }}</option>
+                <option v-for="option in countryOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </UiNativeSelect>
+              <UiFieldDescription
+                v-if="attempted && errors.country"
+                :id="`${id}-country-error`"
+                role="alert"
+                >{{ errors.country }}</UiFieldDescription
+              >
+            </UiField>
+            <UiField>
+              <UiLabel :for="`${id}-endpoint`">{{ t('model.endpoint') }}</UiLabel>
+              <UiInput
+                :id="`${id}-endpoint`"
+                v-model="draft.endpoint"
+                type="url"
+                autocomplete="off"
+                required
+                :aria-invalid="attempted && !!errors.endpoint"
+                :aria-describedby="attempted && errors.endpoint ? `${id}-endpoint-error` : undefined"
+              />
+              <UiFieldDescription
+                v-if="attempted && errors.endpoint"
+                :id="`${id}-endpoint-error`"
+                role="alert"
+                >{{ errors.endpoint }}</UiFieldDescription
+              >
+            </UiField>
+            <UiField>
+              <UiLabel :for="`${id}-protocol`">{{ t('model.protocol') }}</UiLabel>
+              <UiNativeSelect :id="`${id}-protocol`" v-model="draft.protocol" class="w-full">
+                <option value="openai">{{ t('model.openai') }}</option>
+                <option value="claude">{{ t('model.claude') }}</option>
+              </UiNativeSelect>
+            </UiField>
+            <UiField>
+              <UiLabel :for="`${id}-name`">{{ t('model.name') }}</UiLabel>
+              <UiInput
+                :id="`${id}-name`"
+                v-model="draft.name"
+                autocomplete="off"
+                required
+                :aria-invalid="attempted && !!errors.name"
+                :aria-describedby="attempted && errors.name ? `${id}-name-error` : undefined"
+              />
+              <UiFieldDescription v-if="attempted && errors.name" :id="`${id}-name-error`" role="alert">{{
+                errors.name
+              }}</UiFieldDescription>
+            </UiField>
+            <UiField>
+              <UiLabel :for="`${id}-key`">{{ t('model.key') }}</UiLabel>
+              <UiInput
+                :id="`${id}-key`"
+                v-model="key"
+                type="password"
+                autocomplete="new-password"
+                :required="!retained"
+                :aria-invalid="attempted && !!errors.key"
+                :aria-describedby="`${id}-key-hint`"
+              />
+              <UiFieldDescription
+                :id="`${id}-key-hint`"
+                :role="attempted && errors.key ? 'alert' : undefined"
+              >
+                {{ attempted && errors.key ? errors.key : retained ? t('model.retain') : t('model.absent') }}
+              </UiFieldDescription>
+            </UiField>
           </div>
-          <p v-if="view.edit && view.selection">{{ t('model.cost') }}</p>
-        </div>
-        <form v-if="view.edit && view.allow_own" novalidate @submit.prevent="submit(false)">
-          <fieldset :disabled="busy" class="min-w-0 space-y-4">
-            <UiFieldLegend variant="legend">{{ t('model.draft') }}</UiFieldLegend>
-            <div class="grid gap-4 md:grid-cols-2">
-              <UiField>
-                <UiLabel :for="`${id}-country`">{{ t('model.country') }}</UiLabel>
-                <UiNativeSelect
-                  :id="`${id}-country`"
-                  v-model="country"
-                  required
-                  class="w-full"
-                  :aria-invalid="attempted && !!errors.country"
-                  :aria-describedby="attempted && errors.country ? `${id}-country-error` : undefined"
-                >
-                  <option value="">{{ t('model.chooseCountry') }}</option>
-                  <option v-for="option in countryOptions" :key="option.value" :value="option.value">
-                    {{ option.label }}
-                  </option>
-                </UiNativeSelect>
-                <UiFieldDescription
-                  v-if="attempted && errors.country"
-                  :id="`${id}-country-error`"
-                  role="alert"
-                  >{{ errors.country }}</UiFieldDescription
-                >
-              </UiField>
-              <UiField>
-                <UiLabel :for="`${id}-endpoint`">{{ t('model.endpoint') }}</UiLabel>
-                <UiInput
-                  :id="`${id}-endpoint`"
-                  v-model="draft.endpoint"
-                  type="url"
-                  autocomplete="off"
-                  required
-                  :aria-invalid="attempted && !!errors.endpoint"
-                  :aria-describedby="attempted && errors.endpoint ? `${id}-endpoint-error` : undefined"
-                />
-                <UiFieldDescription
-                  v-if="attempted && errors.endpoint"
-                  :id="`${id}-endpoint-error`"
-                  role="alert"
-                  >{{ errors.endpoint }}</UiFieldDescription
-                >
-              </UiField>
-              <UiField>
-                <UiLabel :for="`${id}-protocol`">{{ t('model.protocol') }}</UiLabel>
-                <UiNativeSelect :id="`${id}-protocol`" v-model="draft.protocol" class="w-full">
-                  <option value="openai">{{ t('model.openai') }}</option>
-                  <option value="claude">{{ t('model.claude') }}</option>
-                </UiNativeSelect>
-              </UiField>
-              <UiField>
-                <UiLabel :for="`${id}-name`">{{ t('model.name') }}</UiLabel>
-                <UiInput
-                  :id="`${id}-name`"
-                  v-model="draft.name"
-                  autocomplete="off"
-                  required
-                  :aria-invalid="attempted && !!errors.name"
-                  :aria-describedby="attempted && errors.name ? `${id}-name-error` : undefined"
-                />
-                <UiFieldDescription v-if="attempted && errors.name" :id="`${id}-name-error`" role="alert">{{
-                  errors.name
-                }}</UiFieldDescription>
-              </UiField>
-              <UiField>
-                <UiLabel :for="`${id}-key`">{{ t('model.key') }}</UiLabel>
-                <UiInput
-                  :id="`${id}-key`"
-                  v-model="key"
-                  type="password"
-                  autocomplete="new-password"
-                  :required="!retained"
-                  :aria-invalid="attempted && !!errors.key"
-                  :aria-describedby="`${id}-key-hint`"
-                />
-                <UiFieldDescription
-                  :id="`${id}-key-hint`"
-                  :role="attempted && errors.key ? 'alert' : undefined"
-                >
-                  {{
-                    attempted && errors.key ? errors.key : retained ? t('model.retain') : t('model.absent')
-                  }}
-                </UiFieldDescription>
-              </UiField>
-            </div>
-            <p>{{ t('model.cost') }}</p>
-            <div class="flex flex-wrap gap-2">
-              <UiButton type="button" variant="outline" @click="cancel">{{ t('model.cancel') }}</UiButton>
-              <UiButton type="button" variant="secondary" @click="submit(true)">{{
-                t('model.test')
-              }}</UiButton>
-              <UiButton type="submit">{{ t('model.save') }}</UiButton>
-            </div>
-          </fieldset>
-        </form>
-        <p role="status">{{ status ? messages[status.result] : '' }}</p>
-      </section>
-      <p v-else role="status">{{ t('states.loading') }}</p>
-    </UiCardContent>
-  </UiCard>
+
+          <div class="flex flex-wrap gap-2">
+            <UiButton type="button" variant="outline" @click="cancel">{{ t('model.cancel') }}</UiButton>
+            <UiButton type="button" variant="secondary" @click="submit(true)">{{ t('model.test') }}</UiButton>
+            <UiButton type="submit">{{ t('model.save') }}</UiButton>
+          </div>
+        </fieldset>
+      </form>
+      <p role="status">{{ status ? messages[status.result] : '' }}</p>
+    </section>
+    <p v-else role="status">{{ t('states.loading') }}</p>
+  </CustomSettingsCard>
 </template>

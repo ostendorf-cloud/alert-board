@@ -55,22 +55,21 @@ function active(path: string): boolean {
       </div>
     </UiSidebarHeader>
     <UiSidebarContent>
-      <UiSidebarGroup>
-        <UiSidebarGroupContent>
-          <nav :aria-label="t('nav.label')">
-            <UiSidebarMenu>
-              <UiSidebarMenuItem v-for="item in items" :key="item.to">
-                <UiSidebarMenuButton as-child :is-active="active(item.to)">
-                  <NuxtLink :to="localePath(item.to)">
-                    <component :is="item.icon" />
-                    <span>{{ t(item.labelKey) }}</span>
-                  </NuxtLink>
-                </UiSidebarMenuButton>
-              </UiSidebarMenuItem>
-            </UiSidebarMenu>
-          </nav>
-        </UiSidebarGroupContent>
-      </UiSidebarGroup>
+      <CustomSidebarNavigation
+        :label="t('nav.label')"
+        :groups="[
+          {
+            id: 'main',
+            entries: items.map((item) => ({
+              id: item.to,
+              to: localePath(item.to),
+              icon: item.icon,
+              label: t(item.labelKey),
+              active: active(item.to),
+            })),
+          },
+        ]"
+      />
     </UiSidebarContent>
     <UiSidebarFooter>
       <div class="px-2">
@@ -82,7 +81,11 @@ function active(path: string): boolean {
         :account-id="session.me?.id ?? ''"
         :name="name"
         :picture-url="picture.data.value ?? undefined"
-        :settings-to="localePath('/settings')"
+        :account-navigation="{
+          accountTo: localePath('/account'),
+          settingsTo: localePath('/settings'),
+          label: t('accounts.page.title'),
+        }"
         :labels="{
           menu: t('userMenu.label'),
           language: t('preferences.language'),

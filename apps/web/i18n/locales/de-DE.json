@@ -398,7 +398,8 @@
       "title": "Kanal {name} löschen?",
       "text": "Dorthin gehen keine Nachrichten mehr, und das gespeicherte Bot-Token wird gelöscht.",
       "done": "Der Kanal ist gelöscht."
-    }
+    },
+    "languageFor": "Sprache der Nachrichten für {name}"
   },
   "tokens": {
     "title": "API-Tokens",
@@ -700,6 +701,14 @@
       "stale": "Diese Anmeldung ist abgelaufen. Starte sie noch einmal.",
       "failed": "Der Anbieter hat die Anmeldung nicht abgeschlossen. Versuche es in ein paar Minuten erneut.",
       "refused": "Deine Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen."
+    },
+    "page": {
+      "title": "Dein Konto",
+      "passkeys": "Passkeys",
+      "factor": "Bestätigung in zwei Schritten",
+      "linked": "Verknüpfte Anmeldungen",
+      "devices": "Geräte",
+      "delete": "Kontolöschung verwalten"
     }
   }
 }

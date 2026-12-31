@@ -398,7 +398,8 @@
       "title": "Delete the channel {name}?",
       "text": "No further message goes to it, and the stored bot token is erased.",
       "done": "The channel is deleted."
-    }
+    },
+    "languageFor": "Message language for {name}"
   },
   "tokens": {
     "title": "API tokens",
@@ -700,6 +701,14 @@
       "stale": "This sign-in has expired. Start again.",
       "failed": "The provider did not finish the sign-in. Try again in a few minutes.",
       "refused": "Your address is not allowed here, or the provider has not verified it. Ask the operator to add it."
+    },
+    "page": {
+      "title": "Your account",
+      "passkeys": "Passkeys",
+      "factor": "Two-step verification",
+      "linked": "Linked sign-ins",
+      "devices": "Devices",
+      "delete": "Manage deletion"
     }
   }
 }

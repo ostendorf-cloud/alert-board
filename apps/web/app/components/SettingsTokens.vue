@@ -87,13 +87,13 @@ watch(
 
 <template>
   <CustomSettingsCard :title="t('tokens.title')" :description="t('tokens.text')">
+    <div class="flex justify-end">
+      <UiButton class="max-md:h-11" @click="create">
+        <Plus aria-hidden="true" />
+        {{ t('tokens.create.action') }}
+      </UiButton>
+    </div>
     <div class="grid min-w-0 gap-4">
-      <div>
-        <UiButton class="max-md:h-11" @click="create">
-          <Plus aria-hidden="true" />
-          {{ t('tokens.create.action') }}
-        </UiButton>
-      </div>
       <ViewStates
         :status="status"
         :error="query.error.value"
@@ -101,36 +101,32 @@ watch(
         :empty-text="t('tokens.empty.text')"
         @retry="query.refetch()"
       >
-        <template #empty-action>
-          <UiButton @click="create">{{ t('tokens.create.action') }}</UiButton>
-        </template>
-
-        <ul class="divide-y rounded-lg border bg-card">
-          <li
-            v-for="token in items"
-            :key="token.id"
-            class="flex flex-wrap items-start justify-between gap-3 p-4"
-          >
-            <div class="min-w-0">
-              <h3 class="font-semibold break-words">{{ token.name }}</h3>
-              <p class="text-sm">{{ t(`tokens.scope.${token.scope}`) }}</p>
-              <p class="text-sm text-muted-foreground">
-                {{ t('tokens.created', { time: dateTime(token.created_at) }) }}
-              </p>
-              <p class="text-sm text-muted-foreground">
-                {{
-                  token.last_used_at
-                    ? t('tokens.lastUsed', { time: dateTime(token.last_used_at) })
-                    : t('tokens.neverUsed')
-                }}
-              </p>
-            </div>
-            <UiBadge v-if="token.revoked_at" variant="secondary">
-              {{ t('tokens.revoked', { time: dateTime(token.revoked_at) }) }}
-            </UiBadge>
-            <UiButton v-else variant="outline" size="sm" class="max-md:h-11" @click="revoking = token">
-              {{ t('tokens.revoke.action') }} <span class="sr-only">{{ token.name }}</span>
-            </UiButton>
+        <ul class="divide-y">
+          <li v-for="token in items" :key="token.id" class="py-2">
+            <CustomSettingsRow>
+              <div class="min-w-0">
+                <h3 class="font-semibold break-words">{{ token.name }}</h3>
+                <p class="text-sm">{{ t(`tokens.scope.${token.scope}`) }}</p>
+                <p class="text-sm text-muted-foreground">
+                  {{ t('tokens.created', { time: dateTime(token.created_at) }) }}
+                </p>
+                <p class="text-sm text-muted-foreground">
+                  {{
+                    token.last_used_at
+                      ? t('tokens.lastUsed', { time: dateTime(token.last_used_at) })
+                      : t('tokens.neverUsed')
+                  }}
+                </p>
+              </div>
+              <template #control
+                ><UiBadge v-if="token.revoked_at" variant="secondary">
+                  {{ t('tokens.revoked', { time: dateTime(token.revoked_at) }) }}
+                </UiBadge>
+                <UiButton v-else variant="outline" size="sm" class="max-md:h-11" @click="revoking = token">
+                  {{ t('tokens.revoke.action') }} <span class="sr-only">{{ token.name }}</span>
+                </UiButton></template
+              ></CustomSettingsRow
+            >
           </li>
         </ul>
       </ViewStates>

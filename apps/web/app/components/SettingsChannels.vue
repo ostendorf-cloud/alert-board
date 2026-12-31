@@ -64,6 +64,18 @@ async function submitCreate() {
   }
 }
 
+const unsaved = reactive<Record<string, Language | undefined>>({})
+async function changeLanguage(channel: Channel, language: Language) {
+  unsaved[channel.id] = language
+  try {
+    await updateChannel.mutateAsync({ id: channel.id, changes: { language } })
+    unsaved[channel.id] = undefined
+    notify.success(t('channels.edit.done'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+
 async function submitEdit() {
   const channel = editing.value
   if (!channel || !valid(false)) return
@@ -74,7 +86,6 @@ async function submitEdit() {
       changes: {
         name: form.name.trim(),
         chat_id: form.chat.trim(),
-        language: form.language as Language,
         ...(form.token.trim() ? { bot_token: form.token.trim() } : {}),
       },
     })
@@ -137,13 +148,13 @@ watch(
 
 <template>
   <CustomSettingsCard :title="t('channels.title')" :description="t('channels.text')">
+    <div class="flex justify-end">
+      <UiButton class="max-md:h-11" @click="create">
+        <Plus aria-hidden="true" />
+        {{ t('channels.create.action') }}
+      </UiButton>
+    </div>
     <div class="grid min-w-0 gap-4">
-      <div>
-        <UiButton class="max-md:h-11" @click="create">
-          <Plus aria-hidden="true" />
-          {{ t('channels.create.action') }}
-        </UiButton>
-      </div>
       <ViewStates
         :status="status"
         :error="query.error.value"
@@ -151,13 +162,9 @@ watch(
         :empty-text="t('channels.empty.text', { productName })"
         @retry="query.refetch()"
       >
-        <template #empty-action>
-          <UiButton @click="create">{{ t('channels.create.action') }}</UiButton>
-        </template>
-
-        <ul class="divide-y rounded-lg border bg-card">
-          <li v-for="channel in items" :key="channel.id" class="flex flex-col gap-3 p-4">
-            <div class="flex flex-wrap items-start justify-between gap-3">
+        <ul class="divide-y">
+          <li v-for="channel in items" :key="channel.id" class="flex flex-col gap-3 py-2">
+            <CustomSettingsRow>
               <div class="min-w-0">
                 <h3 class="font-semibold break-words">{{ channel.name }}</h3>
                 <p class="text-sm break-words text-muted-foreground">
@@ -166,7 +173,7 @@ watch(
                   }}
                 </p>
               </div>
-              <div class="flex flex-wrap gap-2">
+              <template #control>
                 <UiButton variant="outline" size="sm" class="max-md:h-11" @click="test(channel)">
                   {{ t('channels.test.action') }} <span class="sr-only">{{ channel.name }}</span>
                 </UiButton>
@@ -176,8 +183,31 @@ watch(
                 <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="deleting = channel">
                   {{ t('actions.delete') }} <span class="sr-only">{{ channel.name }}</span>
                 </UiButton>
-              </div>
-            </div>
+              </template>
+            </CustomSettingsRow>
+            <CustomSettingsRow>
+              {{ t('channels.field.language') }}
+              <template #control>
+                <UiNativeSelect
+                  :aria-label="t('channels.languageFor', { name: channel.name })"
+                  :model-value="unsaved[channel.id] ?? channel.language"
+                  :disabled="updateChannel.asyncStatus.value === 'loading'"
+                  @update:model-value="changeLanguage(channel, $event as Language)"
+                >
+                  <UiNativeSelectOption
+                    v-for="option in languageOptions"
+                    :key="option.value"
+                    :value="option.value"
+                    >{{ option.label }}</UiNativeSelectOption
+                  >
+                </UiNativeSelect>
+                <UiButton
+                  v-if="unsaved[channel.id] && updateChannel.asyncStatus.value !== 'loading'"
+                  @click="changeLanguage(channel, unsaved[channel.id]!)"
+                  >{{ t('states.error.retry') }}</UiButton
+                >
+              </template>
+            </CustomSettingsRow>
             <UiAlert v-if="channel.last_error" variant="destructive">
               <CircleAlert />
               <UiAlertDescription>
@@ -263,12 +293,6 @@ watch(
           :error="errors.chat"
           :maxlength="64"
           required
-        />
-        <SelectField
-          v-model="form.language"
-          :label="t('channels.field.language')"
-          :hint="t('channels.field.languageHint')"
-          :options="languageOptions"
         />
       </FormDialog>
       <ConfirmDialog

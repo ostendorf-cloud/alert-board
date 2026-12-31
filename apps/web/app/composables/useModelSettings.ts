@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { canActivate } from '../utils/model-entry'
 import { ApiError, type Schemas } from '@alert-board/api-client'
 import type { AiEntry, AiDiagnostic } from '#ui/ai-settings'
 
@@ -70,6 +71,11 @@ export function useModelSettings(subject: string) {
     })
   }
   function activate(selection?: string) {
+    if (
+      !view.value?.edit ||
+      (selection !== undefined && (!canActivate(view.value) || selection !== view.value.selection))
+    )
+      return
     return run(async () => {
       await $api.PUT('/v1/organizations/{organization_id}/model-settings/activation', {
         params,

@@ -133,11 +133,7 @@ const deleteOpen = computed({
       </p>
       <p v-else class="text-sm text-muted-foreground">{{ t('issues.notSetUp.text') }}</p>
       <ul class="divide-y rounded-lg border bg-card">
-        <li
-          v-for="target in items"
-          :key="target.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4"
-        >
+        <li v-for="target in items" :key="target.id" class="flex flex-wrap items-center gap-6 p-4">
           <h2 class="min-w-0 font-semibold break-all">{{ target.repository }}</h2>
           <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="deleting = target">
             {{ t('actions.delete') }} <span class="sr-only">{{ target.repository }}</span>

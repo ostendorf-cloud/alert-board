@@ -27,6 +27,10 @@ CHECKS = {
 
 
 class Glob(unittest.TestCase):
+    def test_docs_also_run_web_layout_checks(self):
+        checks = affected_checks.load_map(ROOT)
+        self.assertIn("web-e2e", affected_checks.affected(checks, ["docs/guide.md"]))
+
     def test_a_double_star_crosses_directories(self):
         self.assertTrue(affected_checks.matches("a/b/c.py", ["**/*.py"]))
         self.assertTrue(affected_checks.matches("c.py", ["**/*.py"]))
