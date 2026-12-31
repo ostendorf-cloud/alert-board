@@ -40,21 +40,24 @@ const pages = [
   {
     locale: 'en-US',
     heading: 'One board for the alerts of Alertmanager, Uptime Kuma and Opsgenie',
+    lead: 'All three send alerts to Alert Board.',
     heartbeatDeadline: /interval plus the grace period/,
   },
   {
     locale: 'de-DE',
     heading: 'Ein Board für die Alerts von Alertmanager, Uptime Kuma und Opsgenie',
+    lead: 'Alertmanager, Uptime Kuma und Opsgenie melden ihre Alerts an Alert Board.',
     heartbeatDeadline: /über das Intervall und die Toleranz hinaus/,
   },
 ]
 
-for (const { locale, heading, heartbeatDeadline } of pages) {
+for (const { locale, heading, lead, heartbeatDeadline } of pages) {
   test.describe(locale, () => {
     test('has one heading, the sections and no finding of axe', async ({ page }) => {
       await page.goto(`/${locale}`)
       await expect(page.locator('html')).toHaveAttribute('lang', locale)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+      await expect(page.getByText(lead)).toBeVisible()
       await expect(page.getByRole('heading', { level: 2 })).toHaveCount(4)
       await expect(page.getByRole('heading', { level: 3 })).toHaveCount(9)
       await expectAccessible(page)

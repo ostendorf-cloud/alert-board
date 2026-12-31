@@ -25,7 +25,7 @@
   "hero": {
     "eyebrow": "A board you host yourself",
     "title": "One board for the alerts of Alertmanager, Uptime Kuma and Opsgenie",
-    "lead": "Both push to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
+    "lead": "All three send alerts to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
     "start": "Read the Helm guide",
     "source": "View the source",
     "screenshot": "{productName} with example data: open alerts grouped by source, critical ones first. Each alert shows when it started and when it was last seen."
