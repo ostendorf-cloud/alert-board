@@ -39,7 +39,7 @@
     "intro": "{productName} collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
-      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. Create a windkraft task from an alert or connect a GitHub App to create a GitHub issue."
+      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. Turn alerts into windkraft tasks or connect a GitHub App to create GitHub issues."
     },
     "sources": {
       "title": "Sources push",
