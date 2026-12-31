@@ -3,8 +3,11 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -29,6 +32,7 @@ var publicRoutes = []string{
 	"POST /v1/pings/{token}",
 	"POST /v1/intake/alertmanager",
 	"POST /v1/intake/uptime-kuma",
+	opsgeniePost, opsgenieDelete,
 }
 
 // judgmentRoute writes a judgment. Only external models write them, so it takes no session.
@@ -75,7 +79,35 @@ type guardedMux struct {
 }
 
 func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	switch pattern {
+	case "POST /v1/organizations/{organization_id}/sources", "PATCH /v1/organizations/{organization_id}/sources/{source_id}":
+		h = checkSourceSeverity(h)
+	}
 	g.mux.HandleFunc(pattern, g.server.guard(pattern, h))
+}
+
+// The generated pointer treats explicit null as omission. Only omission is valid.
+func checkSourceSeverity(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			requestError(w, r, err)
+			return
+		}
+		var fields struct {
+			Severity json.RawMessage `json:"default_severity"`
+		}
+		if err := json.Unmarshal(body, &fields); err != nil {
+			requestError(w, r, err)
+			return
+		}
+		if string(fields.Severity) == "null" {
+			WriteProblem(w, http.StatusBadRequest, gen.InvalidRequest, "The request is not valid", badDefaultSeverity)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next(w, r)
+	}
 }
 
 func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.ServeHTTP(w, r) }
@@ -109,8 +141,12 @@ func writing(method string) bool {
 // bearer returns the token of a request. An empty one is still a bearer: it is wrong, not missing.
 // Another scheme can be that of a proxy in front, so it says nothing about the caller.
 func bearer(r *http.Request) (string, bool) {
+	return authorization(r, "Bearer")
+}
+
+func authorization(r *http.Request, expected string) (string, bool) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return strings.TrimSpace(value), strings.EqualFold(scheme, "Bearer")
+	return strings.TrimSpace(value), strings.EqualFold(scheme, expected)
 }
 
 func (s *server) clientKey(r *http.Request) string { return auth.ClientKey(r, s.TrustedProxyHeader) }

@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-Alert Board collects the alerts of Alertmanager and Uptime Kuma on one board. You host it yourself.
+Alert Board collects the alerts of Alertmanager, Uptime Kuma and Opsgenie on one board. You host it yourself.
 
 - Sources push to it, so it needs no access into your network.
 - A Heartbeat opens an alert when a service stops calling.

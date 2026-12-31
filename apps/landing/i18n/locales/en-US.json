@@ -1,8 +1,8 @@
 {
   "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
   "meta": {
-    "title": "{productName}, one board for Alertmanager and Uptime Kuma alerts",
-    "description": "A self-hosted board for the alerts of Alertmanager and Uptime Kuma, with Heartbeats, Telegram messages and an API that a model can read."
+    "title": "{productName}, one board for Alertmanager, Uptime Kuma and Opsgenie alerts",
+    "description": "A self-hosted board for the alerts of Alertmanager, Uptime Kuma and Opsgenie, with Heartbeats, Telegram messages and an API that a model can read."
   },
   "a11y": {
     "skip": "Skip to content"
@@ -24,8 +24,8 @@
   },
   "hero": {
     "eyebrow": "A board you host yourself",
-    "title": "One board for the alerts of Alertmanager and Uptime Kuma",
-    "lead": "Both push to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
+    "title": "One board for the alerts of Alertmanager, Uptime Kuma and Opsgenie",
+    "lead": "All three send alerts to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
     "start": "Read the Helm guide",
     "source": "View the source",
     "screenshot": "{productName} with example data: open alerts grouped by source, critical ones first. Each alert shows when it started and when it was last seen."
@@ -43,7 +43,7 @@
     },
     "sources": {
       "title": "Sources push",
-      "text": "Alertmanager and Uptime Kuma send webhooks with a token. {productName} needs no access into your network."
+      "text": "Alertmanager, Uptime Kuma and Opsgenie send webhooks with a token. {productName} needs no access into your network."
     },
     "heartbeats": {
       "title": "Heartbeats",
@@ -68,7 +68,7 @@
     "intro": "You connect a source once.",
     "create": {
       "title": "Create a source",
-      "text": "The app shows the token once, inside a ready configuration for Alertmanager or Uptime Kuma."
+      "text": "The app shows the token once, inside a ready configuration for Alertmanager, Uptime Kuma or Opsgenie."
     },
     "deliver": {
       "title": "Copy the configuration",

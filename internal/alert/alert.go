@@ -89,6 +89,8 @@ type Report struct {
 	// Ordered says that Started and Ended come from one clock of the source and name when the state
 	// changed.
 	Ordered bool
+	// ArrivalOrder identifies events without a sender clock. The source lock orders them.
+	ArrivalOrder bool
 	// Notify queues a message for every channel when the alert opens or resolves.
 	Notify bool
 	// Judge asks the model about the alert when it opens or its content changes while it is open.
@@ -135,6 +137,19 @@ func (r *Recorder) Apply(ctx context.Context, report Report) error {
 		return fmt.Errorf("encode the labels: %w", err)
 	}
 	row, err := r.lock(ctx, report)
+	if report.ArrivalOrder && !report.Firing {
+		if db.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("find the alert: %w", err)
+		}
+		if row.State != StateOpen {
+			return nil
+		}
+		row.LastSeenAt = r.Now
+		return r.End(ctx, row, EndingResolved, report.Notify)
+	}
 	if db.IsNoRows(err) {
 		inserted, err := r.create(ctx, report, labels)
 		if err != nil || inserted {
@@ -250,8 +265,8 @@ func (r *Recorder) openEpisode(ctx context.Context, report Report, row sqlcgen.A
 
 // reopens says whether a firing report starts a new episode of an ended alert.
 func (r *Recorder) reopens(report Report, row sqlcgen.Alert, episode sqlcgen.AlertEpisode) bool {
-	// The checker of the Heartbeats decides under the lock of the row. It is never late.
-	if report.HeartbeatID != nil {
+	// The source lock orders events without a sender clock. The Heartbeat checker also decides under a row lock.
+	if report.ArrivalOrder || report.HeartbeatID != nil {
 		return true
 	}
 	switch *episode.Ending {
@@ -295,7 +310,7 @@ func (r *Recorder) firing(ctx context.Context, report Report, labels []byte, row
 	// is open it still says that the problem lasts: replicas of a sender differ in their starts, and
 	// Alertmanager may repeat only the earlier one. It keeps the alert from going stale and changes
 	// nothing else.
-	if !reopen && report.HeartbeatID == nil && report.Started.Before(episode.ReportedStart) {
+	if !reopen && !report.ArrivalOrder && report.HeartbeatID == nil && report.Started.Before(episode.ReportedStart) {
 		if row.State != StateOpen {
 			return nil
 		}

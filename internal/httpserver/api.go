@@ -67,9 +67,10 @@ func name(value string) (string, bool) {
 }
 
 const (
-	badName  = "The name needs 1 to 80 characters."
-	badPage  = "The limit needs to be 1 to 200, and the cursor the one of the page before."
-	badStale = "stale_after_hours needs to be 1 to 720."
+	badName            = "The name needs 1 to 80 characters."
+	badPage            = "The limit needs to be 1 to 200, and the cursor the one of the page before."
+	badStale           = "stale_after_hours needs to be 1 to 720."
+	badDefaultSeverity = "default_severity must be critical, warning or info and applies only to Opsgenie sources."
 )
 
 func within(v, lo, hi int) bool { return v >= lo && v <= hi }
@@ -337,13 +338,18 @@ func (a *api) EndSilence(ctx context.Context, req gen.EndSilenceRequestObject) (
 }
 
 func (a *api) sourceOf(s source.Source) gen.Source {
+	var severity *gen.DefaultSeverity
 	path := intakeAlertmanagerPath
+	if s.Kind == intake.KindOpsgenie {
+		path = intakeOpsgeniePath
+		severity = ptr(gen.DefaultSeverity(s.DefaultSeverity))
+	}
 	if s.Kind == intake.KindUptimeKuma {
 		path = intakeUptimeKumaPath
 	}
 	return gen.Source{
 		Id: s.ID, Kind: gen.SourceKind(s.Kind), Name: s.Name, Notify: s.Notify, StaleAfterHours: int(s.StaleAfterHours),
-		IntakeUrl: a.PublicURL + path, LastDeliveryAt: s.LastDeliveryAt, CreatedAt: s.CreatedAt.UTC(),
+		DefaultSeverity: severity, IntakeUrl: a.PublicURL + path, LastDeliveryAt: s.LastDeliveryAt, CreatedAt: s.CreatedAt.UTC(),
 		SecretSet: true, SecretRenewedAt: utc(s.SecretRenewedAt),
 	}
 }
@@ -376,7 +382,10 @@ func (a *api) CreateSource(ctx context.Context, req gen.CreateSourceRequestObjec
 		return bad(badName)
 	}
 	if !b.Kind.Valid() {
-		return bad("kind is alertmanager or uptime_kuma.")
+		return bad("kind is alertmanager, uptime_kuma or opsgenie.")
+	}
+	if v := b.DefaultSeverity; v != nil && (!v.Valid() || string(b.Kind) != intake.KindOpsgenie) {
+		return bad(badDefaultSeverity)
 	}
 	stale, notifies := 24, false
 	if b.StaleAfterHours != nil {
@@ -394,7 +403,7 @@ func (a *api) CreateSource(ctx context.Context, req gen.CreateSourceRequestObjec
 	}
 	row, err := source.Create(ctx, a.Pool, req.OrganizationId, source.Input{
 		Kind: string(b.Kind), Name: n, Notify: notifies, StaleAfterHours: int32(stale), //nolint:gosec // At most 720.
-		Token: value, FreeName: byToken(ctx),
+		DefaultSeverity: (*string)(b.DefaultSeverity), Token: value, FreeName: byToken(ctx),
 	})
 	if p, ok := conflict(err); ok {
 		return gen.CreateSource409ApplicationProblemPlusJSONResponse(p), nil
@@ -424,6 +433,19 @@ func (a *api) UpdateSource(ctx context.Context, req gen.UpdateSourceRequestObjec
 		return gen.UpdateSource400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(detail)}, nil
 	}
 	change := source.Change{Notify: req.Body.Notify}
+	if v := req.Body.DefaultSeverity; v != nil {
+		current, err := source.Get(ctx, a.Pool, req.OrganizationId, req.SourceId)
+		if errors.Is(err, source.ErrNotFound) {
+			return gen.UpdateSource404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !v.Valid() || current.Kind != intake.KindOpsgenie {
+			return bad(badDefaultSeverity)
+		}
+		change.DefaultSeverity = (*string)(v)
+	}
 	if req.Body.Name != nil {
 		n, ok := name(*req.Body.Name)
 		if !ok {

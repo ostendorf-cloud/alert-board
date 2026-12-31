@@ -22,7 +22,12 @@ const creating = computed({
   set: (open: boolean) => void router.replace({ query: { ...route.query, new: open ? '1' : undefined } }),
 })
 const editing = ref<Source | null>(null)
-const form = reactive({ name: '', kind: 'alertmanager' as string, hours: '24' })
+const form = reactive({
+  name: '',
+  kind: 'alertmanager' as string,
+  hours: '24',
+  severity: 'warning' as NonNullable<Source['default_severity']>,
+})
 const errors = reactive<{ name?: string; hours?: string }>({})
 const failure = ref<unknown>(null)
 const secret = ref<SourceSecret | null>(null)
@@ -31,7 +36,7 @@ watch(
   creating,
   (open) => {
     if (!open) return
-    Object.assign(form, { name: '', kind: 'alertmanager', hours: '24' })
+    Object.assign(form, { name: '', kind: 'alertmanager', hours: '24', severity: 'warning' })
     Object.assign(errors, { name: undefined, hours: undefined })
     failure.value = null
   },
@@ -39,7 +44,12 @@ watch(
 )
 
 function edit(source: Source) {
-  Object.assign(form, { name: source.name, kind: source.kind, hours: String(source.stale_after_hours) })
+  Object.assign(form, {
+    name: source.name,
+    kind: source.kind,
+    hours: String(source.stale_after_hours),
+    severity: source.default_severity ?? 'warning',
+  })
   Object.assign(errors, { name: undefined, hours: undefined })
   failure.value = null
   editing.value = source
@@ -49,7 +59,7 @@ function valid(): boolean {
   errors.name = form.name.trim() ? undefined : messageKey('form.required')
   const hours = Number(form.hours)
   errors.hours =
-    editing.value && !(Number.isInteger(hours) && hours >= 1 && hours <= 720)
+    editing.value && form.kind !== 'opsgenie' && !(Number.isInteger(hours) && hours >= 1 && hours <= 720)
       ? messageKey('sources.edit.hoursRange')
       : undefined
   return !errors.name && !errors.hours
@@ -65,6 +75,7 @@ async function create() {
       // Messages stay off until a person switches them on.
       notify: false,
       stale_after_hours: 24,
+      ...(form.kind === 'opsgenie' ? { default_severity: form.severity } : {}),
     })
     creating.value = false
     secret.value = created
@@ -80,7 +91,12 @@ async function save() {
   try {
     await updateSource.mutateAsync({
       id: source.id,
-      changes: { name: form.name.trim(), stale_after_hours: Number(form.hours) },
+      changes: {
+        name: form.name.trim(),
+        ...(source.kind === 'opsgenie'
+          ? { default_severity: form.severity }
+          : { stale_after_hours: Number(form.hours) }),
+      },
     })
     editing.value = null
     notify.success(t('sources.edit.done'))
@@ -142,6 +158,9 @@ const secretOpen = computed({
     if (!open) secret.value = null
   },
 })
+const severityOptions = computed(() =>
+  ['critical', 'warning', 'info'].map((value) => ({ value, label: t(`severity.${value}`) })),
+)
 const kindOptions = computed(() => sourceKinds.map((value) => ({ value, label: t(`sourceKind.${value}`) })))
 </script>
 
@@ -242,11 +261,17 @@ const kindOptions = computed(() => sourceKinds.map((value) => ({ value, label: t
           :maxlength="80"
           required
         />
+        <SelectField
+          v-if="form.kind === 'opsgenie'"
+          v-model="form.severity"
+          :label="t('sources.field.defaultSeverity')"
+          :options="severityOptions"
+        />
       </FormDialog>
       <FormDialog
         v-model:open="editOpen"
         :title="t('sources.edit.title')"
-        :description="t('sources.edit.text')"
+        :description="form.kind === 'opsgenie' ? t('sources.edit.opsgenie') : t('sources.edit.text')"
         :submit-label="t('actions.save')"
         :failure="failure"
         :busy="updateSource.asyncStatus.value === 'loading'"
@@ -259,7 +284,14 @@ const kindOptions = computed(() => sourceKinds.map((value) => ({ value, label: t
           :maxlength="80"
           required
         />
+        <SelectField
+          v-if="form.kind === 'opsgenie'"
+          v-model="form.severity"
+          :label="t('sources.field.defaultSeverity')"
+          :options="severityOptions"
+        />
         <TextField
+          v-else
           v-model="form.hours"
           :label="t('sources.field.hours')"
           :hint="t('sources.field.hoursHint')"

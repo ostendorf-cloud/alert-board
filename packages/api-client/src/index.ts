@@ -40,7 +40,11 @@ export const heartbeatStates = [
   'paused',
 ] as const satisfies readonly HeartbeatState[]
 export const endings = ['resolved', 'manual', 'stale', 'removed'] as const satisfies readonly Ending[]
-export const sourceKinds = ['alertmanager', 'uptime_kuma'] as const satisfies readonly SourceKind[]
+export const sourceKinds = [
+  'alertmanager',
+  'uptime_kuma',
+  'opsgenie',
+] as const satisfies readonly SourceKind[]
 
 /** Error thrown for every answer that is not successful. Carries the status and, when the API sent one, the problem. */
 export class ApiError extends Error {

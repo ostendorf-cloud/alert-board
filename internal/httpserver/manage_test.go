@@ -655,3 +655,58 @@ func TestManageWriteBudget(t *testing.T) {
 	f.clock.Advance(time.Minute + time.Second)
 	want(t, one.send(t, http.MethodPost, p.path("sources"), collections["sources"]("Late")), http.StatusCreated)
 }
+
+func invalidDetail(t *testing.T, rec *httptest.ResponseRecorder, detail string) {
+	t.Helper()
+	problem := refused(t, rec, http.StatusBadRequest, gen.InvalidRequest)
+	if problem.Detail == nil || *problem.Detail != detail {
+		t.Fatalf("expected refusal reason %q, got %+v", detail, problem)
+	}
+}
+
+func TestOpsgenieManagement(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	m := f.with(p.token(t, auth.ScopeManage))
+	list := p.path("sources")
+	s := p.source(t, "opsgenie", false)
+	export := p.send(t, http.MethodGet, "/v1/me/export", nil)
+	want(t, export, http.StatusOK)
+	if strings.Contains(export.Body.String(), s.Source.Id.String()) || strings.Contains(export.Body.String(), s.Token) || strings.Contains(export.Body.String(), "opsgenie") {
+		t.Fatal("organization source in personal export")
+	}
+	item := list + "/" + s.Source.Id.String()
+	for _, path := range []string{list, item} {
+		rec := m.send(t, http.MethodGet, path, nil)
+		want(t, rec, http.StatusOK)
+		raw := rec.Body.String()
+		if strings.Contains(raw, s.Token) || strings.Contains(raw, "token_hash") || !strings.Contains(raw, apiURL+"/v1/intake/opsgenie") || !strings.Contains(raw, `"default_severity":"warning"`) {
+			t.Fatal("wrong management projection")
+		}
+		problem := refused(t, f.with(p.token(t, auth.ScopeRead)).send(t, http.MethodGet, path, nil), http.StatusForbidden, gen.Forbidden)
+		if problem.Detail == nil || *problem.Detail != "An API token of this scope may not do this." {
+			t.Fatal("wrong scope refusal")
+		}
+	}
+	want(t, m.send(t, http.MethodPatch, item, `{"default_severity":"critical"}`), http.StatusOK)
+	edited := decode[gen.Source](t, m.send(t, http.MethodPatch, item, `{"name":"NAS"}`), http.StatusOK)
+	if edited.DefaultSeverity == nil || *edited.DefaultSeverity != "critical" {
+		t.Fatal("lost severity")
+	}
+	const reason = "default_severity must be critical, warning or info and applies only to Opsgenie sources."
+	invalidDetail(t, m.send(t, http.MethodPatch, item, `{"default_severity":"unknown"}`), reason)
+	other := p.source(t, "uptime_kuma", false)
+	invalidDetail(t, m.send(t, http.MethodPatch, list+"/"+other.Source.Id.String(), `{"default_severity":"warning"}`), reason)
+	invalidDetail(t, m.send(t, http.MethodPost, list, `{"kind":"alertmanager","name":"wrong","default_severity":"info"}`), reason)
+	for kind, path := range map[string]string{"opsgenie": item, "uptime_kuma": list + "/" + other.Source.Id.String()} {
+		t.Run(kind, func(t *testing.T) {
+			invalidDetail(t, m.send(t, http.MethodPost, list, map[string]any{"name": "new", "kind": kind, "default_severity": nil}), reason)
+			invalidDetail(t, m.send(t, http.MethodPatch, path, `{"default_severity":null}`), reason)
+			got := decode[gen.Source](t, m.send(t, http.MethodPatch, path, `{"notify":true}`), http.StatusOK)
+			if kind == "opsgenie" && (got.DefaultSeverity == nil || *got.DefaultSeverity != "critical") || kind == "uptime_kuma" && got.DefaultSeverity != nil {
+				t.Fatal("unexpected severity after omitted field")
+			}
+		})
+	}
+}

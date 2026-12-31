@@ -24,6 +24,7 @@ import (
 // The kinds of sources.
 const (
 	KindAlertmanager = "alertmanager"
+	KindOpsgenie     = "opsgenie"
 	KindUptimeKuma   = "uptime_kuma"
 )
 
@@ -49,6 +50,7 @@ type Source struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
 	Kind           string
+	TokenHash      []byte
 }
 
 // Delivery is a parsed body.
@@ -68,8 +70,8 @@ type Result struct {
 func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Delivery, now time.Time, activation uuid.UUID) (Result, error) {
 	var result Result
 	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
-		notify, err := q.LockSourceForDelivery(ctx, sqlcgen.LockSourceForDeliveryParams{
-			OrganizationID: source.OrganizationID, ID: source.ID, Now: &now,
+		settings, err := q.LockSourceForDelivery(ctx, sqlcgen.LockSourceForDeliveryParams{
+			OrganizationID: source.OrganizationID, ID: source.ID, TokenHash: source.TokenHash, Now: &now,
 		})
 		if db.IsNoRows(err) {
 			return ErrUnknownSource
@@ -89,7 +91,13 @@ func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Deli
 		}
 		recorder := alert.NewRecorder(q, source.OrganizationID, now)
 		for _, report := range delivery.Reports {
-			report.SourceID, report.Notify, report.Judge = &source.ID, notify, judge
+			report.SourceID, report.Notify, report.Judge = &source.ID, settings.Notify, judge
+			if source.Kind == KindOpsgenie {
+				report.ArrivalOrder = true
+				if report.Firing && report.Severity == "" {
+					report.Severity = settings.DefaultSeverity
+				}
+			}
 			if err := recorder.Apply(ctx, report); err != nil {
 				return err
 			}

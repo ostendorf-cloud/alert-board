@@ -1,8 +1,8 @@
 {
   "appVersion": { "release": "Versionshinweise für Version {version}", "dev": "Entwicklungsversion" },
   "meta": {
-    "title": "{productName}: die Alerts von Alertmanager und Uptime Kuma auf einem Board",
-    "description": "Ein Board für die Alerts von Alertmanager und Uptime Kuma, das du selbst betreibst, mit Heartbeats, Nachrichten in Telegram und einer API, über die auch ein Modell mitlesen kann."
+    "title": "{productName}: die Alerts von Alertmanager, Uptime Kuma und Opsgenie auf einem Board",
+    "description": "Ein Board für die Alerts von Alertmanager, Uptime Kuma und Opsgenie, das du selbst betreibst, mit Heartbeats, Nachrichten in Telegram und einer API, über die auch ein Modell mitlesen kann."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -24,8 +24,8 @@
   },
   "hero": {
     "eyebrow": "Ein Board, das du selbst betreibst",
-    "title": "Ein Board für die Alerts von Alertmanager und Uptime Kuma",
-    "lead": "Alertmanager und Uptime Kuma melden ihre Alerts an {productName}. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Alerts liest du auf dem Board oder über die API. Nachrichten in Telegram kannst du zusätzlich einrichten.",
+    "title": "Ein Board für die Alerts von Alertmanager, Uptime Kuma und Opsgenie",
+    "lead": "Alertmanager, Uptime Kuma und Opsgenie melden ihre Alerts an {productName}. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Alerts liest du auf dem Board oder über die API. Nachrichten in Telegram kannst du zusätzlich einrichten.",
     "start": "Zur Helm-Anleitung",
     "source": "Quellcode ansehen",
     "screenshot": "{productName} mit Beispieldaten. Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben, und bei jedem siehst du, wann er begonnen hat und wann er zuletzt gesehen wurde."
@@ -43,7 +43,7 @@
     },
     "sources": {
       "title": "Anbindung per Webhook",
-      "text": "Alertmanager und Uptime Kuma schicken ihre Alerts als Webhook mit einem Token. Deshalb braucht {productName} keinen Zugang zu deinem Netz."
+      "text": "Alertmanager, Uptime Kuma und Opsgenie schicken ihre Alerts als Webhook mit einem Token. Deshalb braucht {productName} keinen Zugang zu deinem Netz."
     },
     "heartbeats": {
       "title": "Heartbeats",
@@ -68,7 +68,7 @@
     "intro": "Jede Quelle verbindest du nur einmal.",
     "create": {
       "title": "Quelle anlegen",
-      "text": "Die App zeigt das Token nur einmal, gleich in einer fertigen Konfiguration für Alertmanager oder Uptime Kuma."
+      "text": "Die App zeigt das Token nur einmal, gleich in einer fertigen Konfiguration für Alertmanager, Uptime Kuma oder Opsgenie."
     },
     "deliver": {
       "title": "Konfiguration kopieren",

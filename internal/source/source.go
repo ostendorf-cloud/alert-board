@@ -31,6 +31,7 @@ type Source = sqlcgen.InsertSourceRow
 
 // Input is a new source.
 type Input struct {
+	DefaultSeverity *string
 	Kind            string
 	Name            string
 	Notify          bool
@@ -55,7 +56,7 @@ func Create(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, i
 		var err error
 		row, err = q.InsertSource(ctx, sqlcgen.InsertSourceParams{
 			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, Kind: in.Kind, Name: in.Name,
-			TokenHash: token.Hash(in.Token.Reveal()), Notify: in.Notify, StaleAfterHours: in.StaleAfterHours,
+			DefaultSeverity: in.DefaultSeverity, TokenHash: token.Hash(in.Token.Reveal()), Notify: in.Notify, StaleAfterHours: in.StaleAfterHours,
 		})
 		if err != nil {
 			return fmt.Errorf("insert the source: %w", setup.SecretError(err))
@@ -93,6 +94,7 @@ func List(ctx context.Context, pool *pgxpool.Pool, organizationID uuid.UUID, p p
 
 // Change holds the fields of an update. A nil field stays.
 type Change struct {
+	DefaultSeverity *string
 	Name            *string
 	Notify          *bool
 	StaleAfterHours *int32
@@ -101,7 +103,7 @@ type Change struct {
 // Update changes a source.
 func Update(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUID, c Change) (Source, error) {
 	row, err := sqlcgen.New(pool).UpdateSource(ctx, sqlcgen.UpdateSourceParams{
-		OrganizationID: organizationID, ID: id, Name: c.Name, Notify: c.Notify, StaleAfterHours: c.StaleAfterHours,
+		OrganizationID: organizationID, ID: id, Name: c.Name, Notify: c.Notify, DefaultSeverity: c.DefaultSeverity, StaleAfterHours: c.StaleAfterHours,
 	})
 	if db.IsNoRows(err) {
 		return Source{}, ErrNotFound
@@ -160,12 +162,13 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUI
 
 // ByToken finds the source of a delivery.
 func ByToken(ctx context.Context, pool *pgxpool.Pool, value string) (intake.Source, error) {
-	row, err := sqlcgen.New(pool).FindSourceByToken(ctx, token.Hash(value))
+	hash := token.Hash(value)
+	row, err := sqlcgen.New(pool).FindSourceByToken(ctx, hash)
 	if db.IsNoRows(err) {
 		return intake.Source{}, intake.ErrUnknownSource
 	}
 	if err != nil {
 		return intake.Source{}, fmt.Errorf("find the source: %w", err)
 	}
-	return intake.Source{ID: row.ID, OrganizationID: row.OrganizationID, Kind: row.Kind}, nil
+	return intake.Source{ID: row.ID, OrganizationID: row.OrganizationID, Kind: row.Kind, TokenHash: hash}, nil
 }

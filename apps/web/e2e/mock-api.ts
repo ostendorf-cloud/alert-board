@@ -241,7 +241,7 @@ createServer(async (request, response) => {
         id: id(counter++),
         notify: false,
         stale_after_hours: 24,
-        intake_url: `${publicUrl}/v1/intake/${body['kind'] === 'uptime_kuma' ? 'uptime-kuma' : 'alertmanager'}`,
+        intake_url: `${publicUrl}/v1/intake/${body['kind'] === 'uptime_kuma' ? 'uptime-kuma' : body['kind']}`,
         secret_set: true,
         created_at: now(),
         ...(body as object),

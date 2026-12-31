@@ -344,6 +344,7 @@ type Source struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	SecretRenewedAt *time.Time
+	DefaultSeverity string
 }
 
 type SummaryMessage struct {

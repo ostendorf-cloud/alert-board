@@ -81,3 +81,39 @@ func TestExtremeTimes(t *testing.T) {
 		}
 	}
 }
+
+func TestOpsgenieRefusals(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	other := p.source(t, "alertmanager", false)
+	const body = `{"message":"private","alias":"secret-alias"}`
+	for _, suffix := range []string{"/secret-alias", "/secret-alias?identifierType=id", "/secret-alias?identifierType=alias&identifierType=id"} {
+		invalidDetail(t, f.send(t, genieCall(src.Token, suffix, nil)), "the body is not a delivery of this kind of source")
+	}
+	invalidDetail(t, f.send(t, genieCall(src.Token, "/secret-alias?identifierType=alias", body)), "the body is not a delivery of this kind of source")
+	refused(t, f.send(t, genieCall(src.Token, "", strings.Repeat("x", 1<<20+1))), http.StatusRequestEntityTooLarge, gen.TooLarge)
+	refused(t, f.send(t, genieCall(other.Token, "", body)), http.StatusUnauthorized, gen.Unauthenticated)
+	refused(t, f.send(t, call{method: http.MethodPost, path: "/v1/intake/opsgenie/v2/alerts", bearer: src.Token, body: body}), http.StatusUnauthorized, gen.Unauthenticated)
+	next := decode[gen.SourceSecret](t, p.send(t, http.MethodPost, p.path("sources", src.Source.Id.String(), "token"), nil), http.StatusOK)
+	refused(t, f.send(t, genieCall(src.Token, "", body)), http.StatusUnauthorized, gen.Unauthenticated)
+	missing := genieCall("", "", body)
+	missing.header = nil
+	refused(t, f.send(t, missing), http.StatusUnauthorized, gen.Unauthenticated)
+	for range 26 {
+		refused(t, f.send(t, genieCall("wrong", "", body)), http.StatusUnauthorized, gen.Unauthenticated)
+	}
+	refused(t, f.send(t, genieCall("wrong", "", body)), http.StatusTooManyRequests, gen.RateLimited)
+	want(t, f.send(t, genieCall(next.Token, "", body)), http.StatusNoContent)
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE alerts ADD CONSTRAINT reject_delivery CHECK (title <> 'private') NOT VALID`); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.send(t, genieCall(next.Token, "", body))
+	refused(t, rec, http.StatusInternalServerError, gen.Internal)
+	for _, value := range []string{"secret-alias", "private", src.Token, next.Token} {
+		if strings.Contains(f.log.String()+rec.Body.String(), value) {
+			t.Fatal("delivery leaked")
+		}
+	}
+}

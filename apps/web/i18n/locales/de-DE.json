@@ -64,6 +64,7 @@
   },
   "sourceKind": {
     "alertmanager": "Alertmanager",
+    "opsgenie": "Opsgenie",
     "uptime_kuma": "Uptime Kuma",
     "heartbeat": "Heartbeat"
   },
@@ -92,7 +93,7 @@
     "empty": {
       "none": {
         "title": "Noch keine Quellen",
-        "text": "Bisher kann nichts an dieses Board melden. Lege eine Quelle für Alertmanager oder Uptime Kuma an."
+        "text": "Bisher kann nichts an dieses Board melden. Lege eine Quelle für Alertmanager, Uptime Kuma oder Opsgenie an."
       },
       "quiet": {
         "title": "Keine offenen Alerts",
@@ -241,7 +242,7 @@
     "neverDelivered": "noch nie geliefert",
     "empty": {
       "title": "Noch keine Quellen",
-      "text": "Lege eine Quelle an und kopiere dann ihre Konfiguration in Alertmanager oder Uptime Kuma."
+      "text": "Lege eine Quelle an und kopiere dann ihre Konfiguration in Alertmanager, Uptime Kuma oder Opsgenie."
     },
     "notify": {
       "label": "Benachrichtigungen senden",
@@ -253,6 +254,7 @@
       "kind": "Art",
       "nameHint": "Name des Systems, zum Beispiel Cluster.",
       "hours": "Frist für Wiederholungen in Stunden",
+      "defaultSeverity": "Standard-Schweregrad",
       "hoursHint": "Wenn die Quelle einen Alert in dieser Zeit nicht erneut meldet, endet er als nicht mehr gemeldet. Für Alerts von Uptime-Kuma-Monitoren gilt das nie."
     },
     "create": {
@@ -263,6 +265,7 @@
     "edit": {
       "title": "Quelle bearbeiten",
       "text": "Ändere den Namen oder wie lange ein Alert offen bleibt, ohne erneut gemeldet zu werden.",
+      "opsgenie": "Ändere den Namen oder den Schweregrad für Alerts ohne Priorität.",
       "hoursRange": "Gib eine ganze Zahl von 1 bis 720 ein.",
       "done": "Die Quelle ist gespeichert."
     },
@@ -272,6 +275,11 @@
       "alertmanager": {
         "config": "Konfiguration für Alertmanager",
         "hint": "Übernimm das in deine Konfiguration. repeat_interval muss unter {hours} Stunden bleiben, sonst enden offene Alerts als nicht mehr gemeldet."
+      },
+      "opsgenie": {
+        "steps": "Füge in TrueNAS den Alarmdienst OpsGenie hinzu. Kopiere beide Werte unverändert in die gleichnamigen Felder und teste die Lieferung.",
+        "url": "API URL",
+        "key": "API Key"
       },
       "kuma": {
         "steps": "Lege in Uptime Kuma eine Benachrichtigung vom Typ Webhook mit dem Request-Body application/json an. Trage dort die beiden Werte von unten ein und schalte die Benachrichtigung für deine Monitore ein.",

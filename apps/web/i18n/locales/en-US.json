@@ -64,6 +64,7 @@
   },
   "sourceKind": {
     "alertmanager": "Alertmanager",
+    "opsgenie": "Opsgenie",
     "uptime_kuma": "Uptime Kuma",
     "heartbeat": "Heartbeat"
   },
@@ -92,7 +93,7 @@
     "empty": {
       "none": {
         "title": "No sources yet",
-        "text": "Nothing can report to this board yet. Create a source for Alertmanager or Uptime Kuma."
+        "text": "Nothing can report to this board yet. Create a source for Alertmanager, Uptime Kuma or Opsgenie."
       },
       "quiet": {
         "title": "No open alerts",
@@ -241,7 +242,7 @@
     "neverDelivered": "never delivered",
     "empty": {
       "title": "No sources yet",
-      "text": "Create a source, then copy its configuration into Alertmanager or Uptime Kuma."
+      "text": "Create a source, then copy its configuration into Alertmanager, Uptime Kuma or Opsgenie."
     },
     "notify": {
       "label": "Send notifications",
@@ -253,6 +254,7 @@
       "kind": "Kind",
       "nameHint": "Name the system, for example Cluster.",
       "hours": "Hours until no longer reported",
+      "defaultSeverity": "Default severity",
       "hoursHint": "An alert that the source does not repeat within this time ends as no longer reported. Alerts of Uptime Kuma monitors never do."
     },
     "create": {
@@ -263,6 +265,7 @@
     "edit": {
       "title": "Edit the source",
       "text": "Change the name, or how long an alert may go unrepeated.",
+      "opsgenie": "Change the name or the severity for alerts without a priority.",
       "hoursRange": "Enter a whole number from 1 to 720.",
       "done": "The source is saved."
     },
@@ -272,6 +275,11 @@
       "alertmanager": {
         "config": "Alertmanager configuration",
         "hint": "Merge this into your configuration. Keep repeat_interval below {hours} hours, or open alerts end as no longer reported."
+      },
+      "opsgenie": {
+        "steps": "In TrueNAS, add an OpsGenie alert service. Paste both values into the matching fields as shown and test the delivery.",
+        "url": "API URL",
+        "key": "API Key"
       },
       "kuma": {
         "steps": "In Uptime Kuma, add a notification of the type Webhook with the request body application/json. Enter the two values below and switch it on for your monitors.",

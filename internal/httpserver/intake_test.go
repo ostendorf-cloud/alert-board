@@ -12,7 +12,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/ostendorf-cloud/alert-board/internal/alert"
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/db"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
 
 func fixtureFile(t *testing.T, name string) []byte {
@@ -302,4 +305,198 @@ func TestPages(t *testing.T) {
 	for _, q := range []string{"?limit=0", "?limit=201", "?cursor=x", "?state=gone", "?severity=bad", "?source_id=x"} {
 		want(t, p.send(t, http.MethodGet, p.path("alerts")+q, nil), http.StatusBadRequest)
 	}
+}
+
+func genieCall(key, suffix string, body any) call {
+	method := http.MethodPost
+	if suffix != "" {
+		method = http.MethodDelete
+	}
+	return call{method: method, path: "/v1/intake/opsgenie/v2/alerts" + suffix, header: http.Header{"Authorization": {"GenieKey " + key}, "Content-Type": {"application/json"}}, body: body}
+}
+
+type rotatingBody struct {
+	*strings.Reader
+	rotate func()
+}
+
+func (b rotatingBody) Read(buf []byte) (int, error) {
+	b.rotate()
+	return b.Reader.Read(buf)
+}
+
+func TestOpsgenieRotationDuringDelivery(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	const body = `{"message":"Quota","alias":"storage"}`
+	var next gen.SourceSecret
+	request := rotatingBody{
+		Reader: strings.NewReader(body),
+		rotate: sync.OnceFunc(func() {
+			path := p.path("sources", src.Source.Id.String(), "token")
+			next = decode[gen.SourceSecret](t, p.send(t, http.MethodPost, path, nil), http.StatusOK)
+		}),
+	}
+	refused(t, f.send(t, genieCall(src.Token, "", request)), http.StatusUnauthorized, gen.Unauthenticated)
+	if f.count(t, "SELECT count(*) FROM alerts") != 0 || f.count(t, "SELECT count(*) FROM sources WHERE last_delivery_at IS NOT NULL") != 0 {
+		t.Fatal("refused request changed alerts or delivery time")
+	}
+	want(t, f.send(t, genieCall(next.Token, "", body)), http.StatusNoContent)
+	if f.count(t, "SELECT count(*) FROM alerts") != 1 {
+		t.Fatal("retry did not create exactly one alert")
+	}
+}
+
+func TestOpsgenieEpisodes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.channel(t)
+	s := p.source(t, "opsgenie", true)
+	send := func(suffix string, body any) {
+		t.Helper()
+		want(t, f.send(t, genieCall(s.Token, suffix, body)), http.StatusNoContent)
+	}
+	const end = "/Storage%2FQuota?identifierType=alias"
+	const body = `{"message":"<b>Quota</b>","alias":"Storage/Quota","description":"Dataset full"}`
+	send(end, nil)
+	if f.count(t, "SELECT count(*) FROM alerts") != 0 {
+		t.Fatal("unknown delete created an alert")
+	}
+	var group sync.WaitGroup
+	codes := make([]int, 4)
+	for i := range codes {
+		group.Go(func() { codes[i] = f.send(t, genieCall(s.Token, "", body)).Code })
+	}
+	group.Wait()
+	for _, code := range codes {
+		if code != http.StatusNoContent {
+			t.Fatalf("concurrent delivery status = %d", code)
+		}
+	}
+	a := only(t, p, "")
+	if a.Title != "<b>Quota</b>" || a.Description != "Dataset full" || a.Severity != gen.Warning || len(a.Episodes) != 1 {
+		t.Fatal("initial episode")
+	}
+	want(t, p.send(t, http.MethodPatch, p.path("sources", s.Source.Id.String()), `{"default_severity":"info"}`), http.StatusOK)
+	send("", body)
+	if only(t, p, "").Severity != gen.Info {
+		t.Fatal("edited fallback ignored")
+	}
+	send("", `{"alias":"Storage/Quota","message":"Exceeded","priority":"P1","source":"NAS","tags":["A,B"],"details":{"b":"2","a":"1"}}`)
+	f.clock.Advance(100 * time.Hour)
+	f.check(t)
+	send("/storage%2FQuota?identifierType=alias", nil)
+	if only(t, p, "").State != gen.AlertStateOpen {
+		t.Fatal("unexpected end")
+	}
+	send(end, nil)
+	send(end, nil)
+	a = only(t, p, "?state=resolved")
+	if a.Severity != gen.Critical || a.Title != "Exceeded" || a.Labels["opsgenie.source"] != "NAS" || a.Labels["opsgenie.tags"] != `["A,B"]` || a.Labels["opsgenie.details"] != `{"a":"1","b":"2"}` {
+		t.Fatal("lost alert facts")
+	}
+	send("", body)
+	if diff := cmp.Diff([]string{"open", "resolved"}, endings(only(t, p, ""))); diff != "" {
+		t.Fatal(diff)
+	}
+	if got := f.count(t, "SELECT count(*) FROM notifications"); got != 3 {
+		t.Fatalf("notifications = %d", got)
+	}
+	if f.count(t, "SELECT count(*) FROM alert_episodes WHERE title='Exceeded' AND severity='critical'") != 1 {
+		t.Fatal("lost episode facts")
+	}
+	metrics := scrape(t, f)
+	if strings.Contains(metrics, "Quota") || strings.Contains(metrics, s.Token) || len(series(metrics, "alertboard_deliveries_total", `source_kind="opsgenie"`, `result="stored"`)) != 1 {
+		t.Error("wrong delivery labels")
+	}
+	if strings.Contains(f.log.String(), "Quota") || strings.Contains(f.log.String(), s.Token) {
+		t.Fatal("logged delivery data")
+	}
+}
+
+func TestOpsgenieIsolation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	first := a.source(t, "opsgenie", false)
+	for _, s := range []gen.SourceSecret{first, a.source(t, "opsgenie", false), b.source(t, "opsgenie", false)} {
+		for _, tail := range []string{"a", "b"} {
+			want(t, f.send(t, genieCall(s.Token, "", map[string]string{"alias": strings.Repeat("界", 511) + tail, "message": "busy"})), http.StatusNoContent)
+		}
+	}
+	want(t, f.send(t, genieCall(first.Token, "/"+strings.Repeat("界", 511)+"a?identifierType=alias", nil)), http.StatusNoContent)
+	if len(a.alerts(t, "?state=open")) != 3 || len(b.alerts(t, "?state=open")) != 2 {
+		t.Fatal("distinct aliases merged")
+	}
+}
+
+func TestReopenAtSameTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, ending := range []string{alert.EndingResolved, alert.EndingManual} {
+		t.Run(ending, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			src := p.source(t, "opsgenie", false)
+			report := alert.Report{SourceID: &src.Source.Id, Key: "quota", Title: "Quota", Severity: alert.SeverityWarning, Started: now, Firing: true, ArrivalOrder: true}
+			apply := func() {
+				t.Helper()
+				if err := db.InTx(t.Context(), f.pool, func(q *sqlcgen.Queries) error {
+					return alert.NewRecorder(q, p.org, now).Apply(t.Context(), report)
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			apply()
+			id := only(t, p, "").Id
+			if ending == alert.EndingManual {
+				if err := alert.Resolve(t.Context(), f.pool, p.org, id, now); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				report.Firing = false
+				apply()
+			}
+			report.Firing = true
+			report.ArrivalOrder = false
+			apply()
+			if diff := cmp.Diff([]string{ending}, endings(p.alert(t, id))); diff != "" {
+				t.Fatal(diff)
+			}
+			report.ArrivalOrder = true
+			apply()
+			if diff := cmp.Diff([]string{"open", ending}, endings(p.alert(t, id))); diff != "" {
+				t.Fatal(diff)
+			}
+		})
+	}
+}
+
+func TestOpsgenieUnicodeAlias(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	send := func(body string) {
+		t.Helper()
+		want(t, f.send(t, genieCall(src.Token, "", body)), http.StatusNoContent)
+	}
+	send(`{"alias":"�","message":"original"}`)
+	original := only(t, p, "")
+	for _, alias := range []string{`\uD800`, `\uDC00`} {
+		invalidDetail(t, f.send(t, genieCall(src.Token, "", `{"alias":"`+alias+`","message":"changed"}`)), "the body is not a delivery of this kind of source")
+		if diff := cmp.Diff(original, only(t, p, "")); diff != "" {
+			t.Fatal(diff)
+		}
+	}
+	send(`{"alias":"\uD83D\uDE80","message":"escaped"}`)
+	send(`{"alias":"🚀","message":"literal"}`)
+	if got := p.alerts(t, ""); len(got) != 2 || (got[0].Title != "literal" && got[1].Title != "literal") {
+		t.Fatal("pair and literal did not update one alert")
+	}
+	send(`{"alias":"\\uD800","message":"literal backslash"}`)
 }
