@@ -315,6 +315,40 @@ func genieCall(key, suffix string, body any) call {
 	return call{method: method, path: "/v1/intake/opsgenie/v2/alerts" + suffix, header: http.Header{"Authorization": {"GenieKey " + key}, "Content-Type": {"application/json"}}, body: body}
 }
 
+type rotatingBody struct {
+	*strings.Reader
+	rotate func()
+}
+
+func (b rotatingBody) Read(buf []byte) (int, error) {
+	b.rotate()
+	return b.Reader.Read(buf)
+}
+
+func TestOpsgenieRotationDuringDelivery(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	src := p.source(t, "opsgenie", false)
+	const body = `{"message":"Quota","alias":"storage"}`
+	var next gen.SourceSecret
+	request := rotatingBody{
+		Reader: strings.NewReader(body),
+		rotate: sync.OnceFunc(func() {
+			path := p.path("sources", src.Source.Id.String(), "token")
+			next = decode[gen.SourceSecret](t, p.send(t, http.MethodPost, path, nil), http.StatusOK)
+		}),
+	}
+	refused(t, f.send(t, genieCall(src.Token, "", request)), http.StatusUnauthorized, gen.Unauthenticated)
+	if f.count(t, "SELECT count(*) FROM alerts") != 0 || f.count(t, "SELECT count(*) FROM sources WHERE last_delivery_at IS NOT NULL") != 0 {
+		t.Fatal("refused request changed alerts or delivery time")
+	}
+	want(t, f.send(t, genieCall(next.Token, "", body)), http.StatusNoContent)
+	if f.count(t, "SELECT count(*) FROM alerts") != 1 {
+		t.Fatal("retry did not create exactly one alert")
+	}
+}
+
 func TestOpsgenieEpisodes(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

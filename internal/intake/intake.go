@@ -50,6 +50,7 @@ type Source struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
 	Kind           string
+	TokenHash      []byte
 }
 
 // Delivery is a parsed body.
@@ -70,7 +71,7 @@ func Store(ctx context.Context, pool *pgxpool.Pool, source Source, delivery Deli
 	var result Result
 	err := db.InTx(ctx, pool, func(q *sqlcgen.Queries) error {
 		settings, err := q.LockSourceForDelivery(ctx, sqlcgen.LockSourceForDeliveryParams{
-			OrganizationID: source.OrganizationID, ID: source.ID, Now: &now,
+			OrganizationID: source.OrganizationID, ID: source.ID, TokenHash: source.TokenHash, Now: &now,
 		})
 		if db.IsNoRows(err) {
 			return ErrUnknownSource

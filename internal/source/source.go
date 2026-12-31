@@ -162,12 +162,13 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, organizationID, id uuid.UUI
 
 // ByToken finds the source of a delivery.
 func ByToken(ctx context.Context, pool *pgxpool.Pool, value string) (intake.Source, error) {
-	row, err := sqlcgen.New(pool).FindSourceByToken(ctx, token.Hash(value))
+	hash := token.Hash(value)
+	row, err := sqlcgen.New(pool).FindSourceByToken(ctx, hash)
 	if db.IsNoRows(err) {
 		return intake.Source{}, intake.ErrUnknownSource
 	}
 	if err != nil {
 		return intake.Source{}, fmt.Errorf("find the source: %w", err)
 	}
-	return intake.Source{ID: row.ID, OrganizationID: row.OrganizationID, Kind: row.Kind}, nil
+	return intake.Source{ID: row.ID, OrganizationID: row.OrganizationID, Kind: row.Kind, TokenHash: hash}, nil
 }

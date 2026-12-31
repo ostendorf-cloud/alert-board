@@ -43,8 +43,7 @@ SELECT id, organization_id, kind, name FROM sources
 WHERE token_hash = @token_hash AND deleted_at IS NULL;
 
 -- name: LockSourceForDelivery :one
--- The row stays locked for the batch, so two deliveries of one source take turns and a delete
--- waits for them.
+-- Keep the source locked for the whole batch so deliveries, rotation and deletion take turns.
 UPDATE sources SET last_delivery_at = @now, updated_at = now()
-WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL
+WHERE organization_id = @organization_id AND id = @id AND token_hash = @token_hash AND deleted_at IS NULL
 RETURNING notify, default_severity;

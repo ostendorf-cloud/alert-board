@@ -225,7 +225,7 @@ func (q *Queries) ListSources(ctx context.Context, arg ListSourcesParams) ([]Lis
 
 const lockSourceForDelivery = `-- name: LockSourceForDelivery :one
 UPDATE sources SET last_delivery_at = $1, updated_at = now()
-WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
+WHERE organization_id = $2 AND id = $3 AND token_hash = $4 AND deleted_at IS NULL
 RETURNING notify, default_severity
 `
 
@@ -233,6 +233,7 @@ type LockSourceForDeliveryParams struct {
 	Now            *time.Time
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
+	TokenHash      []byte
 }
 
 type LockSourceForDeliveryRow struct {
@@ -240,10 +241,14 @@ type LockSourceForDeliveryRow struct {
 	DefaultSeverity string
 }
 
-// The row stays locked for the batch, so two deliveries of one source take turns and a delete
-// waits for them.
+// Keep the source locked for the whole batch so deliveries, rotation and deletion take turns.
 func (q *Queries) LockSourceForDelivery(ctx context.Context, arg LockSourceForDeliveryParams) (LockSourceForDeliveryRow, error) {
-	row := q.db.QueryRow(ctx, lockSourceForDelivery, arg.Now, arg.OrganizationID, arg.ID)
+	row := q.db.QueryRow(ctx, lockSourceForDelivery,
+		arg.Now,
+		arg.OrganizationID,
+		arg.ID,
+		arg.TokenHash,
+	)
 	var i LockSourceForDeliveryRow
 	err := row.Scan(&i.Notify, &i.DefaultSeverity)
 	return i, err

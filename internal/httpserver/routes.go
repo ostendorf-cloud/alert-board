@@ -112,7 +112,8 @@ func (s *server) receive(kind string, parse parser) http.HandlerFunc {
 		}
 		result, err := intake.Store(r.Context(), s.Pool, from, delivery, now, activation)
 		if errors.Is(err, intake.ErrUnknownSource) {
-			writeUnauthenticated(w)
+			s.Metrics.Delivery(r.Context(), kind, "refused")
+			s.refuseToken(w, r)
 			return
 		}
 		if err != nil {

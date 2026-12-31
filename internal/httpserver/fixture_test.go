@@ -408,6 +408,8 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 	var body io.Reader
 	switch b := c.body.(type) {
 	case nil:
+	case io.Reader:
+		body = b
 	case string:
 		body = strings.NewReader(b)
 	case []byte:
