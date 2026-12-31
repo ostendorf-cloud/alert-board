@@ -190,7 +190,7 @@
         "text": "Text"
       },
       "done": "The issue {name} is created.",
-      "section": "GitHub issues",
+      "section": "GitHub issues and windkraft tasks",
       "requested": "Asked for {time}",
       "unconfirmed": "GitHub did not confirm an issue in {repository}. Look in the repository first. After one minute you can create it again.",
       "look": "Open the issues of {repository}",
@@ -489,7 +489,7 @@
   },
   "issues": {
     "title": "Issues",
-    "text": "The GitHub repositories in which you can create an issue from an alert. The button is on the page of each alert.",
+    "text": "Choose where to create GitHub issues and windkraft tasks from alerts.",
     "install": "Install the GitHub App",
     "installHint": "Install the App on a repository at GitHub before you add it here.",
     "added": "The repository is added.",
@@ -709,6 +709,41 @@
       "linked": "Linked sign-ins",
       "devices": "Devices",
       "delete": "Manage deletion"
+    }
+  },
+  "windkraft": {
+    "projects": "windkraft projects",
+    "add": "Add windkraft project",
+    "hint": "Enter the public HTTPS address of the windkraft API and a Create tasks token. Add the same project again to replace its token.",
+    "server": "API address",
+    "token": "Token",
+    "list": "List projects",
+    "empty": "The token has no projects.",
+    "project": "Project",
+    "save": "Save project",
+    "saved": "The project is connected.",
+    "remove": "Remove project",
+    "removeTitle": "Remove {name}?",
+    "removeText": "The board deletes the stored token and keeps the task links. Revoke the token in windkraft too.",
+    "removed": "The project is removed.",
+    "create": "Create windkraft task",
+    "warning": "Review the text from other systems before you send it. Agents on this server can read it. A new task can start an agent immediately.",
+    "state": "Initial state",
+    "new": "New",
+    "backlog": "Backlog",
+    "created": "Created task {number}.",
+    "unconfirmed": "Check {name} in windkraft before trying again. The task may exist. You can try again after one minute.",
+    "reason": {
+      "access": "Use a token with Create tasks access.",
+      "old": "Check the API address. The server may need an update.",
+      "invalid": "The token is invalid or expired.",
+      "forbidden": "The token lacks permission for this action.",
+      "limited": "Windkraft limits requests. Try again later.",
+      "refused": "Windkraft refused the request. Check whether the project is archived.",
+      "unreachable": "Cannot reach windkraft. Use a public HTTPS address.",
+      "unclear": "The task may exist. Check windkraft before trying again.",
+      "renew": "Add the project again with a new token.",
+      "project": "Choose a project from the list."
     }
   }
 }

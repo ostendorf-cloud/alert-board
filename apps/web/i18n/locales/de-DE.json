@@ -190,7 +190,7 @@
         "text": "Text"
       },
       "done": "Das Issue {name} ist angelegt.",
-      "section": "GitHub-Issues",
+      "section": "GitHub-Issues und windkraft-Aufgaben",
       "requested": "Angefragt {time}",
       "unconfirmed": "GitHub hat nicht bestätigt, dass in {repository} ein Issue angelegt wurde. Sieh zuerst im Repository nach. Nach einer Minute kannst du es erneut anlegen.",
       "look": "Issues von {repository} öffnen",
@@ -489,7 +489,7 @@
   },
   "issues": {
     "title": "Issues",
-    "text": "Hier stehen die GitHub-Repositorys, in denen du aus einem Alert ein Issue anlegen kannst. Den Button dafür findest du auf der Seite jedes Alerts.",
+    "text": "Wähle, wo du aus Alerts GitHub-Issues und windkraft-Aufgaben anlegst.",
     "install": "GitHub-App installieren",
     "installHint": "Installiere die App bei GitHub auf einem Repository, bevor du es hier hinzufügst.",
     "added": "Das Repository ist hinzugefügt.",
@@ -709,6 +709,41 @@
       "linked": "Verknüpfte Anmeldungen",
       "devices": "Geräte",
       "delete": "Kontolöschung verwalten"
+    }
+  },
+  "windkraft": {
+    "projects": "windkraft-Projekte",
+    "add": "windkraft-Projekt hinzufügen",
+    "hint": "Gib die öffentliche HTTPS-Adresse der windkraft-API und ein Token zum Erstellen von Aufgaben ein. Füge dasselbe Projekt erneut hinzu, um das Token zu ersetzen.",
+    "server": "API-Adresse",
+    "token": "Token",
+    "list": "Projekte anzeigen",
+    "empty": "Für dieses Token gibt es keine Projekte.",
+    "project": "Projekt",
+    "save": "Projekt speichern",
+    "saved": "Das Projekt ist verbunden.",
+    "remove": "Projekt entfernen",
+    "removeTitle": "{name} entfernen?",
+    "removeText": "Das Board löscht das gespeicherte Token. Die Links zu den Aufgaben bleiben erhalten. Widerrufe das Token auch in windkraft.",
+    "removed": "Das Projekt ist entfernt.",
+    "create": "windkraft-Aufgabe anlegen",
+    "warning": "Prüfe den Text aus anderen Systemen vor dem Senden. Die Agenten auf diesem Server können ihn lesen. Eine neue Aufgabe kann sofort einen Agenten starten.",
+    "state": "Anfangsstatus",
+    "new": "Neu",
+    "backlog": "Backlog",
+    "created": "Aufgabe {number} ist angelegt.",
+    "unconfirmed": "Sieh zuerst in windkraft im Projekt {name} nach, ob die Aufgabe schon existiert. Nach einer Minute kannst du es erneut versuchen.",
+    "reason": {
+      "access": "Verwende ein Token mit dem Recht, Aufgaben zu erstellen.",
+      "old": "Prüfe die API-Adresse. Möglicherweise braucht der Server ein Update.",
+      "invalid": "Das Token ist ungültig oder abgelaufen.",
+      "forbidden": "Das Token hat dafür keine Berechtigung.",
+      "limited": "windkraft begrenzt die Anfragen. Versuche es später erneut.",
+      "refused": "windkraft hat die Anfrage abgelehnt. Prüfe, ob das Projekt archiviert ist.",
+      "unreachable": "windkraft ist nicht erreichbar. Verwende eine öffentliche HTTPS-Adresse.",
+      "unclear": "Die Aufgabe könnte schon existieren. Sieh zuerst in windkraft nach.",
+      "renew": "Füge das Projekt mit einem neuen Token erneut hinzu.",
+      "project": "Wähle ein Projekt aus der Liste."
     }
   }
 }

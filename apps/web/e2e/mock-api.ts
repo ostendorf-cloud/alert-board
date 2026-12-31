@@ -28,6 +28,7 @@ let model: { name: string; country: string; protocol: string; endpoint: string }
 let enabled = false
 let counter = 1000
 let unclear = false
+let noApp = false
 let issuesOff = false
 /** What the last issue held, for the test to read at `GET /__mock/sent`. */
 let sent: unknown = null
@@ -75,7 +76,11 @@ createServer(async (request, response) => {
     }
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
     if (action === 'quiet') state.alerts = []
-    if (action === 'reset') unclear = issuesOff = false
+    if (action === 'no-app') {
+      noApp = true
+      state.targets = []
+    }
+    if (action === 'reset') noApp = unclear = issuesOff = false
     if (action === 'no-targets') state.targets = []
     if (action === 'unclear') unclear = true
     if (action === 'issues-off') issuesOff = true
@@ -184,6 +189,7 @@ createServer(async (request, response) => {
         target_id: target.id,
         kind: target.kind,
         repository: target.repository,
+        project_name: target.project_name,
         created_at: now(),
       }
       if (issuesOff) {
@@ -196,6 +202,7 @@ createServer(async (request, response) => {
         })
       }
       if (unclear) {
+        unclear = false
         // Asked for long enough ago that it can be tried again.
         alert.tickets.unshift({ ...ticket, created_at: new Date(Date.now() - 120_000).toISOString() })
         publish('alerts')
@@ -203,13 +210,17 @@ createServer(async (request, response) => {
           title: 'The issue was not confirmed',
           status: 502,
           code: 'target_failed',
-          reason: 'unclear',
+          reason: target.kind === 'windkraft' ? 'windkraft_unclear' : 'unclear',
           detail: 'GitHub did not answer clearly, so the issue may exist.',
         })
       }
       sent = body
-      const created = { ...ticket, number: 12, url: `https://github.com/${target.repository}/issues/12` }
-      alert.tickets = [created, ...alert.tickets.filter((t) => t.url)]
+      const created = {
+        ...ticket,
+        number: 12,
+        url: target.kind === 'windkraft' ? undefined : `https://github.com/${target.repository}/issues/12`,
+      }
+      alert.tickets = [created, ...alert.tickets.filter((t) => t.number)]
       publish('alerts')
       return send(response, 201, created)
     }
@@ -309,8 +320,32 @@ createServer(async (request, response) => {
     if (!item) {
       return send(response, 200, {
         items: state.targets,
-        github_install_url: 'https://github.com/apps/alert-board-example/installations/new',
+        github_install_url: noApp
+          ? undefined
+          : 'https://github.com/apps/alert-board-example/installations/new',
       })
+    }
+    if (item === 'windkraft') {
+      const input = await read(request)
+      if (input['token'] === 'wkp_full')
+        return send(response, 502, {
+          title: 'Access',
+          status: 502,
+          code: 'target_failed',
+          reason: 'windkraft_access',
+        })
+      const project = { id: id(301), name: 'Shop' }
+      if (action === 'projects') return send(response, 200, { items: [project] })
+      const target = {
+        id: id(counter++),
+        kind: 'windkraft' as const,
+        project_id: project.id,
+        project_name: project.name,
+        server_url: String(input['server_url']),
+        created_at: now(),
+      }
+      state.targets.push(target)
+      return send(response, 201, target)
     }
     if (item === 'github') {
       const { repository, locale } = (await read(request)) as unknown as {

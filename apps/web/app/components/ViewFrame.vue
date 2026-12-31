@@ -39,6 +39,7 @@ const emit = defineEmits<{ retry: [] }>()
         <template v-if="$slots['empty-action']" #empty-action><slot name="empty-action" /></template>
         <slot />
       </ViewStates>
+      <slot name="after" />
       <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
       <slot name="dialogs" />
     </div>

@@ -40,8 +40,8 @@ export function fenced(text: string): string {
   return `${fence}\n${text}\n${fence}`
 }
 
-export function issueTitle(title: string): string {
-  return cut(title.replace(/[\s\0]+/g, ' ').trim(), maxIssueTitle)
+export function issueTitle(title: string, limit = maxIssueTitle): string {
+  return cut(title.replace(/[\s\0]+/g, ' ').trim(), limit)
 }
 
 export function issueText(
