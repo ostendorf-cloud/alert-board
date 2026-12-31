@@ -162,10 +162,6 @@ watch(
         :empty-text="t('channels.empty.text', { productName })"
         @retry="query.refetch()"
       >
-        <template #empty-action>
-          <UiButton @click="create">{{ t('channels.create.action') }}</UiButton>
-        </template>
-
         <ul class="divide-y">
           <li v-for="channel in items" :key="channel.id" class="flex flex-col gap-3 py-2">
             <CustomSettingsRow>

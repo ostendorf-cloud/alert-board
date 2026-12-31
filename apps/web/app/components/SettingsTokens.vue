@@ -101,10 +101,6 @@ watch(
         :empty-text="t('tokens.empty.text')"
         @retry="query.refetch()"
       >
-        <template #empty-action>
-          <UiButton @click="create">{{ t('tokens.create.action') }}</UiButton>
-        </template>
-
         <ul class="divide-y">
           <li v-for="token in items" :key="token.id" class="py-2">
             <CustomSettingsRow>

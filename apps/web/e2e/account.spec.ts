@@ -9,6 +9,24 @@ test.describe('channels and tokens', () => {
     await signIn(context)
   })
 
+  for (const [tab, empty, action, title] of [
+    ['channels', 'No channels yet', 'Add channel', 'Add a Telegram channel'],
+    ['tokens', 'No API tokens yet', 'Create token', 'Create an API token'],
+  ] as const) {
+    test(`empty ${tab} list offers one create action`, async ({ page }) => {
+      await page.route(
+        (url) => url.pathname.endsWith('/' + tab),
+        (route) => route.fulfill({ json: { items: [] } }),
+      )
+      await page.goto('/en-US/settings?tab=' + tab)
+      await expect(page.getByText(empty)).toBeVisible()
+      const create = page.getByRole('button', { name: action, exact: true })
+      await expect(create).toHaveCount(1)
+      await create.click()
+      await expect(page.getByRole('dialog', { name: title })).toBeVisible()
+    })
+  }
+
   test('a channel that Telegram refuses says so', async ({ page }) => {
     await page.goto('/en-US/notifications')
     await expect(page).toHaveURL(/settings\?tab=channels$/)
@@ -254,8 +272,10 @@ test('model settings recover from a failed read', async ({ context, page }) => {
   await signIn(context)
   await page.route('**/model-settings', (route) => route.fulfill({ json: null }), { times: 1 })
   await page.goto('/en-US/settings?tab=ai')
-  await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('heading', { name: 'Alert sorting' })).toBeVisible()
+  const error = page.getByRole('alert').filter({ hasText: 'The request failed' })
+  await error.getByRole('button', { name: 'Try again' }).click()
+  await expect(error).toBeHidden()
+  await expect(page.getByRole('switch', { name: 'Enable sorting' })).toBeVisible()
 })
 
 test('settings tabs keep their forms and close dialogs on Back', async ({ context, page }) => {

@@ -78,3 +78,20 @@ test('old deletion bookmarks retain the locale and open the panel without deleti
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/de-DE\/account\?keep=yes$/)
 })
+
+for (const bookmark of ['account-keys', 'account-security']) {
+  test(`old ${bookmark} bookmark keeps the locale and query on reload`, async ({ context, page }) => {
+    await signIn(context)
+    await page.goto(`/de-DE/settings?tab=general&keep=yes#${bookmark}`)
+    const keys = bookmark === 'account-keys'
+    const destination = '/de-DE/account?keep=yes' + (keys ? '&panel=api-keys' : '')
+    const control = keys
+      ? page.getByRole('dialog', { name: 'Persönliche Schlüssel' })
+      : page.getByRole('heading', { name: 'Anmeldung', exact: true })
+    await expect(page).toHaveURL(destination)
+    await expect(control).toBeVisible()
+    await page.reload()
+    await expect(page).toHaveURL(destination)
+    await expect(control).toBeVisible()
+  })
+}
