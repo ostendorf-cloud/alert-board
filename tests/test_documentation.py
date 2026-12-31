@@ -58,6 +58,48 @@ class DocumentationTest(unittest.TestCase):
                     re.findall(r"^\| `(alertboard_\w+)`", metrics, re.M),
                 )
 
+    def test_truenas_guide(self) -> None:
+        spec = read(ROOT / "api/openapi.yaml")
+        operations = {
+            operation: (method.upper(), path, body)
+            for path, method, operation, body in re.findall(
+                r"^  (/[^:\n]+):\n    (\w+):\n      operationId: (\w+Opsgenie)\n(.*?)(?=^  /)",
+                spec,
+                re.M | re.S,
+            )
+        }
+        create, collection, schema = operations["receiveOpsgenie"]
+        delete, item, parameters = operations["resolveOpsgenie"]
+        [(query, value)] = re.findall(
+            r"- name: (\w+)\s+in: query\s+required: true\s+schema: .*enum: \[(\w+)\]",
+            parameters,
+        )
+        limits = dict(re.findall(r"(\w+): \{ type: string, .*maxLength: (\d+)", schema))
+        [tags] = re.findall(r"maxItems: (\d+)", schema)
+        [details] = re.findall(r"Keys and values together can have up to (\d+)", schema)
+        self.assertIn(f"maxLength: {limits['alias']} }}", parameters)
+        for root in LOCALES:
+            with self.subTest(locale=root):
+                guide = read(root / "02.guides/13.connect-truenas.md")
+                [base] = re.findall(r"`(/v1/intake/[^`]+)`", guide)
+                routes = re.findall(r"^- `([A-Z]+) (/[^`]+)`", guide, re.M)
+                self.assertCountEqual(
+                    [(create, collection), (delete, f"{item}?{query}={value}")],
+                    [(method, base + path) for method, path in routes],
+                )
+                plain = re.sub(r"(?<=\d)[.,](?=\d)", "", guide)
+                for field in ("alias", "message", "description", "source"):
+                    self.assertRegex(plain, rf"`{field}`[^\d\n]*{limits[field]}\b")
+                self.assertRegex(
+                    plain, rf"\b{tags} [Tt]ags [^\d\n]*{limits['items']}\b[^\d\n]*{details}\b"
+                )
+                [listing] = re.findall(r"`GET (/v1/organizations/[^`]+)`", guide)
+                self.assertRegex(
+                    spec,
+                    rf"  {re.escape(listing)}:\n(?:    .*\n)*    get:\n"
+                    r"      operationId: listSources",
+                )
+
     def test_token_routes(self) -> None:
         access = read(ROOT / "internal/httpserver/access.go")
         routes = set(re.findall(r'"([A-Z]+ /v1/organizations/[^"]+)"', access))
