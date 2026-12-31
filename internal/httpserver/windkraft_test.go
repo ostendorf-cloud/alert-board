@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -21,7 +22,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
 )
 
-func windkraftBoard(t *testing.T, h http.HandlerFunc) (*fixture, *person, string) {
+func windkraftBoard(t *testing.T, h http.HandlerFunc) (*fixture, *person, *httptest.Server) {
 	t.Helper()
 	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
@@ -31,7 +32,7 @@ func windkraftBoard(t *testing.T, h http.HandlerFunc) (*fixture, *person, string
 	f.windkraft = windkraft.Options{Roots: roots, Allow: netip.Addr.IsLoopback}
 	f.noApp = true
 	f.handler = f.build(ada)
-	return f, f.signIn(t, ada), srv.URL
+	return f, f.signIn(t, ada), srv
 }
 
 func TestWindkraftAccess(t *testing.T) {
@@ -58,7 +59,7 @@ func TestWindkraftAccess(t *testing.T) {
 				}
 			})
 			for _, path := range []string{p.path("targets", "windkraft"), p.path("targets", "windkraft", "projects")} {
-				rec := p.send(t, http.MethodPost, path, map[string]any{"server_url": server, "token": token, "project_id": uuid.New()})
+				rec := p.send(t, http.MethodPost, path, map[string]any{"server_url": server.URL, "token": token, "project_id": uuid.New()})
 				want(t, rec, 502)
 				problem := decodeProblem(t, rec)
 				if problem.Reason == nil || string(*problem.Reason) != "windkraft_"+tc.reason || strings.Contains(rec.Body.String(), token) {
@@ -75,11 +76,12 @@ func TestWindkraftAccess(t *testing.T) {
 func TestWindkraftTicket(t *testing.T) {
 	t.Parallel()
 	project := uuid.New()
-	var calls atomic.Int32
+	var calls, tokenChecks atomic.Int32
 	var during func()
 	f, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/me/token":
+			tokenChecks.Add(1)
 			_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
 		case "/v1/projects":
 			if r.URL.Query().Get("limit") != "200" {
@@ -125,7 +127,7 @@ func TestWindkraftTicket(t *testing.T) {
 	want(t, f.deliver(t, source, fire("f1", "firing", f.clock.Now(), f.clock.Now())), 204)
 	alert := p.alerts(t, "")[0].Id
 	path := p.path("targets", "windkraft")
-	input := map[string]any{"server_url": server + "/", "token": "wkp_first"}
+	input := map[string]any{"server_url": server.URL + "/", "token": "wkp_first"}
 	post := func(path string, data map[string]any) *httptest.ResponseRecorder {
 		rec := p.send(t, http.MethodPost, path, data)
 		if strings.Contains(rec.Body.String(), "wkp_") || strings.Contains(f.log.String(), "wkp_") {
@@ -137,12 +139,33 @@ func TestWindkraftTicket(t *testing.T) {
 	if len(list.Items) != 1 || list.Items[0].Id != project || len(p.targets(t)) != 0 {
 		t.Fatal("project discovery")
 	}
+	for _, invalid := range []map[string]any{
+		{"server_url": server.URL, "token": "wkp_first"},
+		{"server_url": server.URL, "token": "wkp_first", "project_id": nil},
+		{"server_url": server.URL, "token": "wkp_first", "project_id": uuid.Nil},
+	} {
+		rec := post(path, invalid)
+		want(t, rec, http.StatusBadRequest)
+		if detail := decodeProblem(t, rec).Detail; detail == nil || !strings.Contains(*detail, "project_id") {
+			t.Fatal("missing reason for invalid project")
+		}
+	}
+	if tokenChecks.Load() != 1 {
+		t.Fatal("contacted windkraft with a malformed project ID")
+	}
 	input["project_id"] = uuid.New()
-	want(t, post(path, input), 502)
+	refusal := post(path, input)
+	want(t, refusal, http.StatusBadGateway)
+	if reason := decodeProblem(t, refusal).Reason; reason == nil || *reason != "windkraft_project" {
+		t.Fatal("missing reason for unknown project")
+	}
+	if tokenChecks.Load() != 2 || len(p.targets(t)) != 0 {
+		t.Fatal("did not verify the unknown project")
+	}
 	input["project_id"] = project
 	target := decode[gen.Target](t, post(path, input), 201)
 	input["token"] = "wkp_second"
-	if saved := decode[gen.Target](t, post(path, input), 201); saved.Id != target.Id || *saved.ProjectName != "Shop" || *saved.ServerUrl != server {
+	if saved := decode[gen.Target](t, post(path, input), 201); saved.Id != target.Id || *saved.ProjectName != "Shop" || *saved.ServerUrl != server.URL {
 		t.Fatal("upsert")
 	}
 	checkStored := func(removed bool) {
@@ -198,4 +221,81 @@ func TestWindkraftTicket(t *testing.T) {
 		t.Fatal("revive")
 	}
 	checkStored(false)
+}
+
+func TestWindkraftTicketConnectionFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		reason      gen.ProblemReason
+		sends       int32
+		retryStatus int
+	}{
+		{"before connecting", "windkraft_unreachable", 0, http.StatusBadGateway},
+		{"after receipt", "windkraft_unclear", 1, http.StatusConflict},
+		{"truncated 201", "windkraft_unclear", 1, http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			project := uuid.New()
+			var sends atomic.Int32
+			f, p, srv := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/me/token":
+					_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
+				case "/v1/projects":
+					_, _ = fmt.Fprintf(w, `{"items":[{"name":"Shop","id":"%s"}]}`, project)
+				case "/v1/tasks":
+					var draft windkraft.Draft
+					if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&draft) != nil || draft.Project != project {
+						t.Error("did not receive the task draft")
+					}
+					if _, err := io.Copy(io.Discard, r.Body); err != nil {
+						t.Errorf("read POST: %v", err)
+					}
+					sends.Add(1)
+					if tc.name == "truncated 201" {
+						w.Header().Set("Content-Length", "100")
+						w.WriteHeader(http.StatusCreated)
+						_, _ = fmt.Fprint(w, `{"number":12}`)
+						return
+					}
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err != nil {
+						t.Errorf("hijack connection: %v", err)
+						return
+					}
+					_ = conn.Close()
+				default:
+					t.Error("unexpected request")
+				}
+			})
+			target := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{
+				"server_url": srv.URL, "token": "wkp_fixture", "project_id": project,
+			}), http.StatusCreated)
+			source := p.source(t, "alertmanager", false)
+			want(t, f.deliver(t, source, fire("f1", "firing", f.clock.Now(), f.clock.Now())), http.StatusNoContent)
+			alert := p.alerts(t, "")[0].Id
+			if tc.sends == 0 {
+				srv.Close()
+			}
+			post := func() *httptest.ResponseRecorder {
+				return p.send(t, http.MethodPost, p.path("alerts", alert.String(), "tickets"),
+					map[string]any{"target_id": target.Id, "title": "Title", "body": "Text", "state": "backlog"})
+			}
+			rec := post()
+			want(t, rec, http.StatusBadGateway)
+			if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != tc.reason {
+				t.Fatal("incorrect failure reason")
+			}
+			got := p.alert(t, alert).Tickets
+			if len(got) != int(tc.sends) || (len(got) == 1 && (got[0].Number != nil || got[0].Url != nil)) {
+				t.Fatal("incorrect ticket claim after request failure")
+			}
+			want(t, post(), tc.retryStatus)
+			if sends.Load() != tc.sends {
+				t.Fatalf("sent %d requests, want %d", sends.Load(), tc.sends)
+			}
+		})
+	}
 }

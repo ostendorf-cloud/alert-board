@@ -329,6 +329,16 @@ func TestCreateIssue(t *testing.T) {
 	t.Parallel()
 	f, p, source, alert, target := boardWithAlert(t)
 
+	rec := p.send(t, http.MethodPost, p.path("alerts", alert.String(), "tickets"),
+		map[string]any{"target_id": target, "title": "Title", "body": "Text", "state": nil})
+	want(t, rec, http.StatusBadRequest)
+	if detail := decodeProblem(t, rec).Detail; detail == nil || !strings.Contains(*detail, "Omit state for GitHub.") {
+		t.Fatal("missing explanation for refusing null state")
+	}
+	if len(f.github.created()) != 0 {
+		t.Fatal("sent a GitHub issue with null state")
+	}
+
 	got := decode[gen.Ticket](t, p.createIssue(t, alert, target), http.StatusCreated)
 	if got.Url == nil || *got.Url != "https://github.com/example/shop/issues/1" || *got.Number != 1 || *got.Repository != "example/shop" {
 		t.Fatalf("ticket = %+v", got)

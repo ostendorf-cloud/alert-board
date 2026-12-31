@@ -3,11 +3,8 @@
 package httpserver
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -71,46 +68,6 @@ var tokenRoutes = map[string][]string{
 	"PATCH /v1/organizations/{organization_id}/channels/{channel_id}":  {auth.ScopeManage},
 	"DELETE /v1/organizations/{organization_id}/channels/{channel_id}": {auth.ScopeManage},
 }
-
-// guardedMux registers every route behind the check of who calls.
-type guardedMux struct {
-	mux    *http.ServeMux
-	server *server
-}
-
-func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
-	switch pattern {
-	case "POST /v1/organizations/{organization_id}/sources", "PATCH /v1/organizations/{organization_id}/sources/{source_id}":
-		h = checkSourceSeverity(h)
-	}
-	g.mux.HandleFunc(pattern, g.server.guard(pattern, h))
-}
-
-// The generated pointer treats explicit null as omission. Only omission is valid.
-func checkSourceSeverity(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			requestError(w, r, err)
-			return
-		}
-		var fields struct {
-			Severity json.RawMessage `json:"default_severity"`
-		}
-		if err := json.Unmarshal(body, &fields); err != nil {
-			requestError(w, r, err)
-			return
-		}
-		if string(fields.Severity) == "null" {
-			WriteProblem(w, http.StatusBadRequest, gen.InvalidRequest, "The request is not valid", badDefaultSeverity)
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		next(w, r)
-	}
-}
-
-func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.ServeHTTP(w, r) }
 
 type userKey struct{}
 

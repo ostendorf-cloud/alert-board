@@ -23,8 +23,10 @@ const (
 	maxTitle = 256
 	maxText  = 60000
 
-	badRepository = "repository needs to be owner/name."
-	badTicket     = "title needs 1 to 256 characters, body at most 60000."
+	badRepository       = "repository needs to be owner/name."
+	badTicket           = "title needs 1 to 256 characters, body at most 60000."
+	badTicketState      = "For windkraft choose new or backlog and use at most 200 title characters. Omit state for GitHub."
+	badWindkraftProject = "Choose a windkraft project and send its project_id."
 )
 
 func caller(ctx context.Context) ticket.Caller {
@@ -107,7 +109,7 @@ func (a *api) CreateTicket(ctx context.Context, req gen.CreateTicketRequestObjec
 	var failed *ticket.FailedError
 	switch {
 	case errors.Is(err, ticket.ErrInvalid):
-		return gen.CreateTicket400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("For windkraft choose new or backlog and use at most 200 title characters. Omit state for GitHub.")}, nil
+		return gen.CreateTicket400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badTicketState)}, nil
 	case errors.Is(err, ticket.ErrNotFound):
 		return gen.CreateTicket404ApplicationProblemPlusJSONResponse(notFoundProblem()), nil
 	case errors.Is(err, ticket.ErrExists):
@@ -182,6 +184,9 @@ func (a *api) ListWindkraftProjects(ctx context.Context, req gen.ListWindkraftPr
 
 // AddWindkraftTarget implements gen.StrictServerInterface.
 func (a *api) AddWindkraftTarget(ctx context.Context, req gen.AddWindkraftTargetRequestObject) (gen.AddWindkraftTargetResponseObject, error) {
+	if req.Body.ProjectId == uuid.Nil {
+		return gen.AddWindkraftTarget400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid(badWindkraftProject)}, nil
+	}
 	if ok, _ := a.limits.createTicket.Allow(req.OrganizationId.String()); !ok {
 		return gen.AddWindkraftTarget429ApplicationProblemPlusJSONResponse(rateLimited()), nil
 	}
