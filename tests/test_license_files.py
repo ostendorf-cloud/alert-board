@@ -69,10 +69,6 @@ class Styles(unittest.TestCase):
             self.assertIsNone(license_files.style_of("api/spec.yaml"))
             self.assertEqual(license_files.style_of("app/uix/a.ts"), "//")
 
-    def test_the_provider_has_a_license_of_its_own(self):
-        self.assertIsNone(license_files.style_of("terraform-provider-alertboard/main.go"))
-        self.assertEqual(license_files.style_of("terraform-provider-alertboard2/main.go"), "//")
-
 
 class Headers(unittest.TestCase):
     def test_a_plain_file(self):

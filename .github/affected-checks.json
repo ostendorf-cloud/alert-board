@@ -28,28 +28,6 @@
   "license-spdx": [
     "**"
   ],
-  "provider-acceptance": [
-    "terraform-provider-alertboard/**",
-    "api/**",
-    "cmd/**",
-    "internal/**",
-    "go.mod",
-    "go.sum",
-    "compose.yaml"
-  ],
-  "provider-generate": [
-    "terraform-provider-alertboard/**",
-    "api/openapi.yaml"
-  ],
-  "provider-lint": [
-    "terraform-provider-alertboard/**"
-  ],
-  "provider-test": [
-    "terraform-provider-alertboard/**"
-  ],
-  "provider-vuln": [
-    "terraform-provider-alertboard/**"
-  ],
   "renovate-config": [
     "renovate.json"
   ],
