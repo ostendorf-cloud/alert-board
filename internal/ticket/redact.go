@@ -16,8 +16,10 @@ import (
 
 const redacted = "[redacted]"
 
-const proseName = `passw(?:or)?d|passphrase|pwd|secret|token|api[ _-]?key|passwort|kennwort|(?:zugangs|api)[ _-]?schl(?:ü|ue)ssel`
-const credentialName = proseName + `|access[_-]?key|private[_-]?key|signature|credential`
+const (
+	proseName      = `passw(?:or)?d|passphrase|pwd|secret|token|api[ _-]?key|passwort|kennwort|(?:zugangs|api)[ _-]?schl(?:ü|ue)ssel`
+	credentialName = proseName + `|access[_-]?key|private[_-]?key|signature|credential`
+)
 
 // credentials match secret values. Each group is a value to remove. A nested group is the part that
 // can also appear without its prefix.
