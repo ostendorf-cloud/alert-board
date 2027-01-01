@@ -1,5 +1,26 @@
 # Changelog
 
+## [v0.8.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.7.0...v0.8.0) (2026-12-31)
+
+### Features
+
+- **web:** align page widths and separate account settings ([#64](https://github.com/ostendorf-cloud/alert-board/pull/64))
+- receive Opsgenie alerts from TrueNAS and other senders ([#63](https://github.com/ostendorf-cloud/alert-board/pull/63))
+- **web:** streamline sign-in and widen page layouts ([#60](https://github.com/ostendorf-cloud/alert-board/pull/60))
+
+### Bug Fixes
+
+- **web:** preserve board context and clarify notifications ([#61](https://github.com/ostendorf-cloud/alert-board/pull/61))
+- **model:** require processing country in the organization model form ([#59](https://github.com/ostendorf-cloud/alert-board/pull/59))
+- **deps:** update vue-router to v5.7.7 ([#57](https://github.com/ostendorf-cloud/alert-board/pull/57))
+- **web:** wrap long source names on the board ([#53](https://github.com/ostendorf-cloud/alert-board/pull/53))
+- **deps:** update @pinia/colada to v2.0.4 ([#52](https://github.com/ostendorf-cloud/alert-board/pull/52))
+- **deps:** update minor and patch updates ([#44](https://github.com/ostendorf-cloud/alert-board/pull/44))
+
+### Performance
+
+- **docs:** shrink the static documentation image ([#58](https://github.com/ostendorf-cloud/alert-board/pull/58))
+
 ## [v0.7.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.6.0...v0.7.0) (2026-12-29)
 
 ### Breaking Changes
