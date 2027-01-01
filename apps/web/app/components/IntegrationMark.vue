@@ -5,7 +5,7 @@ defineProps<{ system: 'windkraft' | 'github' }>()
 </script>
 
 <template>
-  <CustomMark :color-key="system" :tone="system === 'windkraft' ? 'teal' : 'slate'" class="size-11!">
+  <CustomMark soft :color-key="system" :tone="system === 'windkraft' ? 'teal' : 'slate'" class="size-11!">
     <svg
       viewBox="0 0 24 24"
       fill="none"
