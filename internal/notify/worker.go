@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,7 +96,8 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 		return cmp.Compare(a.Sequence, b.Sequence)
 	})
 	for _, n := range claimed {
-		delivered := s.deliver(ctx, q, n)
+		named := false
+		delivered := s.deliver(ctx, q, n, &named)
 		// The message was held, released or skipped: there is no result to store or count.
 		if errors.Is(delivered, errNotDue) {
 			continue
@@ -104,14 +106,27 @@ func (s *Service) SendDue(ctx context.Context, logger *slog.Logger) (Outcome, er
 		if stop {
 			return out, nil
 		}
+		if named && r.state == stateSent {
+			if err := q.NamedTask(ctx, sqlcgen.NamedTaskParams{OrganizationID: n.OrganizationID, ChannelID: n.ChannelID, EpisodeID: &n.EpisodeID}); err != nil {
+				return out, err
+			}
+		}
 		err := q.MarkNotification(ctx, sqlcgen.MarkNotificationParams{
 			OrganizationID: n.OrganizationID, ID: n.ID, State: r.state, Tries: r.tries, NextTryAt: r.next, LastError: r.failure, Claim: n.Claim,
 		})
 		if err != nil {
 			return out, fmt.Errorf("store the result of a message: %w", err)
 		}
+		if r.state == stateSent && !named {
+			if err := q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: n.OrganizationID, EpisodeID: &n.EpisodeID, Now: s.now()}); err != nil {
+				return out, err
+			}
+		}
 	}
-	return out, s.sendSummaries(ctx, logger, q, &out)
+	if err := s.sendSummaries(ctx, logger, q, &out); err != nil {
+		return out, err
+	}
+	return out, s.sendNotices(ctx, logger, q, &out)
 }
 
 func (s *Service) sendSummaries(ctx context.Context, logger *slog.Logger, q *sqlcgen.Queries, out *Outcome) error {
@@ -135,6 +150,11 @@ func (s *Service) sendSummaries(ctx context.Context, logger *slog.Logger, q *sql
 		if err != nil {
 			return fmt.Errorf("store the result of a summary: %w", err)
 		}
+		if r.state == stateSent {
+			if err := q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: m.OrganizationID, SummaryID: &m.ID, Now: s.now()}); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -157,10 +177,28 @@ func (s *Service) deliverSummary(ctx context.Context, m sqlcgen.ClaimSummaryMess
 	if counts.NotSent == 0 {
 		return true, nil
 	}
-	return false, s.telegram.send(ctx, token, channel.ChatID, summaryText(counts, episodes, channel.Language, s.appURL))
+	q := sqlcgen.New(s.pool)
+	for i, e := range episodes {
+		episodes[i].TaskReference, err = taskReference(ctx, q, m.OrganizationID, e.AlertID)
+		if err != nil {
+			return false, err
+		}
+	}
+	message := summaryText(counts, episodes, channel.Language, s.appURL)
+	if err := s.telegram.send(ctx, token, channel.ChatID, message); err != nil {
+		return false, err
+	}
+	for _, e := range episodes {
+		if e.TaskReference != "" && strings.Contains(message, e.TaskReference) {
+			if err := q.NamedTask(ctx, sqlcgen.NamedTaskParams{OrganizationID: m.OrganizationID, ChannelID: m.ChannelID, EpisodeID: &e.EpisodeID}); err != nil {
+				return false, err
+			}
+		}
+	}
+	return false, nil
 }
 
-func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.ClaimNotificationsRow) error {
+func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.ClaimNotificationsRow, named *bool) error {
 	channel, token, err := s.channel(ctx, n.OrganizationID, n.ChannelID)
 	if errors.Is(err, ErrNotFound) {
 		return &SendError{msg: "the channel is deleted", Permanent: true}
@@ -189,5 +227,10 @@ func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.Cla
 		Kind: n.Kind, AlertID: m.AlertID, Reason: m.Reason, Title: m.Title, Severity: m.Severity, Source: m.SourceName,
 		Started: m.StartedAt, Ended: m.EndedAt,
 	}, channel.Language, s.appURL)
+	ref, err := taskReference(ctx, q, n.OrganizationID, m.AlertID)
+	if err == nil && ref != "" {
+		message += "\n" + ref
+		*named = true
+	}
 	return s.telegram.send(ctx, token, channel.ChatID, message)
 }

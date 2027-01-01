@@ -139,6 +139,18 @@ type AccountsGoTotpEnrollment struct {
 	UpdatedAt        time.Time
 }
 
+type AiOperatorTotal struct {
+	Day    pgtype.Date
+	Tokens *int64
+}
+
+type AiSubjectTotal struct {
+	SubjectID string
+	Source    string
+	Day       pgtype.Date
+	Tokens    *int64
+}
+
 type AiUsage struct {
 	OrganizationID uuid.UUID
 	Day            pgtype.Date
@@ -254,6 +266,11 @@ type Judgment struct {
 	JudgedAt       time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Fixable        *bool
+	FixReason      *string
+	TaskPending    bool
+	TaskActivation *uuid.UUID
+	TaskContext    []uuid.UUID
 }
 
 type JudgmentRelatedAlert struct {
@@ -314,10 +331,14 @@ type Notification struct {
 }
 
 type Organization struct {
-	ID        uuid.UUID
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	Name            string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	TaskEnabled     bool
+	DefaultTargetID *uuid.UUID
+	TaskState       string
+	TaskLimit       int32
 }
 
 type OrganizationModelSetting struct {
@@ -333,19 +354,21 @@ type OrganizationModelSetting struct {
 }
 
 type Source struct {
-	ID              uuid.UUID
-	OrganizationID  uuid.UUID
-	Kind            string
-	Name            string
-	TokenHash       []byte
-	Notify          bool
-	StaleAfterHours int32
-	LastDeliveryAt  *time.Time
-	DeletedAt       *time.Time
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	SecretRenewedAt *time.Time
-	DefaultSeverity string
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	Kind             string
+	Name             string
+	TokenHash        []byte
+	Notify           bool
+	StaleAfterHours  int32
+	LastDeliveryAt   *time.Time
+	DeletedAt        *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	SecretRenewedAt  *time.Time
+	DefaultSeverity  string
+	OverrideTargetID *uuid.UUID
+	RouteBlocked     bool
 }
 
 type SummaryMessage struct {
@@ -380,18 +403,21 @@ type Target struct {
 }
 
 type Ticket struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	AlertID        uuid.UUID
-	EpisodeID      uuid.UUID
-	TargetID       uuid.UUID
-	Repository     *string
-	Number         *int64
-	Url            *string
-	RequestedAt    time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	ProjectName    *string
+	ID                  uuid.UUID
+	OrganizationID      uuid.UUID
+	AlertID             uuid.UUID
+	EpisodeID           uuid.UUID
+	TargetID            uuid.UUID
+	Repository          *string
+	Number              *int64
+	Url                 *string
+	RequestedAt         time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	ProjectName         *string
+	AutomaticReservedAt *time.Time
+	SharedTicketID      *uuid.UUID
+	Refused             bool
 }
 
 type User struct {
@@ -411,4 +437,18 @@ type WebSession struct {
 	ExpiresAt time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type WindkraftNotice struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	Kind           string
+	EpisodeID      *uuid.UUID
+	UtcDay         pgtype.Date
+	Tries          int32
+	State          string
+	NextTryAt      time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }

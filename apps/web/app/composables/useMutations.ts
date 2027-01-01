@@ -212,7 +212,7 @@ export function useMutations() {
         body: input,
       }),
     )
-    refresh('targets')
+    refresh('targets', 'automation')
   }
 
   const deleteTarget = useMutation({
@@ -221,7 +221,7 @@ export function useMutations() {
         params: { path: { ...path(), target_id: id } },
       })
     },
-    onSettled: () => refresh('targets'),
+    onSettled: () => refresh('targets', 'automation'),
   })
 
   const createTicket = useMutation({

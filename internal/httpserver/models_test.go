@@ -194,7 +194,7 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	f.models.Key = ai.NewSecret(strings.Repeat("x", 32))
 	f.models.Admission.OwnLimit = &limit
 	input, output := 9000, 100
-	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"sample","related":"[]"}`}}
+	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"fixable":true,"fix_reason":"Wrong port.","flapping":false,"reason":"sample","related":"[]"}`}}
 	script := &languageRecorder{Script: &ai.Script{Steps: []ai.Step{step, step}}}
 	f.models.Config.Executor = script
 	a, own := f.board(t)
@@ -227,7 +227,12 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	if len(script.Calls) != 2 || script.Calls[0].Source != ai.Own || script.Calls[0].Model.Name != "custom" || script.Calls[1].Source != ai.Operator || script.Calls[1].Model.Name != "test-model" {
 		t.Fatal("unexpected model dispatch")
 	}
-	if !strings.Contains(script.languages[0], "in German") || !strings.Contains(script.languages[1], "in English") {
+	for _, prompt := range script.languages {
+		if strings.Contains(prompt, "LANGUAGE") {
+			t.Fatal("unreplaced language placeholder")
+		}
+	}
+	if !strings.Contains(script.languages[0], "in German") || strings.Contains(script.languages[0], "in English") || !strings.Contains(script.languages[1], "in English") {
 		t.Fatal("wrong organization language")
 	}
 	if tokens, calls := f.usage(t); tokens != 18200 || calls != 2 {

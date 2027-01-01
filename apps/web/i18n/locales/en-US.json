@@ -758,5 +758,26 @@
       "renew": "Add the project again with a new token.",
       "project": "Choose a project from the list."
     }
+  },
+  "automation": {
+    "title": "Automatic windkraft tasks",
+    "error": "Could not load automatic task settings.",
+    "disclosure": "With sorting on, Alert Board can send failures, sources, times, recurrence counts, links and model guesses to project readers. New can start an agent immediately. Choose a project per source under Sources.",
+    "full": "Daily limit reached. New tasks can start again at midnight UTC.",
+    "blocked": "A project was removed. Choose a project or the default for each blocked source under Sources.",
+    "inherit": "Use the default project",
+    "removed": "Blocked until reassigned",
+    "enable": "Create windkraft tasks automatically",
+    "project": "Default project",
+    "none": "No project",
+    "cap": "Daily limit across all projects (UTC)",
+    "save": "Save task settings",
+    "saved": "Task settings saved.",
+    "fixable": "A code or configuration change may help.",
+    "unfixable": "A code or configuration change is unlikely to help.",
+    "automatic": "Automatic task",
+    "shared": "Shared task",
+    "earlier": "Earlier episode",
+    "refused": "Windkraft refused the task. Check the project and token before trying again."
   }
 }

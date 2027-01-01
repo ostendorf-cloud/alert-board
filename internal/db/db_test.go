@@ -714,4 +714,34 @@ VALUES (uuidv7(),$1,$2,$3,$4,'Shop',$5,now())`
 	if read("SELECT (to_regnamespace('windkraft_rollback') IS NULL)::text") != "true" {
 		t.Fatal("received an upgrade with archived credentials still present")
 	}
+
+	const latest = 20270101000006
+	if _, err := p.UpTo(ctx, latest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, version); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(after, schema(t, conn)); diff != "" || allTargets != read(targets) || allTickets != read(tickets) {
+		t.Fatalf("automation rollback changed existing history: %s", diff)
+	}
+	if _, err := p.UpTo(ctx, latest); err != nil {
+		t.Fatal(err)
+	}
+	for _, query := range []string{
+		"UPDATE organizations SET task_enabled=true",
+		"UPDATE organizations SET task_limit=0",
+		"UPDATE organizations SET task_state='closed'",
+		"UPDATE sources SET override_target_id=uuidv7()",
+		"UPDATE tickets SET shared_ticket_id=id",
+		"UPDATE tickets SET shared_ticket_id=uuidv7(),automatic_reserved_at=now()",
+	} {
+		if _, err := pool.Exec(ctx, query); err == nil {
+			t.Errorf("accepted %s", query)
+		}
+	}
+	exec("UPDATE organizations SET task_enabled=true,default_target_id=$1", active)
+	if _, err := p.DownTo(ctx, version); err == nil {
+		t.Fatal("rollback discarded active settings")
+	}
 }

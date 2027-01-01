@@ -10,6 +10,46 @@ import (
 	"github.com/google/uuid"
 )
 
+const assignRoute = `-- name: AssignRoute :execrows
+UPDATE sources SET override_target_id = $1, route_blocked = $2, updated_at = now()
+WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL
+`
+
+type AssignRouteParams struct {
+	OverrideTargetID *uuid.UUID
+	RouteBlocked     bool
+	OrganizationID   uuid.UUID
+	ID               uuid.UUID
+}
+
+func (q *Queries) AssignRoute(ctx context.Context, arg AssignRouteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, assignRoute,
+		arg.OverrideTargetID,
+		arg.RouteBlocked,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const blockRoute = `-- name: BlockRoute :exec
+UPDATE sources SET route_blocked = true, updated_at = now()
+WHERE organization_id = $1 AND override_target_id = $2
+`
+
+type BlockRouteParams struct {
+	OrganizationID   uuid.UUID
+	OverrideTargetID *uuid.UUID
+}
+
+func (q *Queries) BlockRoute(ctx context.Context, arg BlockRouteParams) error {
+	_, err := q.db.Exec(ctx, blockRoute, arg.OrganizationID, arg.OverrideTargetID)
+	return err
+}
+
 const deleteSource = `-- name: DeleteSource :execrows
 UPDATE sources SET deleted_at = $1, token_hash = convert_to('deleted:' || id::text, 'UTF8'), updated_at = now()
 WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
@@ -169,6 +209,37 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Ins
 	return i, err
 }
 
+const listRoutes = `-- name: ListRoutes :many
+SELECT id, override_target_id, route_blocked FROM sources
+WHERE organization_id = $1 AND deleted_at IS NULL AND override_target_id IS NOT NULL ORDER BY id
+`
+
+type ListRoutesRow struct {
+	ID               uuid.UUID
+	OverrideTargetID *uuid.UUID
+	RouteBlocked     bool
+}
+
+func (q *Queries) ListRoutes(ctx context.Context, organizationID uuid.UUID) ([]ListRoutesRow, error) {
+	rows, err := q.db.Query(ctx, listRoutes, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoutesRow{}
+	for rows.Next() {
+		var i ListRoutesRow
+		if err := rows.Scan(&i.ID, &i.OverrideTargetID, &i.RouteBlocked); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSources = `-- name: ListSources :many
 SELECT id, kind, name, notify, default_severity, stale_after_hours, last_delivery_at, secret_renewed_at, created_at FROM sources
 WHERE organization_id = $1 AND deleted_at IS NULL AND id > $2
@@ -300,6 +371,16 @@ func (q *Queries) ReplaceSourceToken(ctx context.Context, arg ReplaceSourceToken
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const resetRoutes = `-- name: ResetRoutes :exec
+UPDATE sources SET override_target_id = NULL, route_blocked = false, updated_at = now()
+WHERE organization_id = $1 AND override_target_id IS NOT NULL AND deleted_at IS NULL
+`
+
+func (q *Queries) ResetRoutes(ctx context.Context, organizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, resetRoutes, organizationID)
+	return err
 }
 
 const updateSource = `-- name: UpdateSource :one

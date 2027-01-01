@@ -82,11 +82,13 @@ SELECT EXISTS (
 -- name: UpsertJudgment :one
 -- One judgment per episode and judge: a later one of the same judge replaces the earlier one.
 INSERT INTO judgments (id, organization_id, alert_id, episode_id, api_token_id, model, revision, relevant,
-    needs_person, auto_resolvable, flapping, reason, judged_at)
+    needs_person, auto_resolvable, flapping, reason, judged_at, fixable, fix_reason, task_activation, task_context, task_pending)
 VALUES (@id, @organization_id, @alert_id, @episode_id, @api_token_id, @model, @revision, @relevant,
-    @needs_person, @auto_resolvable, @flapping, @reason, @judged_at)
+    @needs_person, @auto_resolvable, @flapping, @reason, @judged_at, @fixable, @fix_reason, @task_activation, @task_context,
+    (@relevant AND coalesce(@fixable,false) AND (SELECT o.task_enabled FROM organizations o WHERE o.id = @organization_id)))
 ON CONFLICT (episode_id, api_token_id) DO UPDATE SET
-    model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
+    task_activation = excluded.task_activation, task_context = excluded.task_context, task_pending = excluded.task_pending,
+    fixable = excluded.fixable, fix_reason = excluded.fix_reason, model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
     needs_person = excluded.needs_person, auto_resolvable = excluded.auto_resolvable,
     flapping = excluded.flapping, reason = excluded.reason, judged_at = excluded.judged_at, updated_at = now()
 RETURNING id;
@@ -104,7 +106,7 @@ SELECT count(*) FROM alerts WHERE organization_id = @organization_id AND id = AN
 -- name: ListJudgments :many
 -- The newest judgments of each of the episodes.
 SELECT j.episode_id, j.api_token_id, j.model, coalesce(t.name, '')::text AS token_name, j.revision, j.relevant,
-    j.needs_person, j.auto_resolvable, j.flapping, j.reason, j.judged_at,
+    j.needs_person, j.auto_resolvable, j.flapping, j.fixable, j.fix_reason, j.reason, j.judged_at,
     coalesce((SELECT array_agg(r.alert_id ORDER BY r.alert_id) FROM judgment_related_alerts r
         WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id), '{}')::uuid[] AS related_alert_ids
 FROM (
@@ -128,7 +130,7 @@ LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organi
 WHERE a.organization_id = @organization_id AND a.id = @alert_id;
 
 -- name: ListOtherOpenAlerts :many
-SELECT a.id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
+SELECT a.id, e.id AS episode_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
 FROM alerts a
 JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
@@ -148,3 +150,43 @@ JOIN alert_episodes e ON e.organization_id = j.organization_id AND e.id = j.epis
 JOIN alerts a ON a.organization_id = j.organization_id AND a.id = j.alert_id
 WHERE j.organization_id = @organization_id AND j.episode_id = ANY(@episode_ids::uuid[])
     AND e.ended_at IS NULL AND a.revision = j.revision;
+
+-- name: PendingTasks :many
+SELECT organization_id, id FROM judgments WHERE task_pending ORDER BY updated_at,id LIMIT @max_rows;
+
+-- name: PostponeTasks :exec
+UPDATE judgments SET updated_at = now() WHERE organization_id = @organization_id AND task_pending;
+
+-- name: FinishTasks :exec
+UPDATE judgments SET task_pending = false, updated_at = now()
+WHERE organization_id = @organization_id AND id = ANY(@ids::uuid[]) AND task_pending;
+
+-- name: TaskCandidates :many
+SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_reason,
+    a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
+    coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
+    coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
+        JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id
+        WHERE r.judgment_id = j.id AND r.organization_id = j.organization_id
+        AND other.ended_at IS NULL AND other.id = ANY(j.task_context)),'{}')::uuid[] AS related,
+    coalesce(cardinality(j.task_context),0)::integer AS context_size
+FROM judgments j
+JOIN alerts a ON a.organization_id=j.organization_id AND a.id=j.alert_id
+JOIN alert_episodes e ON e.organization_id=j.organization_id AND e.id=j.episode_id AND e.alert_id=a.id
+JOIN sources s ON s.organization_id=a.organization_id AND s.id=a.source_id
+JOIN organizations o ON o.id=a.organization_id
+WHERE j.organization_id = @organization_id AND j.api_token_id IS NULL AND j.fixable AND j.relevant
+    AND j.revision=a.revision AND e.ended_at IS NULL AND a.state='open' AND NOT s.route_blocked
+    AND s.deleted_at IS NULL AND o.task_enabled AND j.task_activation=sqlc.arg(activation)::uuid
+    AND (j.task_pending OR EXISTS (SELECT FROM tickets t
+        WHERE t.organization_id = a.organization_id AND t.alert_id = a.id AND t.project_name IS NOT NULL))
+ORDER BY a.id FOR NO KEY UPDATE OF a;
+
+-- name: TaskHistory :many
+-- A refused request created no task. It counts only for the episode it was made for.
+SELECT t.alert_id,t.episode_id,t.target_id,root.id AS sender,root.refused
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = @organization_id AND t.alert_id=ANY(@ids::uuid[]) AND t.project_name IS NOT NULL
+    AND (NOT root.refused OR t.episode_id=ANY(@episodes::uuid[]))
+ORDER BY t.requested_at DESC,t.id DESC;

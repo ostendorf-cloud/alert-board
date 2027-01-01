@@ -30,7 +30,7 @@ func judgmentOf(j judge.Judgment) gen.Judgment {
 	}
 	return gen.Judgment{
 		Judge: gen.Judge{Kind: gen.JudgeKind(j.Kind), Name: j.Name}, Revision: j.Revision, Relevant: j.Relevant,
-		NeedsPerson: j.NeedsPerson, AutoResolvable: j.AutoResolvable, Flapping: j.Flapping, Reason: j.Reason,
+		NeedsPerson: j.NeedsPerson, AutoResolvable: j.AutoResolvable, Flapping: j.Flapping, Fixable: j.Fixable, FixReason: j.FixReason, Reason: j.Reason,
 		RelatedAlertIds: related, JudgedAt: j.JudgedAt.UTC(),
 	}
 }

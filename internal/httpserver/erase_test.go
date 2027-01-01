@@ -78,6 +78,9 @@ func (p *person) fillOrganization(t *testing.T) {
 	t.Helper()
 	f := p.f
 	p.channel(t)
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO windkraft_notices (organization_id,channel_id,kind,utc_day,next_try_at) SELECT organization_id,id,'limit',current_date,now() FROM channels WHERE organization_id=$1", p.org); err != nil {
+		t.Fatal(err)
+	}
 	p.heartbeat(t, "Backup")
 	p.token(t, "read")
 	src := p.source(t, "alertmanager", true)

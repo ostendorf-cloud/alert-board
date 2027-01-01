@@ -136,6 +136,42 @@ paths:
               schema: { $ref: "#/components/schemas/OrganizationList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+  /v1/organizations/{organization_id}/windkraft-automation:
+    parameters:
+      - $ref: "#/components/parameters/organization_id"
+    get:
+      operationId: getWindkraftAutomation
+      tags: [account]
+      summary: Read automatic task settings
+      description: Owners and admins use a session. Omit a source to inherit the default project.
+      responses:
+        "200":
+          description: The current settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WindkraftAutomation" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: putWindkraftAutomation
+      tags: [account]
+      summary: Replace automatic task settings
+      description: Owners and admins use a session. Omit a source to inherit the default project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WindkraftAutomation" }
+      responses:
+        "204": { description: The settings changed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
   /v1/organizations/{organization_id}/model-settings:
     parameters:
       - $ref: "#/components/parameters/organization_id"
@@ -3716,6 +3752,8 @@ components:
       type: object
       required: [judge, revision, relevant, needs_person, auto_resolvable, flapping, reason, related_alert_ids, judged_at]
       properties:
+        fixable: { type: boolean, description: The built-in model suspects a code or configuration fix., example: true }
+        fix_reason: { type: string, minLength: 1, maxLength: 300, example: The deployment uses the wrong port. }
         judge: { $ref: "#/components/schemas/Judge" }
         revision: { type: integer, format: int64, description: The revision of the alert that was judged., example: 1 }
         relevant: { type: boolean, description: The alert says something about a real or possible problem., example: true }
@@ -3883,11 +3921,35 @@ components:
       required: [authorize_url]
       properties:
         authorize_url: { type: string, description: The page of GitHub to send the browser to., example: "https://github.com/login/oauth/authorize?client_id=example" }
+    WindkraftAutomation:
+      type: object
+      required: [enabled, state, daily_limit, overrides]
+      properties:
+        enabled: { type: boolean, example: false }
+        default_target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        state: { type: string, enum: [new, backlog], example: new }
+        daily_limit: { type: integer, format: int32, minimum: 1, example: 5 }
+        limit_reached: { type: boolean, readOnly: true, example: false }
+        overrides:
+          type: array
+          items: { $ref: "#/components/schemas/WindkraftRoute" }
+          example: []
+    WindkraftRoute:
+      type: object
+      required: [source_id, target_id]
+      properties:
+        source_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
+        blocked: { type: boolean, description: "The project was removed. Send true with the same project to keep the source blocked while automatic tasks are off.", example: false }
     Ticket:
       type: object
       description: The link from an episode of an alert to what was created in a target.
       required: [id, episode_id, target_id, kind, created_at]
       properties:
+        automatic: { type: boolean, example: true }
+        shared: { type: boolean, example: false }
+        uncertain: { type: boolean, example: false }
+        refused: { type: boolean, example: false }
         id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         episode_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }
         target_id: { type: string, format: uuid, example: "0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e" }

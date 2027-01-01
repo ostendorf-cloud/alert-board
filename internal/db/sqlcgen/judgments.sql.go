@@ -182,6 +182,21 @@ func (q *Queries) ExternalNeedsPerson(ctx context.Context, arg ExternalNeedsPers
 	return exists, err
 }
 
+const finishTasks = `-- name: FinishTasks :exec
+UPDATE judgments SET task_pending = false, updated_at = now()
+WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND task_pending
+`
+
+type FinishTasksParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+func (q *Queries) FinishTasks(ctx context.Context, arg FinishTasksParams) error {
+	_, err := q.db.Exec(ctx, finishTasks, arg.OrganizationID, arg.Ids)
+	return err
+}
+
 const getAlertToJudge = `-- name: GetAlertToJudge :one
 SELECT a.title, a.description, a.severity, a.labels, coalesce(s.kind, 'heartbeat')::text AS source_kind,
     coalesce(s.name, h.name)::text AS source_name, e.started_at
@@ -300,7 +315,7 @@ func (q *Queries) InsertRelatedAlerts(ctx context.Context, arg InsertRelatedAler
 
 const listJudgments = `-- name: ListJudgments :many
 SELECT j.episode_id, j.api_token_id, j.model, coalesce(t.name, '')::text AS token_name, j.revision, j.relevant,
-    j.needs_person, j.auto_resolvable, j.flapping, j.reason, j.judged_at,
+    j.needs_person, j.auto_resolvable, j.flapping, j.fixable, j.fix_reason, j.reason, j.judged_at,
     coalesce((SELECT array_agg(r.alert_id ORDER BY r.alert_id) FROM judgment_related_alerts r
         WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id), '{}')::uuid[] AS related_alert_ids
 FROM (
@@ -331,6 +346,8 @@ type ListJudgmentsRow struct {
 	NeedsPerson     bool
 	AutoResolvable  bool
 	Flapping        bool
+	Fixable         *bool
+	FixReason       *string
 	Reason          string
 	JudgedAt        time.Time
 	RelatedAlertIds []uuid.UUID
@@ -356,6 +373,8 @@ func (q *Queries) ListJudgments(ctx context.Context, arg ListJudgmentsParams) ([
 			&i.NeedsPerson,
 			&i.AutoResolvable,
 			&i.Flapping,
+			&i.Fixable,
+			&i.FixReason,
 			&i.Reason,
 			&i.JudgedAt,
 			&i.RelatedAlertIds,
@@ -371,7 +390,7 @@ func (q *Queries) ListJudgments(ctx context.Context, arg ListJudgmentsParams) ([
 }
 
 const listOtherOpenAlerts = `-- name: ListOtherOpenAlerts :many
-SELECT a.id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
+SELECT a.id, e.id AS episode_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
 FROM alerts a
 JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
@@ -388,6 +407,7 @@ type ListOtherOpenAlertsParams struct {
 
 type ListOtherOpenAlertsRow struct {
 	ID         uuid.UUID
+	EpisodeID  uuid.UUID
 	Title      string
 	Severity   string
 	SourceName string
@@ -405,6 +425,7 @@ func (q *Queries) ListOtherOpenAlerts(ctx context.Context, arg ListOtherOpenAler
 		var i ListOtherOpenAlertsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.EpisodeID,
 			&i.Title,
 			&i.Severity,
 			&i.SourceName,
@@ -518,6 +539,44 @@ func (q *Queries) LockJudgmentRequest(ctx context.Context, arg LockJudgmentReque
 	return i, err
 }
 
+const pendingTasks = `-- name: PendingTasks :many
+SELECT organization_id, id FROM judgments WHERE task_pending ORDER BY updated_at,id LIMIT $1
+`
+
+type PendingTasksRow struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) PendingTasks(ctx context.Context, maxRows int32) ([]PendingTasksRow, error) {
+	rows, err := q.db.Query(ctx, pendingTasks, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingTasksRow{}
+	for rows.Next() {
+		var i PendingTasksRow
+		if err := rows.Scan(&i.OrganizationID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const postponeTasks = `-- name: PostponeTasks :exec
+UPDATE judgments SET updated_at = now() WHERE organization_id = $1 AND task_pending
+`
+
+func (q *Queries) PostponeTasks(ctx context.Context, organizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, postponeTasks, organizationID)
+	return err
+}
+
 const releaseMessages = `-- name: ReleaseMessages :exec
 UPDATE notifications n SET state = 'pending', next_try_at = $1, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
@@ -546,13 +605,148 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 	return err
 }
 
+const taskCandidates = `-- name: TaskCandidates :many
+SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_reason,
+    a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
+    coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
+    coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
+        JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id
+        WHERE r.judgment_id = j.id AND r.organization_id = j.organization_id
+        AND other.ended_at IS NULL AND other.id = ANY(j.task_context)),'{}')::uuid[] AS related,
+    coalesce(cardinality(j.task_context),0)::integer AS context_size
+FROM judgments j
+JOIN alerts a ON a.organization_id=j.organization_id AND a.id=j.alert_id
+JOIN alert_episodes e ON e.organization_id=j.organization_id AND e.id=j.episode_id AND e.alert_id=a.id
+JOIN sources s ON s.organization_id=a.organization_id AND s.id=a.source_id
+JOIN organizations o ON o.id=a.organization_id
+WHERE j.organization_id = $1 AND j.api_token_id IS NULL AND j.fixable AND j.relevant
+    AND j.revision=a.revision AND e.ended_at IS NULL AND a.state='open' AND NOT s.route_blocked
+    AND s.deleted_at IS NULL AND o.task_enabled AND j.task_activation=$2::uuid
+    AND (j.task_pending OR EXISTS (SELECT FROM tickets t
+        WHERE t.organization_id = a.organization_id AND t.alert_id = a.id AND t.project_name IS NOT NULL))
+ORDER BY a.id FOR NO KEY UPDATE OF a
+`
+
+type TaskCandidatesParams struct {
+	OrganizationID uuid.UUID
+	Activation     uuid.UUID
+}
+
+type TaskCandidatesRow struct {
+	ID             uuid.UUID
+	AlertID        uuid.UUID
+	EpisodeID      uuid.UUID
+	TaskPending    bool
+	TaskActivation *uuid.UUID
+	FixReason      *string
+	Title          string
+	Description    string
+	Labels         json.RawMessage
+	Link           string
+	Name           string
+	StartedAt      time.Time
+	Sequence       int64
+	Destination    uuid.UUID
+	Related        []uuid.UUID
+	ContextSize    int32
+}
+
+func (q *Queries) TaskCandidates(ctx context.Context, arg TaskCandidatesParams) ([]TaskCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, taskCandidates, arg.OrganizationID, arg.Activation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskCandidatesRow{}
+	for rows.Next() {
+		var i TaskCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AlertID,
+			&i.EpisodeID,
+			&i.TaskPending,
+			&i.TaskActivation,
+			&i.FixReason,
+			&i.Title,
+			&i.Description,
+			&i.Labels,
+			&i.Link,
+			&i.Name,
+			&i.StartedAt,
+			&i.Sequence,
+			&i.Destination,
+			&i.Related,
+			&i.ContextSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const taskHistory = `-- name: TaskHistory :many
+SELECT t.alert_id,t.episode_id,t.target_id,root.id AS sender,root.refused
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = $1 AND t.alert_id=ANY($2::uuid[]) AND t.project_name IS NOT NULL
+    AND (NOT root.refused OR t.episode_id=ANY($3::uuid[]))
+ORDER BY t.requested_at DESC,t.id DESC
+`
+
+type TaskHistoryParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+	Episodes       []uuid.UUID
+}
+
+type TaskHistoryRow struct {
+	AlertID   uuid.UUID
+	EpisodeID uuid.UUID
+	TargetID  uuid.UUID
+	Sender    uuid.UUID
+	Refused   bool
+}
+
+// A refused request created no task. It counts only for the episode it was made for.
+func (q *Queries) TaskHistory(ctx context.Context, arg TaskHistoryParams) ([]TaskHistoryRow, error) {
+	rows, err := q.db.Query(ctx, taskHistory, arg.OrganizationID, arg.Ids, arg.Episodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskHistoryRow{}
+	for rows.Next() {
+		var i TaskHistoryRow
+		if err := rows.Scan(
+			&i.AlertID,
+			&i.EpisodeID,
+			&i.TargetID,
+			&i.Sender,
+			&i.Refused,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertJudgment = `-- name: UpsertJudgment :one
 INSERT INTO judgments (id, organization_id, alert_id, episode_id, api_token_id, model, revision, relevant,
-    needs_person, auto_resolvable, flapping, reason, judged_at)
+    needs_person, auto_resolvable, flapping, reason, judged_at, fixable, fix_reason, task_activation, task_context, task_pending)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13)
+    $9, $10, $11, $12, $13, $14, $15, $16, $17,
+    ($8 AND coalesce($14,false) AND (SELECT o.task_enabled FROM organizations o WHERE o.id = $2)))
 ON CONFLICT (episode_id, api_token_id) DO UPDATE SET
-    model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
+    task_activation = excluded.task_activation, task_context = excluded.task_context, task_pending = excluded.task_pending,
+    fixable = excluded.fixable, fix_reason = excluded.fix_reason, model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
     needs_person = excluded.needs_person, auto_resolvable = excluded.auto_resolvable,
     flapping = excluded.flapping, reason = excluded.reason, judged_at = excluded.judged_at, updated_at = now()
 RETURNING id
@@ -572,6 +766,10 @@ type UpsertJudgmentParams struct {
 	Flapping       bool
 	Reason         string
 	JudgedAt       time.Time
+	Fixable        *bool
+	FixReason      *string
+	TaskActivation *uuid.UUID
+	TaskContext    []uuid.UUID
 }
 
 // One judgment per episode and judge: a later one of the same judge replaces the earlier one.
@@ -590,6 +788,10 @@ func (q *Queries) UpsertJudgment(ctx context.Context, arg UpsertJudgmentParams) 
 		arg.Flapping,
 		arg.Reason,
 		arg.JudgedAt,
+		arg.Fixable,
+		arg.FixReason,
+		arg.TaskActivation,
+		arg.TaskContext,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

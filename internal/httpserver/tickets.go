@@ -40,6 +40,7 @@ func rateLimited() gen.Problem {
 
 func ticketOfAlert(t ticket.Ticket) gen.Ticket {
 	return gen.Ticket{
+		Automatic: &t.Automatic, Shared: &t.Shared, Refused: &t.Refused, Uncertain: new(t.Number == nil && !t.Refused),
 		Id: t.ID, EpisodeId: t.EpisodeID, TargetId: t.TargetID, Kind: gen.TargetKind(t.Kind), Repository: t.Repository, ProjectName: t.ProjectName,
 		Number: t.Number, Url: t.URL, CreatedAt: t.RequestedAt.UTC(),
 	}

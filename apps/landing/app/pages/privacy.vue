@@ -89,6 +89,10 @@ useLegalHead(
           </p>
         </template>
       </section>
+      <section id="windkraft" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold">{{ t('privacy.tasks') }}</h2>
+        <p>{{ t('privacy.automation') }}</p>
+      </section>
     </div>
     <LegalLocalStorage :locale="locale">
       <p v-for="paragraph in browserStorage[locale]" :key="paragraph">{{ paragraph }}</p>

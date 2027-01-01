@@ -164,6 +164,9 @@ for (const locale of locales) {
     }
     await expect(page.getByText(mail[locale])).toBeVisible()
     await expect(page.locator('section#copies-at-hetzner')).toHaveCount(1)
+    await expect(page.locator('section#windkraft')).toContainText(
+      locale === 'de-DE' ? 'Leserechten' : 'read access',
+    )
     await expect(page.locator('section#copies-at-hetzner')).toContainText(copies[locale])
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)

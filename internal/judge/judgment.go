@@ -38,6 +38,9 @@ const (
 
 // Verdict is what a judge says about an alert.
 type Verdict struct {
+	contextIDs     []uuid.UUID
+	Fixable        *bool
+	FixReason      *string
 	Relevant       bool
 	NeedsPerson    bool
 	AutoResolvable bool
@@ -71,7 +74,7 @@ func ForEpisodes(ctx context.Context, q *sqlcgen.Queries, organizationID uuid.UU
 		j := Judgment{
 			Verdict: Verdict{
 				Relevant: r.Relevant, NeedsPerson: r.NeedsPerson, AutoResolvable: r.AutoResolvable, Flapping: r.Flapping,
-				Reason: r.Reason, Related: r.RelatedAlertIds,
+				Fixable: r.Fixable, FixReason: r.FixReason, Reason: r.Reason, Related: r.RelatedAlertIds,
 			},
 			Kind: KindBuiltin, Name: r.Model, Revision: r.Revision, JudgedAt: r.JudgedAt,
 		}
