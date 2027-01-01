@@ -483,3 +483,72 @@ for (const state of ['resolved', 'stale'] as const) {
     await expect(page.getByRole('button', { name: /Resolve|Acknowledge/ })).toHaveCount(0)
   })
 }
+
+for (const close of ['Escape', 'Back']) {
+  test(close + ' restores an irrelevant row after member navigation', async ({ page, context }) => {
+    await signIn(context)
+    const items = seed(Date.now(), apiOrigin).alerts.slice(1, 3)
+    for (const alert of items)
+      alert.grouping = {
+        external: true,
+        disputed: false,
+        needs_person: false,
+        relevant: false,
+        related_alert_ids: alert.id === id(102) ? [id(103)] : [],
+      }
+    await page.route(
+      (url) => url.pathname.endsWith('/alerts'),
+      (route) => route.fulfill({ json: { items } }),
+    )
+    await page.goto('/en-US?source=' + id(10))
+    await page.getByText('Irrelevant', { exact: false }).first().click()
+    const link = page.getByRole('link', { name: /85 percent full/ })
+    await link.click()
+    await page
+      .getByRole('dialog')
+      .getByRole('link', { name: /node joined/ })
+      .click()
+    await expect(page.getByRole('heading', { name: /node joined/ })).toBeVisible()
+    if (close === 'Back') {
+      await page.goBack()
+      await expect(page.getByRole('heading', { name: /85 percent full/ })).toBeVisible()
+      await page.goBack()
+    } else await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeVisible()
+    await expect(page.getByLabel('Source')).toHaveValue(id(10))
+  })
+
+  test(close + ' restores the loaded history past 1000 alerts', async ({ page, context }) => {
+    await signIn(context)
+    const alert = seed(Date.now(), apiOrigin).alerts[1]!
+    alert.state = 'resolved'
+    await page.route(
+      (url) => url.pathname.endsWith('/alerts') && url.searchParams.get('state') === 'resolved',
+      (route) => {
+        const cursor = Number(new URL(route.request().url()).searchParams.get('cursor'))
+        const items =
+          cursor === 5
+            ? [alert]
+            : Array.from({ length: 200 }, (_, i) => ({
+                ...alert,
+                id: id(2000 + cursor * 200 + i),
+                title: i < 5 ? 'Older disk incident' : 'Older incident',
+                labels: {},
+                started_at: '2025-01-01T00:00:00Z',
+              }))
+        return route.fulfill({ json: { items, next_cursor: cursor === 5 ? undefined : String(cursor + 1) } })
+      },
+    )
+    await page.goto('/en-US?state=resolved&q=Disk')
+    await page.getByRole('button', { name: 'Load more alerts' }).click()
+    const link = page.getByRole('link', { name: /85 percent full/ })
+    await link.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    if (close === 'Back') await page.goBack()
+    else await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+    await expect(page.getByRole('searchbox')).toHaveValue('Disk')
+  })
+}

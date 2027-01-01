@@ -9,12 +9,13 @@ const props = defineProps<{
   members: Alert[]
   now: number
   boardQuery: Record<string, string>
+  pages: number
 }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const position = useBoardPosition()
 function rememberBoard(id: string) {
-  position.value = { id, top: window.scrollY }
+  position.value = { id, top: window.scrollY, pages: props.pages }
 }
 const { dateTime, relative } = useFormat()
 

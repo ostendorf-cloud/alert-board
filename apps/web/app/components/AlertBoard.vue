@@ -29,7 +29,7 @@ const source = computed({
   set: (value: string) => change({ source: value || null }),
 })
 
-const pages = ref(5)
+const pages = ref(useBoardPosition().value.pages)
 const alerts = useAlertsQuery(filters, pages)
 const sorting = useSortingQuery()
 const sources = useSourcesQuery()
@@ -75,6 +75,7 @@ const status = computed<ViewStatus>(() => {
   if (others.includes('error')) return 'error'
   return 'empty'
 })
+if (!('id' in route.params)) useRestoreBoard(status)
 const error = computed(
   () => sorting.error.value ?? alerts.error.value ?? sources.error.value ?? heartbeats.error.value,
 )
@@ -218,6 +219,7 @@ const sourceOptions = computed(() => [
               :alert="row[0]!"
               :now="now"
               :board-query="boardQuery"
+              :pages="pages"
             />
           </ul>
         </component>
