@@ -42,3 +42,15 @@ func TestIncomingRelation(t *testing.T) {
 		t.Error("wrong group")
 	}
 }
+
+func TestAutomaticTaskLink(t *testing.T) {
+	t.Parallel()
+	if !safeTaskURL("https://example.org/tasks/" + uuid.NewString()) {
+		t.Fatal("valid task link")
+	}
+	for _, address := range []string{"https://example.org/v1/pings/sample", "https://example.org/tasks?token=test", "https://example.org/abp_sample", "https://user:sample@example.org", "http://example.org/task", "javascript:call()"} {
+		if safeTaskURL(address) {
+			t.Error("accepted unsafe link")
+		}
+	}
+}

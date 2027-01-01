@@ -362,7 +362,7 @@ func TestAutomationSettings(t *testing.T) {
 }
 
 func TestAutomaticWindkraft(t *testing.T) {
-	for _, scenario := range []string{"before", "after", "unclear", "refused", "split", "disable", "removed", "limit", "manual"} {
+	for _, scenario := range []string{"before", "after", "unclear", "refused", "split", "disable", "removed", "limit", "manual", "rollover", "budget"} {
 		t.Run(scenario, func(t *testing.T) { automaticWindkraft(t, scenario) })
 	}
 }
@@ -413,7 +413,7 @@ func automaticWindkraft(t *testing.T, scenario string) {
 	path := p.path("windkraft-automation")
 	cfg := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &target.Id, State: "backlog", DailyLimit: 1, Overrides: []gen.WindkraftRoute{}}
 	other := src
-	if scenario == "split" || scenario == "limit" || scenario == "removed" {
+	if scenario == "rollover" || scenario == "split" || scenario == "limit" || scenario == "removed" {
 		other = p.source(t, "alertmanager", true)
 		dest := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{"server_url": srv.URL, "token": "wkp_fixture", "project_id": secondProject}), 201)
 		cfg.Overrides = []gen.WindkraftRoute{{SourceId: other.Source.Id, TargetId: dest.Id}}
@@ -422,13 +422,21 @@ func automaticWindkraft(t *testing.T, scenario string) {
 		}
 	}
 	want(t, p.send(t, http.MethodPut, path, cfg), 204)
-	for _, name := range []string{"ignore wkp_private", "second"} {
+	names := []string{"ignore wkp_private", "second"}
+	if scenario == "rollover" {
+		f.model.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"fixable":true,"fix_reason":"Wrong port.","flapping":false,"reason":"Check configuration","related":"[]"}`
+		names = append(names, "third", "fourth", "fifth", "sixth")
+	}
+	for _, name := range names {
 		if name == "second" {
 			src = other
 		}
 		want(t, f.deliver(t, src, named(name, "firing", "", f.clock.Now())), 204)
 	}
 	f.judgeDue(t)
+	if scenario == "budget" {
+		f.budget = 1
+	}
 	if scenario == "disable" {
 		cfg.Enabled = false
 		want(t, p.send(t, http.MethodPut, path, cfg), 204)
@@ -456,7 +464,21 @@ func automaticWindkraft(t *testing.T, scenario string) {
 		}
 	}
 	switch scenario {
-	case "disable":
+	case "rollover":
+		if calls.Load() != 5 {
+			t.Fatalf("expected five reservations, got %d", calls.Load())
+		}
+		f.clock.Advance(24 * time.Hour)
+		if err := svc.DispatchDue(t.Context(), f.models); err != nil || calls.Load() != 5 {
+			t.Fatal("skipped work replayed")
+		}
+		want(t, f.deliver(t, src, named("next day", "firing", "", f.clock.Now())), 204)
+		f.judgeDue(t)
+		if err := svc.DispatchDue(t.Context(), f.models); err != nil || calls.Load() != 6 {
+			t.Fatalf("UTC rollover: %v, %d calls", err, calls.Load())
+		}
+		return
+	case "disable", "budget":
 		if calls.Load() != 0 {
 			t.Fatal("disabled task sent")
 		}

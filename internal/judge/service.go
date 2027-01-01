@@ -91,11 +91,11 @@ func (s *Service) JudgeDue(ctx context.Context) error {
 }
 
 // read collects what the model gets about an alert, and the alerts behind the numbers of the others.
-func (s *Service) read(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) (string, []uuid.UUID, error) {
+func (s *Service) read(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) (string, []uuid.UUID, []uuid.UUID, error) {
 	q := sqlcgen.New(s.o.Pool)
 	a, err := q.GetAlertToJudge(ctx, sqlcgen.GetAlertToJudgeParams{OrganizationID: c.OrganizationID, AlertID: c.AlertID, EpisodeID: c.EpisodeID})
 	if err != nil {
-		return "", nil, fmt.Errorf("read the alert: %w", err)
+		return "", nil, nil, fmt.Errorf("read the alert: %w", err)
 	}
 	in := input{
 		Alert: inputAlert{
@@ -105,11 +105,11 @@ func (s *Service) read(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) 
 		History: []inputEpisode{}, Others: []inputOther{},
 	}
 	if err := json.Unmarshal(a.Labels, &in.Alert.Labels); err != nil {
-		return "", nil, fmt.Errorf("read the labels: %w", err)
+		return "", nil, nil, fmt.Errorf("read the labels: %w", err)
 	}
 	episodes, err := q.ListEpisodes(ctx, sqlcgen.ListEpisodesParams{OrganizationID: c.OrganizationID, AlertID: c.AlertID, MaxRows: historyLength + 1})
 	if err != nil {
-		return "", nil, fmt.Errorf("read the history: %w", err)
+		return "", nil, nil, fmt.Errorf("read the history: %w", err)
 	}
 	for _, e := range episodes {
 		if e.ID != c.EpisodeID && len(in.History) < historyLength {
@@ -118,18 +118,20 @@ func (s *Service) read(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow) 
 	}
 	others, err := q.ListOtherOpenAlerts(ctx, sqlcgen.ListOtherOpenAlertsParams{OrganizationID: c.OrganizationID, AlertID: c.AlertID, MaxRows: maxOthers})
 	if err != nil {
-		return "", nil, fmt.Errorf("read the other alerts: %w", err)
+		return "", nil, nil, fmt.Errorf("read the other alerts: %w", err)
 	}
 	ids := make([]uuid.UUID, len(others))
+	seenEpisodes := make([]uuid.UUID, len(others))
 	for i, o := range others {
 		ids[i] = o.ID
+		seenEpisodes[i] = o.EpisodeID
 		in.Others = append(in.Others, inputOther{Number: i + 1, Title: o.Title, Severity: o.Severity, Source: o.SourceName, StartedAt: o.StartedAt.UTC()})
 	}
 	raw, err := json.Marshal(in)
 	if err != nil {
-		return "", nil, fmt.Errorf("encode the alert: %w", err)
+		return "", nil, nil, fmt.Errorf("encode the alert: %w", err)
 	}
-	return string(raw), ids, nil
+	return string(raw), ids, seenEpisodes, nil
 }
 
 // judge calls the model for one request, outside of a transaction, and applies the result.
@@ -147,7 +149,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	if selected.Activation != *c.ActivationID {
 		return s.apply(ctx, c, "", nil)
 	}
-	user, ids, err := s.read(call, c)
+	user, ids, seenEpisodes, err := s.read(call, c)
 	if err != nil {
 		Warn(ctx, s.o.Logger, c.OrganizationID, "read alert for judgment", err)
 		return s.apply(ctx, c, "", nil)
@@ -170,7 +172,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 		if v, err := parse(resp.Answer, ids); err != nil {
 			result = ResultInvalid
 		} else {
-			v.contextIDs = ids
+			v.contextIDs = seenEpisodes
 			verdict = &v
 		}
 	}

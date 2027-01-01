@@ -130,7 +130,7 @@ LEFT JOIN heartbeats h ON h.id = a.heartbeat_id AND h.organization_id = a.organi
 WHERE a.organization_id = @organization_id AND a.id = @alert_id;
 
 -- name: ListOtherOpenAlerts :many
-SELECT a.id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
+SELECT a.id, e.id AS episode_id, a.title, a.severity, coalesce(s.name, h.name)::text AS source_name, e.started_at
 FROM alerts a
 JOIN alert_episodes e ON e.organization_id = a.organization_id AND e.alert_id = a.id AND e.ended_at IS NULL
 LEFT JOIN sources s ON s.id = a.source_id AND s.organization_id = a.organization_id
@@ -165,7 +165,7 @@ SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_
     coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
         JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id
         WHERE r.judgment_id = j.id AND r.organization_id = j.organization_id
-        AND other.ended_at IS NULL AND other.started_at <= j.judged_at),'{}')::uuid[] AS related,
+        AND other.ended_at IS NULL AND other.id = ANY(j.task_context)),'{}')::uuid[] AS related,
     coalesce(cardinality(j.task_context),0)::integer AS context_size
 FROM judgments j
 JOIN alerts a ON a.organization_id=j.organization_id AND a.id=j.alert_id
@@ -175,6 +175,8 @@ JOIN organizations o ON o.id=a.organization_id
 WHERE j.organization_id = @organization_id AND j.api_token_id IS NULL AND j.fixable AND j.relevant
     AND j.revision=a.revision AND e.ended_at IS NULL AND a.state='open' AND NOT s.route_blocked
     AND s.deleted_at IS NULL AND o.task_enabled AND j.task_activation=sqlc.arg(activation)::uuid
+    AND (j.task_pending OR EXISTS (SELECT FROM tickets t
+        WHERE t.organization_id = a.organization_id AND t.alert_id = a.id AND t.project_name IS NOT NULL))
 ORDER BY a.id FOR NO KEY UPDATE OF a;
 
 -- name: TaskHistory :many
