@@ -164,6 +164,17 @@ for (const locale of locales) {
     }
     await expect(page.getByText(mail[locale])).toBeVisible()
     await expect(page.locator('section#copies-at-hetzner')).toHaveCount(1)
+    const telegram = page.locator('section#telegram')
+    await expect(telegram).toContainText(
+      locale === 'de-DE'
+        ? 'Wenn zu einem Alert eine Begründung der Einschätzung gespeichert ist, kann sie in der Nachricht und im Eintrag zu diesem Alert in der täglichen Übersicht stehen.'
+        : 'When a stored judgment reason is available, we may include it in the alert message and in that alert’s entry in the daily summary.',
+    )
+    await expect(telegram).toContainText(
+      locale === 'de-DE'
+        ? 'Die Begründung kann Angaben aus dem Alert wiedergeben, etwa seine Beschreibung oder Labels.'
+        : 'The reason may repeat information from the alert, such as its description or labels.',
+    )
     await expect(page.locator('section#windkraft')).toContainText(
       locale === 'de-DE' ? 'Leserechten' : 'read access',
     )

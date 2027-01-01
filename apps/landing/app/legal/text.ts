@@ -72,7 +72,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'telegram',
       title: 'Nachrichten über Telegram',
       paragraphs: [
-        'Nur wenn ein Telegram-Kanal eingerichtet ist, gehen Daten an Telegram. Eine Nachricht zu einem Alert enthält seinen Zustand, den Schweregrad, den Titel, die Quelle, die Zeitpunkte und einen Link in die App. Die tägliche Übersicht enthält Anzahlen und höchstens 15 Alerts mit Titel, Schweregrad, Quelle und Zustand. Empfänger ist Telegram. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
+        'Nur wenn ein Telegram-Kanal eingerichtet ist, gehen Daten an Telegram. Eine Nachricht zu einem Alert enthält seinen Zustand, den Schweregrad, den Titel, die Quelle, die Zeitpunkte und einen Link in die App. Die tägliche Übersicht enthält Anzahlen und höchstens 15 Alerts mit Titel, Schweregrad, Quelle und Zustand. Wenn zu einem Alert eine Begründung der Einschätzung gespeichert ist, kann sie in der Nachricht und im Eintrag zu diesem Alert in der täglichen Übersicht stehen. Die Begründung kann Angaben aus dem Alert wiedergeben, etwa seine Beschreibung oder Labels. Empfänger ist Telegram. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
     {
@@ -175,7 +175,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'telegram',
       title: 'Messages through Telegram',
       paragraphs: [
-        'Data goes to Telegram only if a Telegram channel is set up. A message about an alert holds its state, severity, title, source, times and a link into the app. The daily summary holds counts and up to 15 alerts with title, severity, source and state. The recipient is Telegram. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
+        'Data goes to Telegram only if a Telegram channel is set up. A message about an alert holds its state, severity, title, source, times and a link into the app. The daily summary holds counts and up to 15 alerts with title, severity, source and state. When a stored judgment reason is available, we may include it in the alert message and in that alert’s entry in the daily summary. The reason may repeat information from the alert, such as its description or labels. The recipient is Telegram. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
       ],
     },
     {

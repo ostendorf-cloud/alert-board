@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -878,21 +877,12 @@ type groupKey struct {
 }
 
 func groupingFacts(rows []sqlcgen.CurrentJudgmentsRow) map[groupKey]*gen.AlertGrouping {
-	out := make(map[groupKey]*gen.AlertGrouping)
+	out := make(map[groupKey]*gen.AlertGrouping, len(rows))
 	for _, r := range rows {
-		key := groupKey{r.EpisodeID, r.Revision}
-		g := out[key]
-		if g == nil {
-			out[key] = &gen.AlertGrouping{External: r.External, Relevant: r.Relevant, NeedsPerson: r.NeedsPerson, RelatedAlertIds: append([]uuid.UUID{}, r.RelatedAlertIds...)}
-			continue
+		out[groupKey{r.EpisodeID, r.Revision}] = &gen.AlertGrouping{
+			External: r.External, Relevant: r.Relevant, NeedsPerson: r.NeedsPerson,
+			Disputed: r.Disputed, RelatedAlertIds: append([]uuid.UUID{}, r.RelatedAlertIds...),
 		}
-		if g.NeedsPerson != r.NeedsPerson || g.Relevant != r.Relevant || !slices.Equal(g.RelatedAlertIds, r.RelatedAlertIds) {
-			g.Disputed = true
-			g.RelatedAlertIds = []uuid.UUID{}
-		}
-		g.NeedsPerson = g.NeedsPerson || r.NeedsPerson
-		g.Relevant = g.Relevant || r.Relevant
-		g.External = g.External || r.External
 	}
 	return out
 }
