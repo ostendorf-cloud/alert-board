@@ -362,6 +362,12 @@ func TestAutomationSettings(t *testing.T) {
 }
 
 func TestAutomaticWindkraft(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		t.Run(fmt.Sprintf("messagesFirst=%t", first), func(t *testing.T) { automaticWindkraft(t, first) })
+	}
+}
+
+func automaticWindkraft(t *testing.T, first bool) {
 	t.Parallel()
 	f := newSortingFixture(t)
 	project := uuid.New()
@@ -400,6 +406,9 @@ func TestAutomaticWindkraft(t *testing.T) {
 		want(t, f.deliver(t, src, named(name, "firing", "", f.clock.Now())), 204)
 	}
 	f.judgeDue(t)
+	if first {
+		f.sendDue(t)
+	}
 	svc := ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, Windkraft: windkraft.New(f.windkraft), Now: f.clock.Now, AppURL: appURL, Logger: f.logger})
 	errs := make(chan error, 2)
 	for range 2 {
@@ -421,5 +430,16 @@ func TestAutomaticWindkraft(t *testing.T) {
 	}
 	if got := decode[gen.WindkraftAutomation](t, p.send(t, http.MethodGet, path, nil), 200); got.LimitReached == nil || !*got.LimitReached {
 		t.Error("limit missing")
+	}
+
+	f.sendDue(t)
+	f.sendDue(t)
+	messages := f.telegram.sent()
+	text := strings.Join(messages, "\n")
+	if strings.Count(text, "Windkraft #42") != 2 || strings.Count(text, "daily limit") != 1 {
+		t.Errorf("unexpected references or limit notice in %d messages", len(messages))
+	}
+	if !strings.Contains(f.log.String(), "windkraft task confirmed") || strings.Contains(f.log.String(), "wkp_private") {
+		t.Error("missing or unsafe audit")
 	}
 }

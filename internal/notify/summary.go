@@ -127,6 +127,9 @@ func summaryText(c summary.Counts, episodes []summary.Episode, language, appURL 
 		line := fmt.Sprintf("\n<b>%s</b> %s\n%s, %s\n", html.EscapeString(severity[e.Severity]),
 			html.EscapeString(oneLine(e.Title, maxSummaryTitle)), html.EscapeString(oneLine(e.SourceName, maxSummaryTitle)),
 			html.EscapeString(w.ending(e)))
+		if e.TaskReference != "" {
+			line += e.TaskReference + "\n"
+		}
 		if length(line) > room {
 			break
 		}

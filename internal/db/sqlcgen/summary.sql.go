@@ -351,7 +351,7 @@ WITH period AS (
     SELECT n.episode_id FROM notifications n
     WHERE n.organization_id = $3 AND n.summary_message_id = $1::uuid
 )
-SELECT coalesce((SELECT j.reason FROM judgments j
+SELECT e.id AS episode_id, a.id AS alert_id, coalesce((SELECT j.reason FROM judgments j
     WHERE j.organization_id = e.organization_id AND j.episode_id = e.id
     ORDER BY j.judged_at DESC, j.id DESC LIMIT 1), '')::text AS reason,
     coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
@@ -377,6 +377,8 @@ type ListUnsentEpisodesParams struct {
 }
 
 type ListUnsentEpisodesRow struct {
+	EpisodeID  uuid.UUID
+	AlertID    uuid.UUID
 	Reason     string
 	Title      string
 	Severity   string
@@ -405,6 +407,8 @@ func (q *Queries) ListUnsentEpisodes(ctx context.Context, arg ListUnsentEpisodes
 	for rows.Next() {
 		var i ListUnsentEpisodesRow
 		if err := rows.Scan(
+			&i.EpisodeID,
+			&i.AlertID,
 			&i.Reason,
 			&i.Title,
 			&i.Severity,

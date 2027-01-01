@@ -139,3 +139,49 @@ WHERE e.organization_id = n.organization_id AND e.id = n.episode_id
 UPDATE notifications SET state = @state::text, tries = @tries, next_try_at = @next_try_at, last_error = @last_error, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id
     AND (@state::text = 'sent' OR (state = 'pending' AND claim = @claim));
+
+-- name: TaskReference :one
+SELECT root.number, root.url
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = @organization_id AND t.alert_id = @alert_id
+    AND t.project_name IS NOT NULL AND root.number IS NOT NULL
+ORDER BY t.requested_at DESC,t.id DESC LIMIT 1;
+
+-- name: NamedTask :exec
+INSERT INTO windkraft_notices(organization_id,channel_id,episode_id,kind,state,next_try_at)
+VALUES (@organization_id,@channel_id,@episode_id,'task','sent',now())
+ON CONFLICT (organization_id,channel_id,episode_id) WHERE kind='task'
+DO UPDATE SET state='sent',updated_at=now();
+
+-- name: QueueTaskReferences :exec
+-- A confirmation can arrive while a channel is sending. Check after both commits.
+INSERT INTO windkraft_notices(organization_id,channel_id,episode_id,kind,next_try_at)
+SELECT DISTINCT n.organization_id,n.channel_id,n.episode_id,'task',@now::timestamptz
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+JOIN notifications n ON n.organization_id=t.organization_id AND n.episode_id=t.episode_id
+LEFT JOIN summary_messages sm ON sm.organization_id=n.organization_id AND sm.id=n.summary_message_id
+WHERE t.organization_id = @organization_id AND t.project_name IS NOT NULL AND root.number IS NOT NULL
+    AND (n.state='sent' OR sm.state='sent')
+    AND (t.episode_id=sqlc.narg(episode_id)::uuid OR root.id=sqlc.narg(sender)::uuid)
+ON CONFLICT DO NOTHING;
+
+-- name: ClaimNotices :many
+UPDATE windkraft_notices SET next_try_at = @lease_until,updated_at=now()
+WHERE id IN (SELECT w.id FROM windkraft_notices w WHERE w.state='pending' AND w.next_try_at <= @now
+ORDER BY w.next_try_at,w.id LIMIT @max_rows FOR UPDATE SKIP LOCKED)
+RETURNING id,organization_id,channel_id,kind,episode_id,tries;
+
+-- name: NoticeAlert :one
+SELECT a.id FROM alerts a
+JOIN alert_episodes e ON e.organization_id=a.organization_id AND e.alert_id=a.id
+JOIN sources s ON s.organization_id=a.organization_id AND s.id=a.source_id
+JOIN windkraft_notices w ON w.organization_id=e.organization_id AND w.episode_id=e.id
+WHERE w.organization_id = @organization_id AND w.id = @id AND w.state='pending'
+    AND e.acknowledged_at IS NULL AND (a.silenced_until IS NULL OR a.silenced_until <= @now::timestamptz)
+    AND s.notify AND s.deleted_at IS NULL;
+
+-- name: FinishNotice :exec
+UPDATE windkraft_notices SET state = @state, tries = @tries, next_try_at = @next_try_at,updated_at=now()
+WHERE organization_id = @organization_id AND id = @id AND state='pending';

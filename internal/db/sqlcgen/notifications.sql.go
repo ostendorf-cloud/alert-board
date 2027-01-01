@@ -10,6 +10,55 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimNotices = `-- name: ClaimNotices :many
+UPDATE windkraft_notices SET next_try_at = $1,updated_at=now()
+WHERE id IN (SELECT w.id FROM windkraft_notices w WHERE w.state='pending' AND w.next_try_at <= $2
+ORDER BY w.next_try_at,w.id LIMIT $3 FOR UPDATE SKIP LOCKED)
+RETURNING id,organization_id,channel_id,kind,episode_id,tries
+`
+
+type ClaimNoticesParams struct {
+	LeaseUntil time.Time
+	Now        time.Time
+	MaxRows    int32
+}
+
+type ClaimNoticesRow struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	Kind           string
+	EpisodeID      *uuid.UUID
+	Tries          int32
+}
+
+func (q *Queries) ClaimNotices(ctx context.Context, arg ClaimNoticesParams) ([]ClaimNoticesRow, error) {
+	rows, err := q.db.Query(ctx, claimNotices, arg.LeaseUntil, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimNoticesRow{}
+	for rows.Next() {
+		var i ClaimNoticesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.ChannelID,
+			&i.Kind,
+			&i.EpisodeID,
+			&i.Tries,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimNotifications = `-- name: ClaimNotifications :many
 UPDATE notifications SET next_try_at = $1, claim = claim + 1, updated_at = now()
 WHERE id IN (
@@ -143,6 +192,30 @@ func (q *Queries) FindChannelByName(ctx context.Context, arg FindChannelByNamePa
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const finishNotice = `-- name: FinishNotice :exec
+UPDATE windkraft_notices SET state = $1, tries = $2, next_try_at = $3,updated_at=now()
+WHERE organization_id = $4 AND id = $5 AND state='pending'
+`
+
+type FinishNoticeParams struct {
+	State          string
+	Tries          int32
+	NextTryAt      time.Time
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) FinishNotice(ctx context.Context, arg FinishNoticeParams) error {
+	_, err := q.db.Exec(ctx, finishNotice,
+		arg.State,
+		arg.Tries,
+		arg.NextTryAt,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	return err
 }
 
 const forgetSilence = `-- name: ForgetSilence :exec
@@ -454,6 +527,78 @@ func (q *Queries) MarkNotification(ctx context.Context, arg MarkNotificationPara
 	return err
 }
 
+const namedTask = `-- name: NamedTask :exec
+INSERT INTO windkraft_notices(organization_id,channel_id,episode_id,kind,state,next_try_at)
+VALUES ($1,$2,$3,'task','sent',now())
+ON CONFLICT (organization_id,channel_id,episode_id) WHERE kind='task'
+DO UPDATE SET state='sent',updated_at=now()
+`
+
+type NamedTaskParams struct {
+	OrganizationID uuid.UUID
+	ChannelID      uuid.UUID
+	EpisodeID      *uuid.UUID
+}
+
+func (q *Queries) NamedTask(ctx context.Context, arg NamedTaskParams) error {
+	_, err := q.db.Exec(ctx, namedTask, arg.OrganizationID, arg.ChannelID, arg.EpisodeID)
+	return err
+}
+
+const noticeAlert = `-- name: NoticeAlert :one
+SELECT a.id FROM alerts a
+JOIN alert_episodes e ON e.organization_id=a.organization_id AND e.alert_id=a.id
+JOIN sources s ON s.organization_id=a.organization_id AND s.id=a.source_id
+JOIN windkraft_notices w ON w.organization_id=e.organization_id AND w.episode_id=e.id
+WHERE w.organization_id = $1 AND w.id = $2 AND w.state='pending'
+    AND e.acknowledged_at IS NULL AND (a.silenced_until IS NULL OR a.silenced_until <= $3::timestamptz)
+    AND s.notify AND s.deleted_at IS NULL
+`
+
+type NoticeAlertParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+	Now            time.Time
+}
+
+func (q *Queries) NoticeAlert(ctx context.Context, arg NoticeAlertParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, noticeAlert, arg.OrganizationID, arg.ID, arg.Now)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const queueTaskReferences = `-- name: QueueTaskReferences :exec
+INSERT INTO windkraft_notices(organization_id,channel_id,episode_id,kind,next_try_at)
+SELECT DISTINCT n.organization_id,n.channel_id,n.episode_id,'task',$1::timestamptz
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+JOIN notifications n ON n.organization_id=t.organization_id AND n.episode_id=t.episode_id
+LEFT JOIN summary_messages sm ON sm.organization_id=n.organization_id AND sm.id=n.summary_message_id
+WHERE t.organization_id = $2 AND t.project_name IS NOT NULL AND root.number IS NOT NULL
+    AND (n.state='sent' OR sm.state='sent')
+    AND (t.episode_id=$3::uuid OR root.id=$4::uuid)
+ON CONFLICT DO NOTHING
+`
+
+type QueueTaskReferencesParams struct {
+	Now            time.Time
+	OrganizationID uuid.UUID
+	EpisodeID      *uuid.UUID
+	Sender         *uuid.UUID
+}
+
+// A confirmation can arrive while a channel is sending. Check after both commits.
+func (q *Queries) QueueTaskReferences(ctx context.Context, arg QueueTaskReferencesParams) error {
+	_, err := q.db.Exec(ctx, queueTaskReferences,
+		arg.Now,
+		arg.OrganizationID,
+		arg.EpisodeID,
+		arg.Sender,
+	)
+	return err
+}
+
 const releaseNotifications = `-- name: ReleaseNotifications :exec
 UPDATE notifications n SET state = 'pending', silenced = false, tries = 0, last_error = '',
     claim = n.claim + 1,
@@ -500,6 +645,32 @@ type SkipNotificationsParams struct {
 func (q *Queries) SkipNotifications(ctx context.Context, arg SkipNotificationsParams) error {
 	_, err := q.db.Exec(ctx, skipNotifications, arg.OrganizationID, arg.ChannelID, arg.EpisodeID)
 	return err
+}
+
+const taskReference = `-- name: TaskReference :one
+SELECT root.number, root.url
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = $1 AND t.alert_id = $2
+    AND t.project_name IS NOT NULL AND root.number IS NOT NULL
+ORDER BY t.requested_at DESC,t.id DESC LIMIT 1
+`
+
+type TaskReferenceParams struct {
+	OrganizationID uuid.UUID
+	AlertID        uuid.UUID
+}
+
+type TaskReferenceRow struct {
+	Number *int64
+	Url    *string
+}
+
+func (q *Queries) TaskReference(ctx context.Context, arg TaskReferenceParams) (TaskReferenceRow, error) {
+	row := q.db.QueryRow(ctx, taskReference, arg.OrganizationID, arg.AlertID)
+	var i TaskReferenceRow
+	err := row.Scan(&i.Number, &i.Url)
+	return i, err
 }
 
 const updateChannel = `-- name: UpdateChannel :one

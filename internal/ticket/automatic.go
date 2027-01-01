@@ -27,6 +27,7 @@ type dispatch struct {
 	members []candidate
 	sender  uuid.UUID
 	state   string
+	reused  *uuid.UUID
 }
 
 // DispatchDue commits each claim before contacting the project.
@@ -70,6 +71,11 @@ func (s *Service) DispatchDue(ctx context.Context, models *judge.Models) error {
 		})
 		if err != nil {
 			return fmt.Errorf("reserve automatic task: %w", err)
+		}
+		if d.reused != nil {
+			if err := sqlcgen.New(s.o.Pool).QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: org, Sender: d.reused, Now: s.o.Now()}); err != nil {
+				return err
+			}
 		}
 		if d.sender != uuid.Nil {
 			if err := s.dispatch(ctx, d); err != nil {
@@ -135,6 +141,7 @@ func (s *Service) reserve(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID
 		return nil
 	}
 	now := s.o.Now().UTC()
+	d.reused = sender
 	var reservation *time.Time
 	if sender == nil {
 		count, err := s.Reservations(ctx, q, org)
@@ -183,7 +190,7 @@ func (s *Service) dispatch(ctx context.Context, d dispatch) error {
 	for _, m := range d.members {
 		s.o.Logger.InfoContext(ctx, "windkraft task confirmed", "actor", "alert-board", "organization_id", org, "alert_id", m.AlertID, "episode_id", m.EpisodeID, "target_id", d.target.ID, "task_number", result.number)
 	}
-	return nil
+	return q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: org, Sender: &d.sender, Now: s.o.Now()})
 }
 
 var sensitive = regexp.MustCompile(`(?i)(?:https?://|/v1/pings/|wkp_|gh[pousr]_|github_pat_|sk-|[0-9]{6,}:)[^\s]+|(?:bearer|password|secret|token|api[_-]?key)\s*[:= ]+\s*\S+|[a-z0-9_=-]{24,}`)

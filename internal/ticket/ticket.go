@@ -441,6 +441,11 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 		return Ticket{}, fmt.Errorf("save the ticket: %w", err)
 	}
 	s.publish(ctx, organizationID)
+	if target.Kind == KindWindkraft {
+		if err := q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: organizationID, Sender: &row.ID, Now: s.o.Now()}); err != nil {
+			return Ticket{}, err
+		}
+	}
 	return ticketOf(row, target.Kind), nil
 }
 
