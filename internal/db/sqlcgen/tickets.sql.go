@@ -11,12 +11,12 @@ import (
 )
 
 const claimTicket = `-- name: ClaimTicket :one
-INSERT INTO tickets (id, organization_id, alert_id, episode_id, target_id, repository, requested_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO tickets (id, organization_id, alert_id, episode_id, target_id, repository, project_name, requested_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (episode_id, target_id) DO UPDATE
-SET repository = excluded.repository, requested_at = excluded.requested_at, updated_at = now()
-WHERE tickets.url IS NULL AND tickets.requested_at < $8::timestamptz
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at
+SET repository = excluded.repository, project_name = excluded.project_name, requested_at = excluded.requested_at, updated_at = now()
+WHERE tickets.number IS NULL AND tickets.requested_at < $9::timestamptz
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name
 `
 
 type ClaimTicketParams struct {
@@ -25,12 +25,13 @@ type ClaimTicketParams struct {
 	AlertID        uuid.UUID
 	EpisodeID      uuid.UUID
 	TargetID       uuid.UUID
-	Repository     string
+	Repository     *string
+	ProjectName    *string
 	RequestedAt    time.Time
 	RetryBefore    time.Time
 }
 
-// One ticket per episode and target. A row is claimed again only while it has no url and the claim
+// One ticket per episode and target. A row is claimed again only while it has no number and the claim
 // before it is older than retry_before. No row means that it exists or is being created.
 func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticket, error) {
 	row := q.db.QueryRow(ctx, claimTicket,
@@ -40,6 +41,7 @@ func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticke
 		arg.EpisodeID,
 		arg.TargetID,
 		arg.Repository,
+		arg.ProjectName,
 		arg.RequestedAt,
 		arg.RetryBefore,
 	)
@@ -56,6 +58,7 @@ func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticke
 		&i.RequestedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectName,
 	)
 	return i, err
 }
@@ -63,13 +66,13 @@ func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticke
 const confirmTicket = `-- name: ConfirmTicket :one
 UPDATE tickets SET repository = $1, number = $2::bigint, url = $3::text, updated_at = now()
 WHERE organization_id = $4 AND id = $5
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name
 `
 
 type ConfirmTicketParams struct {
-	Repository     string
+	Repository     *string
 	Number         int64
-	Url            string
+	Url            *string
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
@@ -95,12 +98,13 @@ func (q *Queries) ConfirmTicket(ctx context.Context, arg ConfirmTicketParams) (T
 		&i.RequestedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProjectName,
 	)
 	return i, err
 }
 
 const deleteTarget = `-- name: DeleteTarget :execrows
-UPDATE targets SET deleted_at = $1, updated_at = now()
+UPDATE targets SET deleted_at = $1, token = NULL, key_id = NULL, updated_at = now()
 WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
 `
 
@@ -119,7 +123,7 @@ func (q *Queries) DeleteTarget(ctx context.Context, arg DeleteTargetParams) (int
 }
 
 const getTarget = `-- name: GetTarget :one
-SELECT id, organization_id, kind, repository, repository_id, installation_id, deleted_at, created_at, updated_at FROM targets
+SELECT id, organization_id, kind, repository, repository_id, installation_id, deleted_at, created_at, updated_at, server_url, project_id, project_name, token, key_id FROM targets
 WHERE organization_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
@@ -141,12 +145,17 @@ func (q *Queries) GetTarget(ctx context.Context, arg GetTargetParams) (Target, e
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ServerUrl,
+		&i.ProjectID,
+		&i.ProjectName,
+		&i.Token,
+		&i.KeyID,
 	)
 	return i, err
 }
 
 const listTargets = `-- name: ListTargets :many
-SELECT id, organization_id, kind, repository, repository_id, installation_id, deleted_at, created_at, updated_at FROM targets
+SELECT id, kind, repository, server_url, project_id, project_name, created_at FROM targets
 WHERE organization_id = $1 AND deleted_at IS NULL AND id > $2
 ORDER BY id LIMIT $3
 `
@@ -157,25 +166,33 @@ type ListTargetsParams struct {
 	MaxRows        int32
 }
 
-func (q *Queries) ListTargets(ctx context.Context, arg ListTargetsParams) ([]Target, error) {
+type ListTargetsRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Repository  *string
+	ServerUrl   *string
+	ProjectID   *uuid.UUID
+	ProjectName *string
+	CreatedAt   time.Time
+}
+
+func (q *Queries) ListTargets(ctx context.Context, arg ListTargetsParams) ([]ListTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listTargets, arg.OrganizationID, arg.After, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Target{}
+	items := []ListTargetsRow{}
 	for rows.Next() {
-		var i Target
+		var i ListTargetsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.OrganizationID,
 			&i.Kind,
 			&i.Repository,
-			&i.RepositoryID,
-			&i.InstallationID,
-			&i.DeletedAt,
+			&i.ServerUrl,
+			&i.ProjectID,
+			&i.ProjectName,
 			&i.CreatedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -188,7 +205,7 @@ func (q *Queries) ListTargets(ctx context.Context, arg ListTargetsParams) ([]Tar
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, g.kind FROM tickets t
+SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, t.project_name, g.kind FROM tickets t
 JOIN targets g ON g.id = t.target_id AND g.organization_id = t.organization_id
 WHERE t.organization_id = $1 AND t.alert_id = $2
 ORDER BY t.requested_at DESC, t.id DESC LIMIT $3
@@ -226,6 +243,7 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 			&i.Ticket.RequestedAt,
 			&i.Ticket.CreatedAt,
 			&i.Ticket.UpdatedAt,
+			&i.Ticket.ProjectName,
 			&i.Kind,
 		); err != nil {
 			return nil, err
@@ -240,7 +258,7 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 
 const releaseTicket = `-- name: ReleaseTicket :exec
 DELETE FROM tickets
-WHERE organization_id = $1 AND id = $2 AND requested_at = $3 AND url IS NULL
+WHERE organization_id = $1 AND id = $2 AND requested_at = $3 AND number IS NULL
 `
 
 type ReleaseTicketParams struct {
@@ -261,7 +279,7 @@ WHERE organization_id = $2 AND id = $3 AND repository <> $1
 `
 
 type RenameTargetParams struct {
-	Repository     string
+	Repository     *string
 	OrganizationID uuid.UUID
 	ID             uuid.UUID
 }
@@ -282,9 +300,9 @@ SET repository = excluded.repository, installation_id = excluded.installation_id
 type UpsertTargetParams struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
-	Repository     string
-	RepositoryID   int64
-	InstallationID int64
+	Repository     *string
+	RepositoryID   *int64
+	InstallationID *int64
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -298,4 +316,43 @@ func (q *Queries) UpsertTarget(ctx context.Context, arg UpsertTargetParams) erro
 		arg.InstallationID,
 	)
 	return err
+}
+
+const upsertWindkraftTarget = `-- name: UpsertWindkraftTarget :one
+INSERT INTO targets (id, organization_id, kind, server_url, project_id, project_name, token, key_id)
+VALUES ($1, $2, 'windkraft', $3, $4, $5, $6, $7)
+ON CONFLICT (organization_id, server_url, project_id) DO UPDATE
+SET project_name = excluded.project_name, token = excluded.token, key_id = excluded.key_id,
+    deleted_at = NULL, updated_at = now()
+RETURNING id, created_at
+`
+
+type UpsertWindkraftTargetParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ServerUrl      *string
+	ProjectID      *uuid.UUID
+	ProjectName    *string
+	Token          []byte
+	KeyID          *string
+}
+
+type UpsertWindkraftTargetRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+func (q *Queries) UpsertWindkraftTarget(ctx context.Context, arg UpsertWindkraftTargetParams) (UpsertWindkraftTargetRow, error) {
+	row := q.db.QueryRow(ctx, upsertWindkraftTarget,
+		arg.ID,
+		arg.OrganizationID,
+		arg.ServerUrl,
+		arg.ProjectID,
+		arg.ProjectName,
+		arg.Token,
+		arg.KeyID,
+	)
+	var i UpsertWindkraftTargetRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
 }

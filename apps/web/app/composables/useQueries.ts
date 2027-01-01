@@ -138,7 +138,12 @@ export function useTargetsQuery() {
         installUrl = page.github_install_url ?? null
         return page
       })
-      return { items, installUrl: installUrl as string | null }
+      return {
+        items,
+        projects: items.filter((item) => item.kind === 'windkraft'),
+        repositories: items.filter((item) => item.kind === 'github'),
+        installUrl: installUrl as string | null,
+      }
     },
   })
 }

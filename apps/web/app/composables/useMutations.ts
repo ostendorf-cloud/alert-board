@@ -195,6 +195,26 @@ export function useMutations() {
       ),
   })
 
+  // Keep the token out of the mutation cache.
+  async function windkraftProjects(input: Schemas['WindkraftCredentials']) {
+    return body(
+      await $api.POST('/v1/organizations/{organization_id}/targets/windkraft/projects', {
+        params: { path: path() },
+        body: input,
+      }),
+    )
+  }
+
+  async function addWindkraftTarget(input: Schemas['WindkraftTargetCreate']) {
+    body(
+      await $api.POST('/v1/organizations/{organization_id}/targets/windkraft', {
+        params: { path: path() },
+        body: input,
+      }),
+    )
+    refresh('targets')
+  }
+
   const deleteTarget = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/v1/organizations/{organization_id}/targets/{target_id}', {
@@ -254,6 +274,8 @@ export function useMutations() {
     deleteChannel,
     testChannel,
     addGitHubTarget,
+    windkraftProjects,
+    addWindkraftTarget,
     deleteTarget,
     createTicket,
     createToken,

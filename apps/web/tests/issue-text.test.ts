@@ -97,6 +97,7 @@ describe('the text of an issue', () => {
 
   it('cuts the title and the text to what the API takes', () => {
     expect(issueTitle(`${'a'.repeat(255)}😀😀`)).toBe(`${'a'.repeat(255)}😀`)
+    expect(issueTitle('😀'.repeat(201), 200)).toBe('😀'.repeat(200))
     expect(issueTitle('two\nlines')).toBe('two lines')
     expect(Array.from(issueTitle('a'.repeat(400)))).toHaveLength(maxIssueTitle)
     const long = build({ description: 'd'.repeat(80_000), labels: { a: 'l'.repeat(80_000) } })
@@ -134,6 +135,7 @@ describe('the repositories that are offered', () => {
   })
 
   it('tries only an unconfirmed ticket again', () => {
+    expect(canRetry({ ...ticket, url: undefined }, now)).toBe(false)
     expect(canRetry(ticket, now)).toBe(false)
     expect(canRetry(unconfirmed, now)).toBe(true)
   })

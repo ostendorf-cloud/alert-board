@@ -210,7 +210,7 @@ func TestAddRepository(t *testing.T) {
 	if got := p.add(t, "example/tools", "grace"); got != issuesPage+"added=1" {
 		t.Errorf("admin: %q", got)
 	}
-	if got := p.targets(t); len(got) != 2 || got[0].Repository != "example/shop" {
+	if got := p.targets(t); len(got) != 2 || *got[0].Repository != "example/shop" {
 		t.Fatalf("targets = %+v", got)
 	}
 	for _, leak := range []string{q.Get("state"), "code-ada", "user-ada", "ghs_"} {
@@ -329,8 +329,18 @@ func TestCreateIssue(t *testing.T) {
 	t.Parallel()
 	f, p, source, alert, target := boardWithAlert(t)
 
+	rec := p.send(t, http.MethodPost, p.path("alerts", alert.String(), "tickets"),
+		map[string]any{"target_id": target, "title": "Title", "body": "Text", "state": nil})
+	want(t, rec, http.StatusBadRequest)
+	if detail := decodeProblem(t, rec).Detail; detail == nil || !strings.Contains(*detail, "Omit state for GitHub.") {
+		t.Fatal("missing explanation for refusing null state")
+	}
+	if len(f.github.created()) != 0 {
+		t.Fatal("sent a GitHub issue with null state")
+	}
+
 	got := decode[gen.Ticket](t, p.createIssue(t, alert, target), http.StatusCreated)
-	if got.Url == nil || *got.Url != "https://github.com/example/shop/issues/1" || *got.Number != 1 || got.Repository != "example/shop" {
+	if got.Url == nil || *got.Url != "https://github.com/example/shop/issues/1" || *got.Number != 1 || *got.Repository != "example/shop" {
 		t.Fatalf("ticket = %+v", got)
 	}
 	if sent := f.github.created(); len(sent) != 1 || !strings.Contains(sent[0], "An edited title") || !strings.Contains(sent[0], "The edited text.") {
@@ -360,6 +370,7 @@ func TestCreateIssue(t *testing.T) {
 	for _, body := range []map[string]any{
 		{"target_id": target, "title": " ", "body": ""},
 		{"target_id": target, "title": strings.Repeat("a", 257), "body": ""},
+		{"target_id": target, "title": "a", "body": "", "state": "new"},
 		{"target_id": target, "title": "a", "body": strings.Repeat("a", 60001)},
 	} {
 		want(t, p.send(t, http.MethodPost, p.path("alerts", alert.String(), "tickets"), body), http.StatusBadRequest)
@@ -386,10 +397,10 @@ func TestCreateIssueRefusedByGitHub(t *testing.T) {
 		reason gen.ProblemReason
 		detail string
 	}{
-		http.StatusForbidden:           {gen.NotPermitted, "may not create issues"},
-		http.StatusNotFound:            {gen.RepositoryUnavailable, "not available"},
-		http.StatusGone:                {gen.IssuesOff, "switched off"},
-		http.StatusUnprocessableEntity: {gen.Refused, "did not accept"},
+		http.StatusForbidden:           {gen.ProblemReasonNotPermitted, "may not create issues"},
+		http.StatusNotFound:            {gen.ProblemReasonRepositoryUnavailable, "not available"},
+		http.StatusGone:                {gen.ProblemReasonIssuesOff, "switched off"},
+		http.StatusUnprocessableEntity: {gen.ProblemReasonRefused, "did not accept"},
 	} {
 		f.github.set(func(s *githubStub) { s.issueStatus = status })
 		rec := p.createIssue(t, alert, target)
@@ -456,7 +467,7 @@ func TestCreateIssueWithoutAClearAnswer(t *testing.T) {
 			f.github.set(change)
 			rec := p.createIssue(t, alert, target)
 			want(t, rec, http.StatusBadGateway)
-			if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != gen.Unclear {
+			if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != gen.ProblemReasonUnclear {
 				t.Errorf("answer = %s", rec.Body)
 			}
 			got := p.alert(t, alert).Tickets
@@ -480,10 +491,10 @@ func TestCreateIssueInARenamedRepository(t *testing.T) {
 	// The repository is renamed and another one takes its old name.
 	f.github.set(func(s *githubStub) { s.repositories = map[string]int64{"example/store": 1, "example/shop": 5} })
 	got := decode[gen.Ticket](t, p.createIssue(t, alert, target), http.StatusCreated)
-	if got.Repository != "example/store" || !strings.HasPrefix(f.github.created()[0], "example/store ") {
+	if *got.Repository != "example/store" || !strings.HasPrefix(f.github.created()[0], "example/store ") {
 		t.Errorf("ticket = %+v", got)
 	}
-	if list := p.targets(t); list[0].Repository != "example/store" {
+	if list := p.targets(t); *list[0].Repository != "example/store" {
 		t.Errorf("target = %+v", list[0])
 	}
 }
@@ -514,6 +525,8 @@ func TestTokensCreateNoIssue(t *testing.T) {
 		for _, c := range []call{
 			{method: http.MethodGet, path: p.path("targets")},
 			{method: http.MethodPost, path: p.path("targets", "github"), body: map[string]any{"repository": "example/shop"}},
+			{method: http.MethodPost, path: p.path("targets", "windkraft")},
+			{method: http.MethodPost, path: p.path("targets", "windkraft", "projects")},
 			{method: http.MethodDelete, path: p.path("targets", target.String())},
 			{method: http.MethodPost, path: p.path("alerts", alert.String(), "tickets"), body: map[string]any{"target_id": target, "title": "a", "body": ""}},
 			{method: http.MethodGet, path: "/v1/github/callback"},

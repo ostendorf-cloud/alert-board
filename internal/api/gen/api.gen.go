@@ -350,31 +350,61 @@ func (e ProblemCode) Valid() bool {
 
 // Defines values for ProblemReason.
 const (
-	IssuesOff             ProblemReason = "issues_off"
-	Limited               ProblemReason = "limited"
-	NotPermitted          ProblemReason = "not_permitted"
-	Refused               ProblemReason = "refused"
-	RepositoryUnavailable ProblemReason = "repository_unavailable"
-	Unclear               ProblemReason = "unclear"
-	Unreachable           ProblemReason = "unreachable"
+	ProblemReasonIssuesOff             ProblemReason = "issues_off"
+	ProblemReasonLimited               ProblemReason = "limited"
+	ProblemReasonNotPermitted          ProblemReason = "not_permitted"
+	ProblemReasonRefused               ProblemReason = "refused"
+	ProblemReasonRepositoryUnavailable ProblemReason = "repository_unavailable"
+	ProblemReasonUnclear               ProblemReason = "unclear"
+	ProblemReasonUnreachable           ProblemReason = "unreachable"
+	ProblemReasonWindkraftAccess       ProblemReason = "windkraft_access"
+	ProblemReasonWindkraftForbidden    ProblemReason = "windkraft_forbidden"
+	ProblemReasonWindkraftInvalid      ProblemReason = "windkraft_invalid"
+	ProblemReasonWindkraftLimited      ProblemReason = "windkraft_limited"
+	ProblemReasonWindkraftOld          ProblemReason = "windkraft_old"
+	ProblemReasonWindkraftProject      ProblemReason = "windkraft_project"
+	ProblemReasonWindkraftRefused      ProblemReason = "windkraft_refused"
+	ProblemReasonWindkraftRenew        ProblemReason = "windkraft_renew"
+	ProblemReasonWindkraftUnclear      ProblemReason = "windkraft_unclear"
+	ProblemReasonWindkraftUnreachable  ProblemReason = "windkraft_unreachable"
 )
 
 // Valid indicates whether the value is a known member of the ProblemReason enum.
 func (e ProblemReason) Valid() bool {
 	switch e {
-	case IssuesOff:
+	case ProblemReasonIssuesOff:
 		return true
-	case Limited:
+	case ProblemReasonLimited:
 		return true
-	case NotPermitted:
+	case ProblemReasonNotPermitted:
 		return true
-	case Refused:
+	case ProblemReasonRefused:
 		return true
-	case RepositoryUnavailable:
+	case ProblemReasonRepositoryUnavailable:
 		return true
-	case Unclear:
+	case ProblemReasonUnclear:
 		return true
-	case Unreachable:
+	case ProblemReasonUnreachable:
+		return true
+	case ProblemReasonWindkraftAccess:
+		return true
+	case ProblemReasonWindkraftForbidden:
+		return true
+	case ProblemReasonWindkraftInvalid:
+		return true
+	case ProblemReasonWindkraftLimited:
+		return true
+	case ProblemReasonWindkraftOld:
+		return true
+	case ProblemReasonWindkraftProject:
+		return true
+	case ProblemReasonWindkraftRefused:
+		return true
+	case ProblemReasonWindkraftRenew:
+		return true
+	case ProblemReasonWindkraftUnclear:
+		return true
+	case ProblemReasonWindkraftUnreachable:
 		return true
 	default:
 		return false
@@ -428,13 +458,34 @@ func (e SourceKind) Valid() bool {
 
 // Defines values for TargetKind.
 const (
-	Github TargetKind = "github"
+	Github    TargetKind = "github"
+	Windkraft TargetKind = "windkraft"
 )
 
 // Valid indicates whether the value is a known member of the TargetKind enum.
 func (e TargetKind) Valid() bool {
 	switch e {
 	case Github:
+		return true
+	case Windkraft:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TicketCreateState.
+const (
+	Backlog TicketCreateState = "backlog"
+	New     TicketCreateState = "new"
+)
+
+// Valid indicates whether the value is a known member of the TicketCreateState enum.
+func (e TicketCreateState) Valid() bool {
+	switch e {
+	case Backlog:
+		return true
+	case New:
 		return true
 	default:
 		return false
@@ -1281,8 +1332,8 @@ type Problem struct {
 	// Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	ExistingId *openapi_types.UUID `json:"existing_id,omitempty"`
 
-	// Reason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
-	// With `unclear` the issue may exist, with every other value there is none.
+	// Reason Why a target request failed. It is set with the code `target_failed` only.
+	// With `unclear` or `windkraft_unclear` the ticket may exist.
 	//
 	//
 	// Example: issues_off
@@ -1300,8 +1351,8 @@ type Problem struct {
 // Example: not_found
 type ProblemCode string
 
-// ProblemReason Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
-// With `unclear` the issue may exist, with every other value there is none.
+// ProblemReason Why a target request failed. It is set with the code `target_failed` only.
+// With `unclear` or `windkraft_unclear` the ticket may exist.
 //
 // Example: issues_off
 type ProblemReason string
@@ -1551,10 +1602,19 @@ type Target struct {
 	// Example: github
 	Kind TargetKind `json:"kind"`
 
-	// Repository The repository as `owner/name`.
+	// ProjectId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// ProjectName Example: Shop
+	ProjectName *string `json:"project_name,omitempty"`
+
+	// Repository The GitHub repository as `owner/name`.
 	//
 	// Example: example/shop
-	Repository string `json:"repository"`
+	Repository *string `json:"repository,omitempty"`
+
+	// ServerUrl Example: https://api.windkraft.dev
+	ServerUrl *string `json:"server_url,omitempty"`
 }
 
 // TargetKind What a target is.
@@ -1576,7 +1636,7 @@ type TargetList struct {
 
 // Ticket The link from an episode of an alert to what was created in a target.
 type Ticket struct {
-	// CreatedAt When the issue was last asked for.
+	// CreatedAt When the issue or task was last requested.
 	//
 	// Example: 2026-01-01T10:00:00Z
 	CreatedAt time.Time `json:"created_at"`
@@ -1592,20 +1652,23 @@ type Ticket struct {
 	// Example: github
 	Kind TargetKind `json:"kind"`
 
-	// Number The number of the issue. Absent while GitHub has not confirmed it.
+	// Number The issue or task number. Absent until confirmed.
 	//
 	// Example: 12
 	Number *int64 `json:"number,omitempty"`
 
+	// ProjectName Example: Shop
+	ProjectName *string `json:"project_name,omitempty"`
+
 	// Repository The repository when the ticket was created.
 	//
 	// Example: example/shop
-	Repository string `json:"repository"`
+	Repository *string `json:"repository,omitempty"`
 
 	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	TargetId openapi_types.UUID `json:"target_id"`
 
-	// Url The page of the issue. Absent while GitHub has not confirmed it.
+	// Url The issue or task link when available.
 	//
 	// Example: https://github.com/example/shop/issues/12
 	Url *string `json:"url,omitempty"`
@@ -1618,12 +1681,24 @@ type TicketCreate struct {
 	// Example: The pod shop/api restarted 5 times.
 	Body string `json:"body"`
 
+	// State Required only for windkraft. Omit for GitHub.
+	//
+	// Example: new
+	State *TicketCreateState `json:"state,omitempty"`
+
 	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	TargetId openapi_types.UUID `json:"target_id"`
 
-	// Title Example: Pod is crash looping
+	// Title Up to 200 characters for windkraft.
+	//
+	// Example: Pod is crash looping
 	Title string `json:"title"`
 }
+
+// TicketCreateState Required only for windkraft. Omit for GitHub.
+//
+// Example: new
+type TicketCreateState string
 
 // Token defines model for Token.
 type Token struct {
@@ -1686,6 +1761,41 @@ type TokenSecret struct {
 	//
 	// Example: abr_example-only-not-a-real-token
 	Value string `json:"value"`
+}
+
+// WindkraftCredentials defines model for WindkraftCredentials.
+type WindkraftCredentials struct {
+	// ServerUrl Example: https://api.windkraft.dev
+	ServerUrl string `json:"server_url"`
+
+	// Token Example: wkp_example
+	Token *string `json:"token,omitempty"`
+}
+
+// WindkraftProject defines model for WindkraftProject.
+type WindkraftProject struct {
+	// Id Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Example: Shop
+	Name string `json:"name"`
+}
+
+// WindkraftProjects defines model for WindkraftProjects.
+type WindkraftProjects struct {
+	Items []WindkraftProject `json:"items"`
+}
+
+// WindkraftTargetCreate defines model for WindkraftTargetCreate.
+type WindkraftTargetCreate struct {
+	// ProjectId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	ProjectId openapi_types.UUID `json:"project_id"`
+
+	// ServerUrl Example: https://api.windkraft.dev
+	ServerUrl string `json:"server_url"`
+
+	// Token Example: wkp_example
+	Token *string `json:"token,omitempty"`
 }
 
 // AlertId defines model for alert_id.
@@ -1853,6 +1963,12 @@ type ReplaceSourceTokenJSONRequestBody = SourceTokenReplace
 // AddGitHubTargetJSONRequestBody defines body for AddGitHubTarget for application/json ContentType.
 type AddGitHubTargetJSONRequestBody = GitHubTargetCreate
 
+// AddWindkraftTargetJSONRequestBody defines body for AddWindkraftTarget for application/json ContentType.
+type AddWindkraftTargetJSONRequestBody = WindkraftTargetCreate
+
+// ListWindkraftProjectsJSONRequestBody defines body for ListWindkraftProjects for application/json ContentType.
+type ListWindkraftProjectsJSONRequestBody = WindkraftCredentials
+
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
 type CreateTokenJSONRequestBody = TokenCreate
 
@@ -1894,7 +2010,7 @@ type ServerInterface interface {
 	// SilenceAlert Silence an alert until a time
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
 	SilenceAlert(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
-	// CreateTicket Create an issue from an alert
+	// CreateTicket Create a GitHub issue or windkraft task from an alert
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/tickets)
 	CreateTicket(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, alertId AlertId)
 	// ListChannels List channels
@@ -1975,6 +2091,12 @@ type ServerInterface interface {
 	// AddGitHubTarget Start to add a GitHub repository
 	// (POST /v1/organizations/{organization_id}/targets/github)
 	AddGitHubTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// AddWindkraftTarget Save a windkraft project
+	// (POST /v1/organizations/{organization_id}/targets/windkraft)
+	AddWindkraftTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// ListWindkraftProjects List windkraft projects
+	// (POST /v1/organizations/{organization_id}/targets/windkraft/projects)
+	ListWindkraftProjects(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
 	// DeleteTarget Remove a target
 	// (DELETE /v1/organizations/{organization_id}/targets/{target_id})
 	DeleteTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, targetId TargetId)
@@ -3415,6 +3537,58 @@ func (siw *ServerInterfaceWrapper) AddGitHubTarget(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// AddWindkraftTarget operation middleware
+func (siw *ServerInterfaceWrapper) AddWindkraftTarget(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddWindkraftTarget(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWindkraftProjects operation middleware
+func (siw *ServerInterfaceWrapper) ListWindkraftProjects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWindkraftProjects(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteTarget operation middleware
 func (siw *ServerInterfaceWrapper) DeleteTarget(w http.ResponseWriter, r *http.Request) {
 
@@ -3705,6 +3879,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/judgments", wrapper.CreateJudgment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets", wrapper.ListTargets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/github", wrapper.AddGitHubTarget)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/windkraft/projects", wrapper.ListWindkraftProjects)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/windkraft", wrapper.AddWindkraftTarget)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/targets/{target_id}", wrapper.DeleteTarget)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/organizations/{organization_id}/alerts/{alert_id}/tickets", wrapper.CreateTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/summary", wrapper.GetSummary)
@@ -7480,6 +7656,224 @@ func (response AddGitHubTarget429ApplicationProblemPlusJSONResponse) VisitAddGit
 	return err
 }
 
+type AddWindkraftTargetRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *AddWindkraftTargetJSONRequestBody
+}
+
+type AddWindkraftTargetResponseObject interface {
+	VisitAddWindkraftTargetResponse(w http.ResponseWriter) error
+}
+
+type AddWindkraftTarget201JSONResponse Target
+
+func (response AddWindkraftTarget201JSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AddWindkraftTarget400ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget401ApplicationProblemPlusJSONResponse Problem
+
+func (response AddWindkraftTarget401ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget403ApplicationProblemPlusJSONResponse Problem
+
+func (response AddWindkraftTarget403ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget404ApplicationProblemPlusJSONResponse Problem
+
+func (response AddWindkraftTarget404ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget429ApplicationProblemPlusJSONResponse Problem
+
+func (response AddWindkraftTarget429ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddWindkraftTarget502ApplicationProblemPlusJSONResponse Problem
+
+func (response AddWindkraftTarget502ApplicationProblemPlusJSONResponse) VisitAddWindkraftTargetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjectsRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *ListWindkraftProjectsJSONRequestBody
+}
+
+type ListWindkraftProjectsResponseObject interface {
+	VisitListWindkraftProjectsResponse(w http.ResponseWriter) error
+}
+
+type ListWindkraftProjects200JSONResponse WindkraftProjects
+
+func (response ListWindkraftProjects200JSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWindkraftProjects400ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWindkraftProjects401ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWindkraftProjects403ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWindkraftProjects404ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWindkraftProjects429ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWindkraftProjects502ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWindkraftProjects502ApplicationProblemPlusJSONResponse) VisitListWindkraftProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteTargetRequestObject struct {
 	OrganizationId OrganizationId `json:"organization_id"`
 	TargetId       TargetId       `json:"target_id"`
@@ -7788,7 +8182,7 @@ type StrictServerInterface interface {
 	// SilenceAlert Silence an alert until a time
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/silence)
 	SilenceAlert(ctx context.Context, request SilenceAlertRequestObject) (SilenceAlertResponseObject, error)
-	// CreateTicket Create an issue from an alert
+	// CreateTicket Create a GitHub issue or windkraft task from an alert
 	// (POST /v1/organizations/{organization_id}/alerts/{alert_id}/tickets)
 	CreateTicket(ctx context.Context, request CreateTicketRequestObject) (CreateTicketResponseObject, error)
 	// ListChannels List channels
@@ -7869,6 +8263,12 @@ type StrictServerInterface interface {
 	// AddGitHubTarget Start to add a GitHub repository
 	// (POST /v1/organizations/{organization_id}/targets/github)
 	AddGitHubTarget(ctx context.Context, request AddGitHubTargetRequestObject) (AddGitHubTargetResponseObject, error)
+	// AddWindkraftTarget Save a windkraft project
+	// (POST /v1/organizations/{organization_id}/targets/windkraft)
+	AddWindkraftTarget(ctx context.Context, request AddWindkraftTargetRequestObject) (AddWindkraftTargetResponseObject, error)
+	// ListWindkraftProjects List windkraft projects
+	// (POST /v1/organizations/{organization_id}/targets/windkraft/projects)
+	ListWindkraftProjects(ctx context.Context, request ListWindkraftProjectsRequestObject) (ListWindkraftProjectsResponseObject, error)
 	// DeleteTarget Remove a target
 	// (DELETE /v1/organizations/{organization_id}/targets/{target_id})
 	DeleteTarget(ctx context.Context, request DeleteTargetRequestObject) (DeleteTargetResponseObject, error)
@@ -9063,6 +9463,72 @@ func (sh *strictHandler) AddGitHubTarget(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddGitHubTargetResponseObject); ok {
 		if err := validResponse.VisitAddGitHubTargetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddWindkraftTarget operation middleware
+func (sh *strictHandler) AddWindkraftTarget(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request AddWindkraftTargetRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body AddWindkraftTargetJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddWindkraftTarget(ctx, request.(AddWindkraftTargetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddWindkraftTarget")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddWindkraftTargetResponseObject); ok {
+		if err := validResponse.VisitAddWindkraftTargetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWindkraftProjects operation middleware
+func (sh *strictHandler) ListWindkraftProjects(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request ListWindkraftProjectsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body ListWindkraftProjectsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWindkraftProjects(ctx, request.(ListWindkraftProjectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWindkraftProjects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWindkraftProjectsResponseObject); ok {
+		if err := validResponse.VisitListWindkraftProjectsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * List the targets
-         * @description The repositories in which a person can create issues. `github_install_url` is present only
+         * @description The repositories and projects for tickets. `github_install_url` is present only
          *     when the server has a GitHub App. It needs a session.
          */
         get: operations["listTargets"];
@@ -428,6 +428,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/targets/windkraft/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List windkraft projects
+         * @description Checks for Create tasks access and lists up to 1000 projects without saving the token.
+         *     Requires a session. Shares 10 calls per minute per organization with ticket creation.
+         */
+        post: operations["listWindkraftProjects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/targets/windkraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a windkraft project
+         * @description Checks for Create tasks access and saves or replaces the encrypted token for the selected project.
+         *     Requires a session. Shares 10 calls per minute per organization with ticket creation.
+         */
+        post: operations["addWindkraftTarget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/targets/{target_id}": {
         parameters: {
             query?: never;
@@ -451,7 +505,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a target
-         * @description No new issue can be created there. The tickets stay. It needs a session.
+         * @description No new ticket can be created there. The tickets stay. It needs a session.
          */
         delete: operations["deleteTarget"];
         options?: never;
@@ -480,15 +534,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create an issue from an alert
-         * @description Creates an issue in the repository of the target and links it to the latest episode of the
-         *     alert. There is one ticket per episode and target: a second call answers `409`. Everyone who
-         *     can read the repository can read the title and the text.
-         *
-         *     `502` with the code `target_failed` means that the issue was not created, or, when GitHub did
-         *     not answer clearly, that it may exist. In the second case the alert has a ticket without
-         *     `url`, and the call can be repeated one minute later. The server never repeats it by itself.
-         *     It needs a session. At most 10 calls per minute and organization.
+         * Create a GitHub issue or windkraft task from an alert
+         * @description Links the latest episode to one ticket per target. A second call returns 409.
+         *     People with access to the project or repository can read the title and text.
+         *     After an unclear answer (502), check the destination before trying again.
+         *     A ticket without a number can be retried after one minute. The server never retries.
+         *     Requires a session. At most 10 calls per minute per organization.
          */
         post: operations["createTicket"];
         delete?: never;
@@ -1972,12 +2023,12 @@ export interface components {
              */
             existing_id?: string;
             /**
-             * @description Why the call of `createTicket` got no issue. It is set with the code `target_failed` only.
-             *     With `unclear` the issue may exist, with every other value there is none.
+             * @description Why a target request failed. It is set with the code `target_failed` only.
+             *     With `unclear` or `windkraft_unclear` the ticket may exist.
              * @example issues_off
              * @enum {string}
              */
-            reason?: "unclear" | "issues_off" | "not_permitted" | "repository_unavailable" | "refused" | "limited" | "unreachable";
+            reason?: "unclear" | "issues_off" | "not_permitted" | "repository_unavailable" | "refused" | "limited" | "unreachable" | "windkraft_access" | "windkraft_old" | "windkraft_invalid" | "windkraft_forbidden" | "windkraft_limited" | "windkraft_refused" | "windkraft_unreachable" | "windkraft_unclear" | "windkraft_renew" | "windkraft_project";
         };
         Me: {
             /**
@@ -2465,12 +2516,41 @@ export interface components {
             /** @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e */
             next_cursor?: string;
         };
+        WindkraftCredentials: {
+            /** @example https://api.windkraft.dev */
+            server_url: string;
+            /** @example wkp_example */
+            token: string;
+        };
+        WindkraftTargetCreate: {
+            /** @example https://api.windkraft.dev */
+            server_url: string;
+            /** @example wkp_example */
+            token: string;
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            project_id: string;
+        };
+        WindkraftProjects: {
+            items: components["schemas"]["WindkraftProject"][];
+        };
+        WindkraftProject: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            id: string;
+            /** @example Shop */
+            name: string;
+        };
         /**
          * @description What a target is.
          * @example github
          * @enum {string}
          */
-        TargetKind: "github";
+        TargetKind: "github" | "windkraft";
         Target: {
             /**
              * Format: uuid
@@ -2478,11 +2558,20 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["TargetKind"];
+            /** @example https://api.windkraft.dev */
+            server_url?: string;
             /**
-             * @description The repository as `owner/name`.
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            project_id?: string;
+            /** @example Shop */
+            project_name?: string;
+            /**
+             * @description The GitHub repository as `owner/name`.
              * @example example/shop
              */
-            repository: string;
+            repository?: string;
             /**
              * Format: date-time
              * @example 2026-01-01T10:00:00Z
@@ -2538,25 +2627,27 @@ export interface components {
              */
             target_id: string;
             kind: components["schemas"]["TargetKind"];
+            /** @example Shop */
+            project_name?: string;
             /**
              * @description The repository when the ticket was created.
              * @example example/shop
              */
-            repository: string;
+            repository?: string;
             /**
              * Format: int64
-             * @description The number of the issue. Absent while GitHub has not confirmed it.
+             * @description The issue or task number. Absent until confirmed.
              * @example 12
              */
             number?: number;
             /**
-             * @description The page of the issue. Absent while GitHub has not confirmed it.
+             * @description The issue or task link when available.
              * @example https://github.com/example/shop/issues/12
              */
             url?: string;
             /**
              * Format: date-time
-             * @description When the issue was last asked for.
+             * @description When the issue or task was last requested.
              * @example 2026-01-01T10:00:00Z
              */
             created_at: string;
@@ -2567,7 +2658,16 @@ export interface components {
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
              */
             target_id: string;
-            /** @example Pod is crash looping */
+            /**
+             * @description Required only for windkraft. Omit for GitHub.
+             * @example new
+             * @enum {string}
+             */
+            state?: "new" | "backlog";
+            /**
+             * @description Up to 200 characters for windkraft.
+             * @example Pod is crash looping
+             */
             title: string;
             /**
              * @description Markdown.
@@ -4254,6 +4354,78 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
+        };
+    };
+    listWindkraftProjects: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindkraftCredentials"];
+            };
+        };
+        responses: {
+            /** @description The available projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WindkraftProjects"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    addWindkraftTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindkraftTargetCreate"];
+            };
+        };
+        responses: {
+            /** @description The saved target. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Target"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
         };
     };
     deleteTarget: {

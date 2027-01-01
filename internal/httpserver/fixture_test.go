@@ -44,6 +44,7 @@ import (
 	"github.com/ostendorf-cloud/alert-board/internal/seal"
 	"github.com/ostendorf-cloud/alert-board/internal/telemetry"
 	"github.com/ostendorf-cloud/alert-board/internal/ticket"
+	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
@@ -219,6 +220,7 @@ func (s *modelStub) calls() int {
 
 // fixture is the whole server on a database of its own, with a log that the test can read.
 type fixture struct {
+	windkraft  windkraft.Options
 	mail       *accounts.MailConfig
 	handler    http.Handler
 	auth       *auth.Service
@@ -377,7 +379,7 @@ func (f *fixture) build(allowed ...string) http.Handler {
 	f.auth = signIn
 	return httpserver.New(httpserver.Options{
 		Models:  f.models,
-		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, AppURL: appURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
+		Tickets: ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, GitHub: app, Windkraft: windkraft.New(f.windkraft), AppURL: appURL, Logger: f.logger, Now: f.clock.Now, FinishTimeout: f.finishTimeout}),
 		Logger:  f.logger, MeterProvider: f.telemetry.MeterProvider, Lifecycle: f.lifecycle, Metrics: counters,
 		NewID: func() string {
 			mu.Lock()

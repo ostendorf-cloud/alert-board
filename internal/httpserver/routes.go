@@ -3,10 +3,13 @@
 package httpserver
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,6 +32,48 @@ const (
 	opsgenieDelete         = "DELETE " + intakeOpsgeniePath + "/v2/alerts/{alias}"
 	pingPath               = "/v1/pings/"
 )
+
+// guardedMux registers every route behind the check of who calls.
+type guardedMux struct {
+	mux    *http.ServeMux
+	server *server
+}
+
+func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	switch pattern {
+	case "POST /v1/organizations/{organization_id}/sources", "PATCH /v1/organizations/{organization_id}/sources/{source_id}":
+		h = checkNonNullField(h, "default_severity", badDefaultSeverity)
+	case "POST /v1/organizations/{organization_id}/alerts/{alert_id}/tickets":
+		h = checkNonNullField(h, "state", badTicketState)
+	}
+	g.mux.HandleFunc(pattern, g.server.guard(pattern, h))
+}
+
+// The generated pointer treats explicit null as omission. Only omission is valid.
+func checkNonNullField(next http.HandlerFunc, name, detail string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			requestError(w, r, err)
+			return
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(body, &fields); err != nil {
+			requestError(w, r, err)
+			return
+		}
+		for key, value := range fields {
+			if strings.EqualFold(key, name) && bytes.Equal(value, []byte("null")) {
+				WriteProblem(w, http.StatusBadRequest, gen.InvalidRequest, "The request is not valid", detail)
+				return
+			}
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next(w, r)
+	}
+}
+
+func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.ServeHTTP(w, r) }
 
 // mountByHand registers the routes the generator leaves out: a redirect, a stream, and
 // the bodies and tokens of machines.

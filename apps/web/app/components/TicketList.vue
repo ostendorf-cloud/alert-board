@@ -3,13 +3,13 @@
 import { ExternalLink } from '@lucide/vue'
 import type { AlertDetail, Target, Ticket } from '@alert-board/api-client'
 
-// The issues of an alert. An unconfirmed one asks to look in the repository before the next try.
+// A confirmed task can have a number without a link.
 const props = defineProps<{ alert: AlertDetail; offered: Target[] }>()
 const emit = defineEmits<{ again: [targetId: string] }>()
 const { t } = useI18n()
 const { dateTime } = useFormat()
 
-const nameOf = (ticket: Ticket) => `${ticket.repository}#${ticket.number}`
+const nameOf = (ticket: Ticket) => `${ticket.repository ?? ticket.project_name}#${ticket.number}`
 const again = (episodeId: string, targetId: string) =>
   episodeId === props.alert.episodes[0]?.id && props.offered.some((target) => target.id === targetId)
 
@@ -26,7 +26,7 @@ const linkClass =
         :key="ticket.id"
         class="flex flex-wrap items-center justify-between gap-2 p-3"
       >
-        <template v-if="ticket.url">
+        <template v-if="ticket.number !== undefined">
           <a
             v-if="safeLink(ticket.url)"
             :href="safeLink(ticket.url)!"
@@ -38,11 +38,15 @@ const linkClass =
             <ExternalLink class="size-4 shrink-0" aria-hidden="true" />
             <span class="sr-only">{{ t('legal.newTab') }}</span>
           </a>
-          <span v-else class="break-all">{{ ticket.url }}</span>
+          <span v-else class="break-all">{{ nameOf(ticket) }}</span>
         </template>
         <div v-else class="flex min-w-0 flex-col items-start gap-2">
-          <p>{{ t('alert.issue.unconfirmed', { repository: ticket.repository }) }}</p>
+          <p v-if="ticket.kind === 'windkraft'" class="break-all">
+            {{ t('windkraft.unconfirmed', { name: ticket.project_name ?? '' }) }}
+          </p>
+          <p v-else>{{ t('alert.issue.unconfirmed', { repository: ticket.repository }) }}</p>
           <a
+            v-if="ticket.kind === 'github'"
             :href="`https://github.com/${ticket.repository}/issues`"
             target="_blank"
             rel="noopener noreferrer nofollow"

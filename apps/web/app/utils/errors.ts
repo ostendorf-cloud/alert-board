@@ -28,6 +28,16 @@ export function errorMessageKey(error: unknown): string {
 }
 
 const byReason: Record<NonNullable<Problem['reason']>, string> = {
+  windkraft_access: messageKey('windkraft.reason.access'),
+  windkraft_old: messageKey('windkraft.reason.old'),
+  windkraft_invalid: messageKey('windkraft.reason.invalid'),
+  windkraft_forbidden: messageKey('windkraft.reason.forbidden'),
+  windkraft_limited: messageKey('windkraft.reason.limited'),
+  windkraft_refused: messageKey('windkraft.reason.refused'),
+  windkraft_unreachable: messageKey('windkraft.reason.unreachable'),
+  windkraft_unclear: messageKey('windkraft.reason.unclear'),
+  windkraft_renew: messageKey('windkraft.reason.renew'),
+  windkraft_project: messageKey('windkraft.reason.project'),
   unclear: messageKey('alert.issue.reason.unclear'),
   issues_off: messageKey('alert.issue.reason.issuesOff'),
   not_permitted: messageKey('alert.issue.reason.notPermitted'),

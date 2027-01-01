@@ -11,6 +11,7 @@ Alert Board sammelt die Alerts mehrerer Quellen auf einem Board. Alertmanager, U
 - [Alertmanager anbinden](/guides/connect-alertmanager) und [Uptime Kuma anbinden](/guides/connect-uptime-kuma).
 - [TrueNAS anbinden](/guides/connect-truenas).
 - [Das Board mit einem Modell lesen](/guides/read-the-board-with-a-model). Die [API-Referenz](/api) beschreibt die HTTP-Aufrufe. Im [MCP-Leitfaden](/guides/connect-a-model-over-mcp) findest du die Tools zum Lesen.
+- [windkraft-Aufgaben aus Alerts anlegen](/guides/create-windkraft-tasks).
 - [GitHub-Issues aus Alerts anlegen](/guides/create-github-issues). Dafür registrierst du eine eigene GitHub-App.
 - [Konto verwalten](/guides/manage-your-account), also Anmeldewege, persönliche Schlüssel, Export und Löschen.
 - [Ein Modell über MCP anbinden](/guides/connect-a-model-over-mcp).

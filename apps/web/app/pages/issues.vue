@@ -9,10 +9,12 @@ const notify = useNotify()
 useHead({ title: () => t('issues.title') })
 
 const query = useTargetsQuery()
-const items = computed(() => query.data.value?.items ?? [])
+const items = computed(() => query.data.value?.repositories ?? [])
+const projects = computed(() => query.data.value?.projects ?? [])
+const addingProject = ref(false)
 const installUrl = computed(() => query.data.value?.installUrl ?? null)
 const setUp = computed(() => installUrl.value !== null)
-// Without an App there is nothing to add, but what is listed can still be removed.
+
 const status = useViewState(query, () => items.value.length)
 const { addGitHubTarget, deleteTarget } = useMutations()
 
@@ -62,7 +64,7 @@ async function remove() {
   if (!target) return
   try {
     await deleteTarget.mutateAsync(target.id)
-    notify.success(t('issues.delete.done'))
+    notify.success(target.kind === 'windkraft' ? t('windkraft.removed') : t('issues.delete.done'))
   } catch (cause) {
     notify.failure(cause)
   }
@@ -141,7 +143,30 @@ const deleteOpen = computed({
         </li>
       </ul>
 
+      <template #after>
+        <section v-if="status !== 'loading' && status !== 'error'" class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-6">
+            <h2 class="font-semibold">{{ t('windkraft.projects') }}</h2>
+            <UiButton class="max-md:h-11" @click="addingProject = true"
+              ><Plus aria-hidden="true" />{{ t('windkraft.add') }}</UiButton
+            >
+          </div>
+          <p v-if="!projects.length" class="text-sm text-muted-foreground">{{ t('windkraft.hint') }}</p>
+          <ul v-else class="divide-y rounded-lg border bg-card">
+            <li v-for="target in projects" :key="target.id" class="flex flex-wrap items-center gap-6 p-4">
+              <div class="min-w-0 break-all">
+                <h3 class="font-semibold">{{ target.project_name }}</h3>
+                <p class="text-sm text-muted-foreground">{{ target.server_url }}</p>
+              </div>
+              <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="deleting = target"
+                >{{ t('actions.delete') }} <span class="sr-only">{{ target.project_name }}</span></UiButton
+              >
+            </li>
+          </ul>
+        </section>
+      </template>
       <template #dialogs>
+        <WindkraftTargetDialog v-model:open="addingProject" />
         <FormDialog
           v-model:open="adding"
           :title="t('issues.add.title')"
@@ -162,9 +187,13 @@ const deleteOpen = computed({
         </FormDialog>
         <ConfirmDialog
           v-model:open="deleteOpen"
-          :title="t('issues.delete.title', { name: deleting?.repository ?? '' })"
-          :description="t('issues.delete.text')"
-          :confirm-label="t('issues.delete.action')"
+          :title="
+            deleting?.kind === 'windkraft'
+              ? t('windkraft.removeTitle', { name: deleting.project_name ?? '' })
+              : t('issues.delete.title', { name: deleting?.repository ?? '' })
+          "
+          :description="deleting?.kind === 'windkraft' ? t('windkraft.removeText') : t('issues.delete.text')"
+          :confirm-label="deleting?.kind === 'windkraft' ? t('windkraft.remove') : t('issues.delete.action')"
           @confirm="remove"
         />
       </template>

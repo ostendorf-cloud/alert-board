@@ -11,6 +11,7 @@ Alert Board collects the alerts of several sources on one board. Alertmanager, U
 - [Connect Alertmanager](/guides/connect-alertmanager) and [connect Uptime Kuma](/guides/connect-uptime-kuma).
 - [Connect TrueNAS](/guides/connect-truenas).
 - [Read the board with a model](/guides/read-the-board-with-a-model). The [API reference](/api) lists the HTTP operations. See the [MCP guide](/guides/connect-a-model-over-mcp) for the read-only tools.
+- [Create windkraft tasks from alerts](/guides/create-windkraft-tasks).
 - [Create GitHub issues from alerts](/guides/create-github-issues), with a GitHub App that you register.
 - [Manage your account](/guides/manage-your-account): sign-ins, personal keys, export and deletion.
 - [Connect a model over MCP](/guides/connect-a-model-over-mcp).

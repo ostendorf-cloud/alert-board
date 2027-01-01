@@ -37,14 +37,17 @@ const unacknowledge = () => change(removeAcknowledgment.mutateAsync, 'alert.ackn
 const unsilence = () => change(endSilence.mutateAsync, 'alert.silence.ended')
 
 const targetsQuery = useTargetsQuery()
-// Without a GitHub App nothing of it shows.
+const kind = ref<'github' | 'windkraft'>('github')
 const offered = computed(() => {
   const targets = targetsQuery.data.value
-  return alert.value && targets?.installUrl ? offeredTargets(alert.value, targets.items, now.value) : []
+  return alert.value && targets
+    ? offeredTargets(alert.value, targets.installUrl ? targets.items : targets.projects, now.value)
+    : []
 })
 const reporting = ref(false)
 const preferred = ref<string>()
-function report(targetId?: string) {
+function report(targetId?: string, destination: 'github' | 'windkraft' = 'github') {
+  kind.value = offered.value.find((target) => target.id === targetId)?.kind ?? destination
   preferred.value = targetId
   reporting.value = true
 }
@@ -81,9 +84,21 @@ async function resolve() {
       </div>
     </template>
     <template v-if="alert" #filters>
-      <UiButton v-if="offered.length > 0" variant="outline" class="max-md:h-11" @click="report()">
+      <UiButton
+        v-if="offered.some((target) => target.kind === 'github')"
+        variant="outline"
+        class="max-md:h-11"
+        @click="report()"
+      >
         {{ t('alert.issue.action') }}
       </UiButton>
+      <UiButton
+        v-if="offered.some((target) => target.kind === 'windkraft')"
+        variant="outline"
+        class="max-md:h-11"
+        @click="report(undefined, 'windkraft')"
+        >{{ t('windkraft.create') }}</UiButton
+      >
       <template v-if="alert.state === 'open'">
         <UiButton v-if="alert.acknowledged_at" variant="outline" class="max-md:h-11" @click="unacknowledge">
           {{ t('alert.acknowledge.remove') }}
@@ -197,7 +212,8 @@ async function resolve() {
         v-if="alert"
         v-model:open="reporting"
         :alert="alert"
-        :targets="offered"
+        :kind="kind"
+        :targets="offered.filter((target) => target.kind === kind)"
         :preferred="preferred"
       />
       <SilenceDialog v-model:open="silencing" :alert-id="id" :title="alert?.title ?? ''" />

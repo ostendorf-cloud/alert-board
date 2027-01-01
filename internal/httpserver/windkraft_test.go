@@ -1,0 +1,332 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver_test
+
+import (
+	"bytes"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
+)
+
+func windkraftBoard(t *testing.T, h http.HandlerFunc) (*fixture, *person, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	f := newFixture(t)
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	f.windkraft = windkraft.Options{Roots: roots, Allow: netip.Addr.IsLoopback}
+	f.noApp = true
+	f.handler = f.build(ada)
+	return f, f.signIn(t, ada), srv
+}
+
+func TestWindkraftAccess(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		status       int
+		body, reason string
+	}{
+		{200, `{"access":"full"}`, "access"}, {200, `{"access":"read"}`, "access"}, {200, `{"access":"other"}`, "access"}, {200, "<html>", "unreachable"}, {404, "", "old"}, {401, "", "invalid"}, {302, "", "unreachable"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			t.Parallel()
+			const token = "wkp_fixture"
+			f, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/me/token" {
+					t.Error("unexpected request")
+				}
+				w.Header().Set("Location", "/"+token)
+				w.WriteHeader(tc.status)
+				if tc.body == "" {
+					_, _ = w.Write([]byte(token))
+				} else {
+					_, _ = w.Write([]byte(tc.body))
+				}
+			})
+			for _, path := range []string{p.path("targets", "windkraft"), p.path("targets", "windkraft", "projects")} {
+				rec := p.send(t, http.MethodPost, path, map[string]any{"server_url": server.URL, "token": token, "project_id": uuid.New()})
+				want(t, rec, 502)
+				problem := decodeProblem(t, rec)
+				if problem.Reason == nil || string(*problem.Reason) != "windkraft_"+tc.reason || strings.Contains(rec.Body.String(), token) {
+					t.Error("wrong refusal or exposed credential")
+				}
+			}
+			if len(p.targets(t)) != 0 || strings.Contains(f.log.String(), token) {
+				t.Error("unexpected target or log")
+			}
+		})
+	}
+}
+
+func TestWindkraftProjectNameTooLong(t *testing.T) {
+	t.Parallel()
+	project := uuid.New()
+	_, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/token":
+			_, _ = w.Write([]byte(`{"access":"create_tasks"}`))
+		case "/v1/projects":
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"%s","id":"%s"}]}`, strings.Repeat("ä", 101), project)
+		default:
+			t.Error("unexpected request")
+		}
+	})
+	path := p.path("targets", "windkraft")
+	input := map[string]any{"server_url": server.URL, "token": "wkp_fixture"}
+	for _, suffix := range []string{"/projects", ""} {
+		if suffix == "" {
+			input["project_id"] = project
+		}
+		rec := p.send(t, http.MethodPost, path+suffix, input)
+		want(t, rec, 502)
+		if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != "windkraft_refused" {
+			t.Error("wrong reason for invalid project name")
+		}
+		if len(p.targets(t)) != 0 {
+			t.Fatal("saved a project with an invalid name")
+		}
+	}
+}
+
+func TestWindkraftTicket(t *testing.T) {
+	t.Parallel()
+	project := uuid.New()
+	projectName := strings.Repeat("ä", 100)
+	var calls, tokenChecks atomic.Int32
+	var during func()
+	f, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/token":
+			tokenChecks.Add(1)
+			_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
+		case "/v1/projects":
+			if r.URL.Query().Get("limit") != "200" {
+				t.Error("page size")
+			}
+			if r.URL.Query().Get("cursor") == "" {
+				_, _ = fmt.Fprint(w, `{"items":[],"next_cursor":"next"}`)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"%s","id":"%s"}]}`, projectName, project)
+		case "/v1/tasks":
+			if r.Header.Get("Authorization") != "Bearer wkp_second" {
+				t.Error("did not use renewed token")
+			}
+			var body map[string]string
+			if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 4 || body["project_id"] != project.String() || body["title"] != "Title" || body["description"] != "Text" {
+				t.Error("wrong task")
+			}
+			switch calls.Add(1) {
+			case 1:
+				w.WriteHeader(422)
+			case 2:
+				w.WriteHeader(503)
+			case 3:
+				if body["state"] != "backlog" {
+					t.Error("wrong state")
+				}
+				during()
+				w.WriteHeader(201)
+				_, _ = fmt.Fprint(w, `{"number":12}`)
+			default:
+				if body["state"] != "new" {
+					t.Error("wrong state")
+				}
+				w.WriteHeader(201)
+				_, _ = fmt.Fprint(w, `{"number":13,"web_url":"https://example.org/tasks/13"}`)
+			}
+		default:
+			t.Error("unexpected request")
+		}
+	})
+	source := p.source(t, "alertmanager", false)
+	want(t, f.deliver(t, source, fire("f1", "firing", f.clock.Now(), f.clock.Now())), 204)
+	alert := p.alerts(t, "")[0].Id
+	path := p.path("targets", "windkraft")
+	input := map[string]any{"server_url": server.URL + "/", "token": "wkp_first"}
+	post := func(path string, data map[string]any) *httptest.ResponseRecorder {
+		rec := p.send(t, http.MethodPost, path, data)
+		if strings.Contains(rec.Body.String(), "wkp_") || strings.Contains(f.log.String(), "wkp_") {
+			t.Fatal("exposed credential")
+		}
+		return rec
+	}
+	list := decode[gen.WindkraftProjects](t, post(path+"/projects", input), 200)
+	if len(list.Items) != 1 || list.Items[0].Id != project || len(p.targets(t)) != 0 {
+		t.Fatal("project discovery")
+	}
+	for _, invalid := range []map[string]any{
+		{"server_url": server.URL, "token": "wkp_first"},
+		{"server_url": server.URL, "token": "wkp_first", "project_id": nil},
+		{"server_url": server.URL, "token": "wkp_first", "project_id": uuid.Nil},
+	} {
+		rec := post(path, invalid)
+		want(t, rec, http.StatusBadRequest)
+		if detail := decodeProblem(t, rec).Detail; detail == nil || !strings.Contains(*detail, "project_id") {
+			t.Fatal("missing reason for invalid project")
+		}
+	}
+	if tokenChecks.Load() != 1 {
+		t.Fatal("contacted windkraft with a malformed project ID")
+	}
+	input["project_id"] = uuid.New()
+	refusal := post(path, input)
+	want(t, refusal, http.StatusBadGateway)
+	if reason := decodeProblem(t, refusal).Reason; reason == nil || *reason != "windkraft_project" {
+		t.Fatal("missing reason for unknown project")
+	}
+	if tokenChecks.Load() != 2 || len(p.targets(t)) != 0 {
+		t.Fatal("did not verify the unknown project")
+	}
+	input["project_id"] = project
+	target := decode[gen.Target](t, post(path, input), 201)
+	input["token"] = "wkp_second"
+	if saved := decode[gen.Target](t, post(path, input), 201); saved.Id != target.Id || *saved.ProjectName != projectName || *saved.ServerUrl != server.URL {
+		t.Fatal("upsert")
+	}
+	checkStored := func(removed bool) {
+		var token []byte
+		var key *string
+		err := f.pool.QueryRow(t.Context(), "SELECT token,key_id FROM targets WHERE id=$1", target.Id).Scan(&token, &key)
+		if err != nil || (token == nil) != removed || (key == nil) != removed || bytes.Contains(token, []byte("wkp_")) {
+			t.Fatal("credential storage")
+		}
+	}
+	checkStored(false)
+	route := p.path("alerts", alert.String(), "tickets")
+	draft := map[string]any{"target_id": target.Id, "title": "Title", "body": "Text"}
+	want(t, post(route, draft), 400)
+	draft["state"] = "backlog"
+	draft["title"] = strings.Repeat("a", 201)
+	want(t, post(route, draft), 400)
+	draft["title"] = "Title"
+	want(t, post(route, draft), 502)
+	if len(p.alert(t, alert).Tickets) != 0 {
+		t.Fatal("refusal kept claim")
+	}
+	want(t, post(route, draft), 502)
+	if got := p.alert(t, alert).Tickets; len(got) != 1 || got[0].Number != nil {
+		t.Fatal("unclear claim")
+	}
+	want(t, post(route, draft), 409)
+	f.clock.Advance(2 * time.Minute)
+	during = func() {
+		if p.send(t, http.MethodPost, route, draft).Code != 409 {
+			t.Error("parallel claim")
+		}
+	}
+	got := decode[gen.Ticket](t, post(route, draft), 201)
+	if got.Url != nil || *got.Number != 12 || *got.ProjectName != projectName {
+		t.Fatal("linkless confirmation")
+	}
+	f.clock.Advance(2 * time.Minute)
+	want(t, post(route, draft), 409)
+	want(t, p.send(t, http.MethodPost, p.path("alerts", alert.String(), "resolve"), nil), 200)
+	want(t, f.deliver(t, source, fire("f1", "firing", f.clock.Now(), f.clock.Now())), 204)
+	draft["state"] = "new"
+	if next := decode[gen.Ticket](t, post(route, draft), 201); next.Url == nil || *next.Number != 13 || calls.Load() != 4 {
+		t.Fatal("second episode")
+	}
+	want(t, p.send(t, http.MethodDelete, p.path("targets", target.Id.String()), nil), 204)
+	checkStored(true)
+	want(t, post(route, draft), 404)
+	if len(p.alert(t, alert).Tickets) != 2 {
+		t.Fatal("lost history")
+	}
+	if revived := decode[gen.Target](t, post(path, input), 201); revived.Id != target.Id {
+		t.Fatal("revive")
+	}
+	checkStored(false)
+}
+
+func TestWindkraftTicketConnectionFailure(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		reason      gen.ProblemReason
+		sends       int32
+		retryStatus int
+	}{
+		{"before connecting", "windkraft_unreachable", 0, http.StatusBadGateway},
+		{"after receipt", "windkraft_unclear", 1, http.StatusConflict},
+		{"truncated 201", "windkraft_unclear", 1, http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			project := uuid.New()
+			var sends atomic.Int32
+			f, p, srv := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/me/token":
+					_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
+				case "/v1/projects":
+					_, _ = fmt.Fprintf(w, `{"items":[{"name":"Shop","id":"%s"}]}`, project)
+				case "/v1/tasks":
+					var draft windkraft.Draft
+					if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&draft) != nil || draft.Project != project {
+						t.Error("did not receive the task draft")
+					}
+					if _, err := io.Copy(io.Discard, r.Body); err != nil {
+						t.Errorf("read POST: %v", err)
+					}
+					sends.Add(1)
+					if tc.name == "truncated 201" {
+						w.Header().Set("Content-Length", "100")
+						w.WriteHeader(http.StatusCreated)
+						_, _ = fmt.Fprint(w, `{"number":12}`)
+						return
+					}
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err != nil {
+						t.Errorf("hijack connection: %v", err)
+						return
+					}
+					_ = conn.Close()
+				default:
+					t.Error("unexpected request")
+				}
+			})
+			target := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{
+				"server_url": srv.URL, "token": "wkp_fixture", "project_id": project,
+			}), http.StatusCreated)
+			source := p.source(t, "alertmanager", false)
+			want(t, f.deliver(t, source, fire("f1", "firing", f.clock.Now(), f.clock.Now())), http.StatusNoContent)
+			alert := p.alerts(t, "")[0].Id
+			if tc.sends == 0 {
+				srv.Close()
+			}
+			post := func() *httptest.ResponseRecorder {
+				return p.send(t, http.MethodPost, p.path("alerts", alert.String(), "tickets"),
+					map[string]any{"target_id": target.Id, "title": "Title", "body": "Text", "state": "backlog"})
+			}
+			rec := post()
+			want(t, rec, http.StatusBadGateway)
+			if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != tc.reason {
+				t.Fatal("incorrect failure reason")
+			}
+			got := p.alert(t, alert).Tickets
+			if len(got) != int(tc.sends) || (len(got) == 1 && (got[0].Number != nil || got[0].Url != nil)) {
+				t.Fatal("incorrect ticket claim after request failure")
+			}
+			want(t, post(), tc.retryStatus)
+			if sends.Load() != tc.sends {
+				t.Fatalf("sent %d requests, want %d", sends.Load(), tc.sends)
+			}
+		})
+	}
+}

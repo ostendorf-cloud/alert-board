@@ -39,7 +39,7 @@
     "intro": "{productName} collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
-      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. With a GitHub App set up, a person turns an alert into a GitHub issue."
+      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. Turn alerts into windkraft tasks or connect a GitHub App to create GitHub issues."
     },
     "sources": {
       "title": "Sources push",
@@ -83,7 +83,7 @@
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
     "intro": "You install {productName} on Kubernetes with Helm. The data stays in your PostgreSQL database. When the owner enables sorting, alert data also goes to the provider the owner confirmed.",
-    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Tokens are stored as hashes and the Telegram bot token is encrypted.",
+    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Alert Board stores hashes of its API tokens and encrypts Telegram bot tokens and windkraft tokens.",
     "license": "The source is available under the Elastic License 2.0"
   },
   "cta": {

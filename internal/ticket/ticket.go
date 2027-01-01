@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package ticket manages the targets of an organization and creates tickets from alerts. A target
-// is a GitHub repository, a ticket links one episode of an alert to an issue in it.
+// Package ticket manages the targets of an organization and creates tickets from alerts. A ticket
+// links one episode to a GitHub issue or windkraft task.
 package ticket
 
 import (
@@ -15,6 +15,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,9 +46,9 @@ const (
 	// finishTimeout bounds all calls to GitHub of one return. It ends well before the server stops
 	// writing, so that the browser still gets its redirect.
 	finishTimeout = 20 * time.Second
-	// createTimeout bounds all calls to GitHub of one new issue.
+	// createTimeout bounds the calls for one ticket or project lookup.
 	createTimeout = 20 * time.Second
-	// storeTimeout bounds the writes that record what GitHub answered.
+	// storeTimeout bounds the writes that record the result of a ticket request.
 	storeTimeout = 5 * time.Second
 	// maxTickets is how many tickets one alert returns.
 	maxTickets = 50
@@ -74,7 +77,7 @@ var (
 	ErrLimited = errors.New("too many requests")
 )
 
-// FailedError says why GitHub got no issue, or that it may have got one. Both fields are fixed
+// FailedError reports a refused or unconfirmed request. Both fields are fixed
 // values that hold nothing of the answer: Code for a program, Reason in English for a person.
 type FailedError struct{ Code, Reason string }
 
@@ -101,10 +104,11 @@ func ValidRepository(value string) bool {
 // Options are the inputs of a Service.
 type Options struct {
 	Pool *pgxpool.Pool
-	// Cipher seals the state that goes through the browser. It is needed with GitHub.
+	// Cipher seals GitHub state and windkraft tokens.
 	Cipher *seal.Cipher
 	// GitHub is nil when no App is set up.
-	GitHub *github.Client
+	GitHub    *github.Client
+	Windkraft *windkraft.Client
 	// AppURL is the address of the web app. GitHub returns there, because only it has the session.
 	AppURL string
 	Logger *slog.Logger
@@ -130,21 +134,25 @@ func New(o Options) *Service {
 	return &Service{o: o}
 }
 
-// Target is a repository of an organization.
+// Target is a repository or project of an organization.
 type Target struct {
-	ID         uuid.UUID
-	Kind       string
-	Repository string
-	CreatedAt  time.Time
+	ID          uuid.UUID
+	Kind        string
+	Repository  *string
+	ServerURL   *string
+	ProjectID   *uuid.UUID
+	ProjectName *string
+	CreatedAt   time.Time
 }
 
-// Ticket links an episode to an issue. Number and URL are nil while GitHub has not confirmed it.
+// Ticket links an episode to a destination. Number marks confirmation.
 type Ticket struct {
 	ID          uuid.UUID
 	EpisodeID   uuid.UUID
 	TargetID    uuid.UUID
 	Kind        string
-	Repository  string
+	Repository  *string
+	ProjectName *string
 	Number      *int64
 	URL         *string
 	RequestedAt time.Time
@@ -169,7 +177,7 @@ func (s *Service) Targets(ctx context.Context, organizationID uuid.UUID, p page.
 	}
 	out := make([]Target, len(rows))
 	for i, r := range rows {
-		out[i] = Target{ID: r.ID, Kind: r.Kind, Repository: r.Repository, CreatedAt: r.CreatedAt}
+		out[i] = Target{ID: r.ID, Kind: r.Kind, Repository: r.Repository, ServerURL: r.ServerUrl, ProjectID: r.ProjectID, ProjectName: r.ProjectName, CreatedAt: r.CreatedAt}
 	}
 	out, next := page.Cut(p, out, func(t Target) uuid.UUID { return t.ID })
 	return out, next, nil
@@ -299,8 +307,8 @@ func (s *Service) Finish(ctx context.Context, c Caller, r Return, allow func(org
 		return out, err
 	}
 	err = q.UpsertTarget(ctx, sqlcgen.UpsertTargetParams{
-		ID: uuid.Must(uuid.NewV7()), OrganizationID: v.Organization, Repository: repo.Name,
-		RepositoryID: repo.ID, InstallationID: repo.InstallationID,
+		ID: uuid.Must(uuid.NewV7()), OrganizationID: v.Organization, Repository: &repo.Name,
+		RepositoryID: &repo.ID, InstallationID: &repo.InstallationID,
 	})
 	if err != nil {
 		return out, fmt.Errorf("save the target: %w", err)
@@ -325,14 +333,12 @@ type Draft struct {
 	TargetID uuid.UUID
 	Title    string
 	Body     string
+	State    *string
 }
 
-// Create creates an issue for the latest episode of an alert. The work goes on when ctx ends, so
+// Create creates a ticket for the latest episode of an alert. The work goes on when ctx ends, so
 // that a closed page does not lose the link.
 func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID, d Draft) (Ticket, error) {
-	if s.o.GitHub == nil {
-		return Ticket{}, ErrNotConfigured
-	}
 	q := sqlcgen.New(s.o.Pool)
 	target, err := q.GetTarget(ctx, sqlcgen.GetTargetParams{OrganizationID: organizationID, ID: d.TargetID})
 	if db.IsNoRows(err) {
@@ -340,6 +346,16 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 	}
 	if err != nil {
 		return Ticket{}, fmt.Errorf("find the target: %w", err)
+	}
+	switch {
+	case target.Kind == KindWindkraft:
+		if d.State == nil || (*d.State != "new" && *d.State != "backlog") || utf8.RuneCountInString(d.Title) > 200 {
+			return Ticket{}, ErrInvalid
+		}
+	case d.State != nil:
+		return Ticket{}, ErrInvalid
+	case s.o.GitHub == nil:
+		return Ticket{}, ErrNotFound
 	}
 	episode, err := q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: organizationID, AlertID: alertID})
 	if db.IsNoRows(err) {
@@ -352,7 +368,7 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 	now := s.o.Now()
 	claim, err := q.ClaimTicket(ctx, sqlcgen.ClaimTicketParams{
 		ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, AlertID: alertID, EpisodeID: episode.ID,
-		TargetID: target.ID, Repository: target.Repository, RequestedAt: now, RetryBefore: now.Add(-retryAfter),
+		TargetID: target.ID, Repository: target.Repository, ProjectName: target.ProjectName, RequestedAt: now, RetryBefore: now.Add(-retryAfter),
 	})
 	if db.IsNoRows(err) {
 		return Ticket{}, ErrExists
@@ -361,30 +377,28 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 		return Ticket{}, fmt.Errorf("claim the ticket: %w", err)
 	}
 
-	repository, issue, err := s.send(ctx, target, d)
+	result, err := s.send(ctx, target, d)
 
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 	q = sqlcgen.New(s.o.Pool)
-	if errors.Is(err, github.ErrUnclear) {
-		s.log(ctx, target.ID, err)
-		s.publish(ctx, organizationID)
-		failed := failedUnclear
-		return Ticket{}, &failed
-	}
 	if err != nil {
 		s.log(ctx, target.ID, err)
+		failed := failure(err)
+		if failed.Code == "unclear" || failed.Code == "windkraft_unclear" {
+			s.publish(ctx, organizationID)
+			return Ticket{}, &failed
+		}
 		release := sqlcgen.ReleaseTicketParams{OrganizationID: organizationID, ID: claim.ID, RequestedAt: claim.RequestedAt}
 		if rerr := q.ReleaseTicket(ctx, release); rerr != nil {
 			return Ticket{}, fmt.Errorf("release the ticket: %w", rerr)
 		}
 		// A retry removes the unconfirmed entry that open pages still show.
 		s.publish(ctx, organizationID)
-		failed := failure(err)
 		return Ticket{}, &failed
 	}
 	row, err := q.ConfirmTicket(ctx, sqlcgen.ConfirmTicketParams{
-		OrganizationID: organizationID, ID: claim.ID, Repository: repository, Number: issue.Number, Url: issue.URL,
+		OrganizationID: organizationID, ID: claim.ID, Repository: result.repository, Number: result.number, Url: result.url,
 	})
 	if err != nil {
 		return Ticket{}, fmt.Errorf("save the ticket: %w", err)
@@ -393,26 +407,38 @@ func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID,
 	return ticketOf(row, target.Kind), nil
 }
 
-// send gets a token and the current name of the repository and creates the issue. Every error but
-// github.ErrUnclear means that there is no issue.
-func (s *Service) send(ctx context.Context, target sqlcgen.Target, d Draft) (string, github.Issue, error) {
+type confirmation struct {
+	repository, url *string
+	number          int64
+}
+
+func (s *Service) send(ctx context.Context, target sqlcgen.Target, d Draft) (confirmation, error) {
 	ctx, cancel := context.WithTimeout(ctx, createTimeout)
 	defer cancel()
-	repo, token, err := s.o.GitHub.Open(ctx, target.InstallationID, target.RepositoryID)
+	if target.Kind == KindWindkraft {
+		return s.sendTask(ctx, target, d)
+	}
+	repo, token, err := s.o.GitHub.Open(ctx, *target.InstallationID, *target.RepositoryID)
 	if err != nil {
-		return "", github.Issue{}, err
+		return confirmation{}, err
 	}
 	// The list shows the current name. A failed write leaves the old one and stops nothing.
-	err = sqlcgen.New(s.o.Pool).RenameTarget(ctx, sqlcgen.RenameTargetParams{OrganizationID: target.OrganizationID, ID: target.ID, Repository: repo.Name})
+	err = sqlcgen.New(s.o.Pool).RenameTarget(ctx, sqlcgen.RenameTargetParams{OrganizationID: target.OrganizationID, ID: target.ID, Repository: &repo.Name})
 	if err != nil {
 		s.o.Logger.WarnContext(ctx, "renaming a target failed", "target_id", target.ID, "error", err)
 	}
 	issue, err := s.o.GitHub.CreateIssue(ctx, token, repo.Name, d.Title, d.Body)
-	return repo.Name, issue, err
+	return confirmation{&repo.Name, &issue.URL, issue.Number}, err
 }
 
-// failure says why there is no issue.
+// failure maps remote errors to fixed messages.
 func failure(err error) FailedError {
+	if _, ok := errors.AsType[*windkraft.Failure](err); ok {
+		return *windkraftFailure(err)
+	}
+	if errors.Is(err, github.ErrUnclear) {
+		return failedUnclear
+	}
 	if errors.Is(err, github.ErrNotAvailable) {
 		return failedUnavailable
 	}
@@ -438,6 +464,10 @@ func failure(err error) FailedError {
 
 // log writes the target and the status only: the title, the text and the answer stay out.
 func (s *Service) log(ctx context.Context, targetID uuid.UUID, err error) {
+	if f, ok := errors.AsType[*windkraft.Failure](err); ok {
+		s.o.Logger.WarnContext(ctx, "creating a task failed", "target_id", targetID, "status", f.Status)
+		return
+	}
 	code := 0
 	var status *github.StatusError
 	if errors.As(err, &status) {
@@ -456,7 +486,7 @@ func (s *Service) publish(ctx context.Context, organizationID uuid.UUID) {
 
 func ticketOf(t sqlcgen.Ticket, kind string) Ticket {
 	return Ticket{
-		ID: t.ID, EpisodeID: t.EpisodeID, TargetID: t.TargetID, Kind: kind, Repository: t.Repository,
+		ID: t.ID, EpisodeID: t.EpisodeID, TargetID: t.TargetID, Kind: kind, Repository: t.Repository, ProjectName: t.ProjectName,
 		Number: t.Number, URL: t.Url, RequestedAt: t.RequestedAt,
 	}
 }
