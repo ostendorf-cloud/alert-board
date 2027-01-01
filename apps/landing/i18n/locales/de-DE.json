@@ -1,8 +1,5 @@
 {
-  "appVersion": {
-    "release": "Versionshinweise für Version {version}",
-    "dev": "Entwicklungsversion"
-  },
+  "appVersion": { "release": "Versionshinweise für Version {version}", "dev": "Entwicklungsversion" },
   "meta": {
     "title": "{productName}: die Alerts von Alertmanager, Uptime Kuma und Opsgenie auf einem Board",
     "description": "Ein Board für die Alerts von Alertmanager, Uptime Kuma und Opsgenie, das du selbst betreibst, mit Heartbeats, Nachrichten in Telegram und einer API, über die auch ein Modell mitlesen kann."

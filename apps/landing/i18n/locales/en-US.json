@@ -1,8 +1,5 @@
 {
-  "appVersion": {
-    "release": "Release notes for version {version}",
-    "dev": "Development build"
-  },
+  "appVersion": { "release": "Release notes for version {version}", "dev": "Development build" },
   "meta": {
     "title": "{productName}, one board for Alertmanager, Uptime Kuma and Opsgenie alerts",
     "description": "A self-hosted board for the alerts of Alertmanager, Uptime Kuma and Opsgenie, with Heartbeats, Telegram messages and an API that a model can read."
