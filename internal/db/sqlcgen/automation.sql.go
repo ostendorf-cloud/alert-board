@@ -62,13 +62,14 @@ func (q *Queries) CurrentBudget(ctx context.Context, arg CurrentBudgetParams) (C
 
 const lockAutomation = `-- name: LockAutomation :one
 
-SELECT task_enabled, task_state, task_limit, default_target_id FROM organizations WHERE id = $1 FOR NO KEY UPDATE
+SELECT task_enabled, task_state, task_limit, task_severity, default_target_id FROM organizations WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockAutomationRow struct {
 	TaskEnabled     bool
 	TaskState       string
 	TaskLimit       int32
+	TaskSeverity    string
 	DefaultTargetID *uuid.UUID
 }
 
@@ -80,6 +81,7 @@ func (q *Queries) LockAutomation(ctx context.Context, id uuid.UUID) (LockAutomat
 		&i.TaskEnabled,
 		&i.TaskState,
 		&i.TaskLimit,
+		&i.TaskSeverity,
 		&i.DefaultTargetID,
 	)
 	return i, err
@@ -102,14 +104,15 @@ func (q *Queries) RemoveDefault(ctx context.Context, arg RemoveDefaultParams) er
 
 const setAutomation = `-- name: SetAutomation :exec
 UPDATE organizations SET task_enabled = $1, task_state = $2,
-    task_limit = $3, default_target_id = $4, updated_at = now()
-WHERE id = $5
+    task_limit = $3, task_severity = $4, default_target_id = $5, updated_at = now()
+WHERE id = $6
 `
 
 type SetAutomationParams struct {
 	TaskEnabled     bool
 	TaskState       string
 	TaskLimit       int32
+	TaskSeverity    string
 	DefaultTargetID *uuid.UUID
 	ID              uuid.UUID
 }
@@ -119,6 +122,7 @@ func (q *Queries) SetAutomation(ctx context.Context, arg SetAutomationParams) er
 		arg.TaskEnabled,
 		arg.TaskState,
 		arg.TaskLimit,
+		arg.TaskSeverity,
 		arg.DefaultTargetID,
 		arg.ID,
 	)

@@ -715,7 +715,7 @@ VALUES (uuidv7(),$1,$2,$3,$4,'Shop',$5,now())`
 		t.Fatal("received an upgrade with archived credentials still present")
 	}
 
-	const latest = 20270101000006
+	const latest = 20270101225001
 	if _, err := p.UpTo(ctx, latest); err != nil {
 		t.Fatal(err)
 	}
@@ -732,7 +732,9 @@ VALUES (uuidv7(),$1,$2,$3,$4,'Shop',$5,now())`
 		"UPDATE organizations SET task_enabled=true",
 		"UPDATE organizations SET task_limit=0",
 		"UPDATE organizations SET task_state='closed'",
+		"UPDATE organizations SET task_severity='unknown'",
 		"UPDATE sources SET override_target_id=uuidv7()",
+		"UPDATE sources SET override_target_id=(SELECT id FROM targets WHERE kind='windkraft' AND deleted_at IS NULL),tasks_excluded=true",
 		"UPDATE tickets SET shared_ticket_id=id",
 		"UPDATE tickets SET shared_ticket_id=uuidv7(),automatic_reserved_at=now()",
 	} {
@@ -743,5 +745,97 @@ VALUES (uuidv7(),$1,$2,$3,$4,'Shop',$5,now())`
 	exec("UPDATE organizations SET task_enabled=true,default_target_id=$1", active)
 	if _, err := p.DownTo(ctx, version); err == nil {
 		t.Fatal("rollback discarded active settings")
+	}
+}
+
+func TestTaskRulesMigrationKeepsSettings(t *testing.T) {
+	t.Parallel()
+	const before, latest = 20270101000006, 20270101225001
+	ctx := t.Context()
+	url := dbtest.New(t)
+	conn, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	p, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(query string) string {
+		t.Helper()
+		var result string
+		if err := conn.QueryRowContext(ctx, query).Scan(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	org, project, removed := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	exec("INSERT INTO organizations (id,name) VALUES ($1,'Test')", org)
+	for _, id := range []uuid.UUID{project, removed} {
+		exec("INSERT INTO targets (id,organization_id,kind,server_url,project_id,project_name,token,key_id) VALUES ($1,$2,'windkraft','https://example.net',$3,'Shop','x','k')", id, org, uuid.Must(uuid.NewV7()))
+	}
+	exec("UPDATE targets SET deleted_at=now(),token=NULL,key_id=NULL WHERE id=$1", removed)
+	exec("UPDATE organizations SET task_enabled=true,default_target_id=$1,task_state='backlog',task_limit=9", project)
+	for i, route := range []struct {
+		target  *uuid.UUID
+		blocked bool
+	}{{nil, false}, {&project, false}, {&removed, true}} {
+		exec("INSERT INTO sources (id,organization_id,kind,name,token_hash,override_target_id,route_blocked) VALUES (uuidv7(),$1,'alertmanager','Test',$2,$3,$4)", org, []byte{byte(i)}, route.target, route.blocked)
+	}
+	const organizations = "SELECT jsonb_agg(to_jsonb(o) - 'task_severity' ORDER BY id)::text FROM organizations o"
+	const sources = "SELECT jsonb_agg(to_jsonb(s) - 'tasks_excluded' ORDER BY id)::text FROM sources s"
+	oldSchema, oldOrganizations, oldSources := schema(t, conn), read(organizations), read(sources)
+	kept := func(step string) {
+		t.Helper()
+		if diff := cmp.Diff([]string{oldOrganizations, oldSources}, []string{read(organizations), read(sources)}); diff != "" {
+			t.Fatalf("%s changed stored settings:\n%s", step, diff)
+		}
+	}
+	up := func() {
+		t.Helper()
+		if _, err := p.UpTo(ctx, latest); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	up()
+	kept("up")
+	if got := read("SELECT string_agg(DISTINCT task_severity,',') || ' ' || (SELECT count(*) FROM sources WHERE tasks_excluded) FROM organizations"); got != "info 0" {
+		t.Fatalf("new settings = %s", got)
+	}
+	newSchema := schema(t, conn)
+	if _, err := p.DownTo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	kept("down")
+	if diff := cmp.Diff(oldSchema, schema(t, conn)); diff != "" {
+		t.Fatalf("down did not restore the schema: %s", diff)
+	}
+	up()
+	kept("up again")
+	if diff := cmp.Diff(newSchema, schema(t, conn)); diff != "" {
+		t.Fatalf("up did not restore the schema: %s", diff)
+	}
+
+	for use, undo := range map[string]string{
+		"UPDATE organizations SET task_severity='warning'":                        "UPDATE organizations SET task_severity='info'",
+		"UPDATE sources SET tasks_excluded=true WHERE override_target_id IS NULL": "UPDATE sources SET tasks_excluded=false",
+	} {
+		exec(use)
+		if _, err := p.DownTo(ctx, before); err == nil || !strings.Contains(err.Error(), "Keep the task settings") {
+			t.Fatalf("down after %s: %v", use, err)
+		}
+		up()
+		exec(undo)
 	}
 }

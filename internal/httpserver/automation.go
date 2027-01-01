@@ -5,6 +5,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -26,12 +27,24 @@ func (a *api) GetWindkraftAutomation(ctx context.Context, r gen.GetWindkraftAuto
 		if err != nil {
 			return err
 		}
+		excluded, err := q.ListExcludedSources(ctx, org)
+		if err != nil {
+			return err
+		}
+		if excluded == nil {
+			excluded = []uuid.UUID{}
+		}
 		count, err := a.Tickets.Reservations(ctx, q, org)
 		if err != nil {
 			return err
 		}
 		full := count >= int64(cfg.TaskLimit)
-		out = gen.GetWindkraftAutomation200JSONResponse{Enabled: cfg.TaskEnabled, State: gen.WindkraftAutomationState(cfg.TaskState), DailyLimit: cfg.TaskLimit, LimitReached: &full, DefaultTargetId: cfg.DefaultTargetID, Overrides: []gen.WindkraftRoute{}}
+		severity := gen.WindkraftAutomationMinimumSeverity(cfg.TaskSeverity)
+		out = gen.GetWindkraftAutomation200JSONResponse{
+			Enabled: cfg.TaskEnabled, State: gen.WindkraftAutomationState(cfg.TaskState), MinimumSeverity: &severity,
+			DailyLimit: cfg.TaskLimit, LimitReached: &full, TasksToday: &count, DefaultTargetId: cfg.DefaultTargetID,
+			Overrides: []gen.WindkraftRoute{}, ExcludedSourceIds: &excluded,
+		}
 		for _, route := range routes {
 			out.Overrides = append(out.Overrides, gen.WindkraftRoute{SourceId: route.ID, TargetId: *route.OverrideTargetID, Blocked: &route.RouteBlocked})
 		}
@@ -43,11 +56,16 @@ func (a *api) GetWindkraftAutomation(ctx context.Context, r gen.GetWindkraftAuto
 func (a *api) PutWindkraftAutomation(ctx context.Context, r gen.PutWindkraftAutomationRequestObject) (gen.PutWindkraftAutomationResponseObject, error) {
 	org, b := r.OrganizationId, r.Body
 	err := db.InTx(ctx, a.Pool, func(q *sqlcgen.Queries) error {
-		if b == nil || b.Overrides == nil || b.DailyLimit < 1 || (b.State != "new" && b.State != "backlog") || (b.Enabled && b.DefaultTargetId == nil) {
+		if b == nil || b.Overrides == nil || b.DailyLimit < 1 || (b.State != "new" && b.State != "backlog") || (b.Enabled && b.DefaultTargetId == nil) || (b.MinimumSeverity != nil && !b.MinimumSeverity.Valid()) {
 			return ticket.ErrInvalid
 		}
-		if _, err := q.LockAutomation(ctx, org); err != nil {
+		cfg, err := q.LockAutomation(ctx, org)
+		if err != nil {
 			return err
+		}
+		severity := cfg.TaskSeverity
+		if b.MinimumSeverity != nil {
+			severity = string(*b.MinimumSeverity)
 		}
 		check := func(id uuid.UUID) error {
 			t, err := q.GetTarget(ctx, sqlcgen.GetTargetParams{OrganizationID: org, ID: id})
@@ -70,6 +88,10 @@ func (a *api) PutWindkraftAutomation(ctx context.Context, r gen.PutWindkraftAuto
 			if route.RouteBlocked {
 				blocked[route.ID] = *route.OverrideTargetID
 			}
+		}
+		stored, err := q.ListExcludedSources(ctx, org)
+		if err != nil {
+			return err
 		}
 		if err := q.ResetRoutes(ctx, org); err != nil {
 			return err
@@ -97,15 +119,40 @@ func (a *api) PutWindkraftAutomation(ctx context.Context, r gen.PutWindkraftAuto
 				return ticket.ErrInvalid
 			}
 		}
+		if err := exclude(ctx, q, org, b.ExcludedSourceIds, stored, seen); err != nil {
+			return err
+		}
 		if !b.Enabled {
 			if err := q.CancelAutomation(ctx, org); err != nil {
 				return err
 			}
 		}
-		return q.SetAutomation(ctx, sqlcgen.SetAutomationParams{ID: org, TaskEnabled: b.Enabled, TaskState: string(b.State), TaskLimit: b.DailyLimit, DefaultTargetID: b.DefaultTargetId})
+		return q.SetAutomation(ctx, sqlcgen.SetAutomationParams{ID: org, TaskEnabled: b.Enabled, TaskState: string(b.State), TaskLimit: b.DailyLimit, TaskSeverity: severity, DefaultTargetID: b.DefaultTargetId})
 	})
 	if errors.Is(err, ticket.ErrInvalid) {
-		return gen.PutWindkraftAutomation400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("Choose active windkraft projects, one route per source and a positive daily limit.")}, nil
+		return gen.PutWindkraftAutomation400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("Choose active Windkraft projects, one route per source, a known severity and a positive daily limit. A source with a project cannot also be excluded.")}, nil
 	}
 	return gen.PutWindkraftAutomation204Response{}, err
+}
+
+// exclude saves the sources that create no tasks. Without a list, the stored one stays. A project that
+// the same request names for a source wins, because an older web app does not know the list.
+func exclude(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID, list *[]uuid.UUID, stored []uuid.UUID, routed map[uuid.UUID]bool) error {
+	if list == nil {
+		kept := slices.DeleteFunc(stored, func(id uuid.UUID) bool { return routed[id] })
+		_, err := q.ExcludeSources(ctx, sqlcgen.ExcludeSourcesParams{OrganizationID: org, Ids: kept})
+		return err
+	}
+	seen := map[uuid.UUID]bool{}
+	for _, id := range *list {
+		if seen[id] || routed[id] {
+			return ticket.ErrInvalid
+		}
+		seen[id] = true
+	}
+	n, err := q.ExcludeSources(ctx, sqlcgen.ExcludeSourcesParams{OrganizationID: org, Ids: *list})
+	if err == nil && n != int64(len(*list)) {
+		return ticket.ErrInvalid
+	}
+	return err
 }

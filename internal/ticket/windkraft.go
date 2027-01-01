@@ -21,15 +21,15 @@ const KindWindkraft = "windkraft"
 var ErrInvalid = errors.New("invalid ticket request")
 
 var reasons = map[string]string{
-	"access":      "Make a windkraft token with Create tasks access.",
-	"old":         "Check the API address and the windkraft version.",
-	"invalid":     "The windkraft token is invalid or expired.",
-	"forbidden":   "The windkraft token lacks permission.",
+	"access":      "Make a Windkraft token with Create tasks access.",
+	"old":         "Check the API address and the Windkraft version.",
+	"invalid":     "The Windkraft token is invalid or expired.",
+	"forbidden":   "The Windkraft token lacks permission.",
 	"limited":     "Windkraft limits requests. Try again later.",
 	"refused":     "Windkraft refused the request. Check whether the project is archived.",
-	"unreachable": "Cannot reach windkraft. Use a public HTTPS address.",
-	"unclear":     "The task may exist. Check windkraft before trying again.",
-	"renew":       "Enter the windkraft token again.",
+	"unreachable": "Cannot reach Windkraft. Use a public HTTPS address.",
+	"unclear":     "The task may exist. Check Windkraft before trying again.",
+	"renew":       "Enter the Windkraft token again.",
 	"project":     "Choose a project from the list.",
 }
 

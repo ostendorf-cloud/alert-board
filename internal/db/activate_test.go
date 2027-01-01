@@ -109,7 +109,7 @@ func (u *upgrade) count(t *testing.T, table string) int {
 	return n
 }
 
-const boardRows = `SELECT to_jsonb(u)::text FROM users u UNION ALL SELECT (to_jsonb(o) - ARRAY['task_enabled','task_state','task_limit','default_target_id'])::text FROM organizations o
+const boardRows = `SELECT to_jsonb(u)::text FROM users u UNION ALL SELECT (to_jsonb(o) - ARRAY['task_enabled','task_state','task_limit','task_severity','default_target_id'])::text FROM organizations o
 	UNION ALL SELECT to_jsonb(m)::text FROM memberships m ORDER BY 1`
 
 func TestActivateAccounts(t *testing.T) {

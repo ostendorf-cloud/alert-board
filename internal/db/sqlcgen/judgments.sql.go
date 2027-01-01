@@ -622,7 +622,9 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 }
 
 const taskCandidates = `-- name: TaskCandidates :many
-SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_reason,
+SELECT j.id, j.alert_id, j.episode_id,
+    (j.task_pending AND (o.task_severity = 'info' OR a.severity = 'critical' OR (o.task_severity = 'warning' AND a.severity = 'warning')))::boolean AS task_pending,
+    j.task_activation, j.fix_reason,
     a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
     coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
     coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
@@ -636,9 +638,10 @@ JOIN alert_episodes e ON e.organization_id=j.organization_id AND e.id=j.episode_
 JOIN sources s ON s.organization_id=a.organization_id AND s.id=a.source_id
 JOIN organizations o ON o.id=a.organization_id
 WHERE j.organization_id = $1 AND j.api_token_id IS NULL AND j.fixable AND j.relevant
-    AND j.revision=a.revision AND e.ended_at IS NULL AND a.state='open' AND NOT s.route_blocked
+    AND j.revision=a.revision AND e.ended_at IS NULL AND a.state='open' AND NOT s.route_blocked AND NOT s.tasks_excluded
     AND s.deleted_at IS NULL AND o.task_enabled AND j.task_activation=$2::uuid
-    AND (j.task_pending OR EXISTS (SELECT FROM tickets t
+    AND ((j.task_pending AND (o.task_severity = 'info' OR a.severity = 'critical' OR (o.task_severity = 'warning' AND a.severity = 'warning')))
+        OR EXISTS (SELECT FROM tickets t
         WHERE t.organization_id = a.organization_id AND t.alert_id = a.id AND t.project_name IS NOT NULL))
 ORDER BY a.id FOR NO KEY UPDATE OF a
 `
@@ -667,6 +670,7 @@ type TaskCandidatesRow struct {
 	ContextSize    int32
 }
 
+// An alert below the lowest severity creates no task, but a related one can share the task it already has.
 func (q *Queries) TaskCandidates(ctx context.Context, arg TaskCandidatesParams) ([]TaskCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, taskCandidates, arg.OrganizationID, arg.Activation)
 	if err != nil {

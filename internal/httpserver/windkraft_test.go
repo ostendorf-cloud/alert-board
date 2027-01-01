@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -348,19 +349,82 @@ func TestAutomationSettings(t *testing.T) {
 		return out
 	}
 	cfg := get()
-	if cfg.Enabled || cfg.State != "new" || cfg.DailyLimit != 5 || len(cfg.Overrides) != 0 {
-		t.Fatal("wrong defaults")
+	if cfg.Enabled || cfg.State != "new" || cfg.DailyLimit != 5 || len(cfg.Overrides) != 0 ||
+		*cfg.MinimumSeverity != gen.MinimumSeverityInfo || *cfg.TasksToday != 0 || *cfg.ExcludedSourceIds == nil || len(*cfg.ExcludedSourceIds) != 0 {
+		t.Fatalf("wrong defaults: %+v", cfg)
 	}
-	cfg.LimitReached = nil
+	source := p.source(t, "alertmanager", true).Source.Id
+	cfg.LimitReached, cfg.TasksToday = nil, nil
+	cfg.MinimumSeverity, cfg.ExcludedSourceIds = new(gen.MinimumSeverityWarning), &[]uuid.UUID{source}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	// A web app of the version before sends neither.
+	cfg.MinimumSeverity, cfg.ExcludedSourceIds = nil, nil
 	cfg.DailyLimit = 2
 	want(t, p.send(t, http.MethodPut, path, cfg), 204)
 	cfg.Enabled = true
 	want(t, p.send(t, http.MethodPut, path, cfg), 400)
 	cfg.DefaultTargetId = new(uuid.New())
 	want(t, p.send(t, http.MethodPut, path, cfg), 400)
-	if got := get(); got.Enabled || got.DailyLimit != 2 {
-		t.Fatal("invalid update changed settings")
+	if got := get(); got.Enabled || got.DailyLimit != 2 || *got.MinimumSeverity != gen.MinimumSeverityWarning || !slices.Equal(*got.ExcludedSourceIds, []uuid.UUID{source}) {
+		t.Fatalf("settings = %+v", got)
 	}
+	cfg.Enabled, cfg.DefaultTargetId = false, nil
+	cfg.ExcludedSourceIds = &[]uuid.UUID{}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	if got := get(); len(*got.ExcludedSourceIds) != 0 {
+		t.Fatalf("an empty list kept %v", *got.ExcludedSourceIds)
+	}
+}
+
+func TestAutomationCountsTheTasksOfToday(t *testing.T) {
+	t.Parallel()
+	a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, 1) })
+	a.open(t, "first")
+	a.dispatch(t)
+	got := decode[gen.WindkraftAutomation](t, a.p.send(t, http.MethodGet, a.p.path("windkraft-automation"), nil), 200)
+	if *got.TasksToday != 1 || *got.LimitReached {
+		t.Fatalf("settings = %+v", got)
+	}
+}
+
+func TestProjectForAnExcludedSource(t *testing.T) {
+	t.Parallel()
+	a := newAutomation(t, func(http.ResponseWriter, windkraft.Draft) { t.Error("unexpected task") })
+	p, path := a.p, a.p.path("windkraft-automation")
+	other := p.source(t, "alertmanager", true).Source.Id
+	cfg := a.settings
+	cfg.ExcludedSourceIds = &[]uuid.UUID{a.src.Source.Id, other}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	// A web app of the version before names a project and does not know the list.
+	cfg.ExcludedSourceIds = nil
+	cfg.Overrides = []gen.WindkraftRoute{{SourceId: a.src.Source.Id, TargetId: a.target.Id}}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	got := decode[gen.WindkraftAutomation](t, p.send(t, http.MethodGet, path, nil), 200)
+	if len(got.Overrides) != 1 || got.Overrides[0].SourceId != a.src.Source.Id || !slices.Equal(*got.ExcludedSourceIds, []uuid.UUID{other}) {
+		t.Fatalf("settings = %+v", got)
+	}
+}
+
+func TestBlockedSourceCanBeExcluded(t *testing.T) {
+	t.Parallel()
+	a := newAutomation(t, func(http.ResponseWriter, windkraft.Draft) { t.Error("unexpected task") })
+	p, path, removed := a.p, a.p.path("windkraft-automation"), a.target.Id
+	a.project = uuid.New()
+	_, second, _ := a.enable(t, p)
+	cfg := a.settings
+	cfg.DefaultTargetId = &second.Id
+	cfg.Overrides = []gen.WindkraftRoute{{SourceId: a.src.Source.Id, TargetId: removed}}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	want(t, p.send(t, http.MethodDelete, p.path("targets", removed.String()), nil), 204)
+	cfg.Overrides = []gen.WindkraftRoute{}
+	cfg.ExcludedSourceIds = &[]uuid.UUID{a.src.Source.Id}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	got := decode[gen.WindkraftAutomation](t, p.send(t, http.MethodGet, path, nil), 200)
+	if !got.Enabled || len(got.Overrides) != 0 || !slices.Equal(*got.ExcludedSourceIds, *cfg.ExcludedSourceIds) {
+		t.Fatalf("settings = %+v", got)
+	}
+	a.open(t, "first")
+	a.dispatch(t)
 }
 
 func TestAutomaticWindkraft(t *testing.T) {
@@ -648,7 +712,19 @@ func (a *automation) enable(t *testing.T, p *person) (gen.SourceSecret, gen.Targ
 
 func (a *automation) open(t *testing.T, title string) gen.Alert {
 	t.Helper()
-	want(t, a.deliver(t, a.src, named(title, "firing", "", a.clock.Now())), 204)
+	return a.openWith(t, title, "critical")
+}
+
+// openWith opens an alert of a severity. Without one, the source names none.
+func (a *automation) openWith(t *testing.T, title, severity string) gen.Alert {
+	t.Helper()
+	delivery := named(title, "firing", "", a.clock.Now())
+	labels := delivery["alerts"].([]any)[0].(map[string]any)["labels"].(map[string]string)
+	labels["severity"] = severity
+	if severity == "" {
+		delete(labels, "severity")
+	}
+	want(t, a.deliver(t, a.src, delivery), 204)
 	a.judgeDue(t)
 	return a.p.alertNamed(t, title)
 }
@@ -693,8 +769,10 @@ func TestAutomationRefusesRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	source, foreignSource := p.source(t, "alertmanager", true).Source.Id, other.source(t, "alertmanager", true).Source.Id
+	excluded, spare, deleted := p.source(t, "alertmanager", true).Source.Id, p.source(t, "alertmanager", true).Source.Id, p.source(t, "alertmanager", true).Source.Id
+	want(t, p.send(t, http.MethodDelete, p.path("sources", deleted.String()), nil), 204)
 	path := p.path("windkraft-automation")
-	valid := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &own, State: "new", DailyLimit: 3, Overrides: []gen.WindkraftRoute{{SourceId: source, TargetId: own}}}
+	valid := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &own, State: "new", DailyLimit: 3, Overrides: []gen.WindkraftRoute{{SourceId: source, TargetId: own}}, ExcludedSourceIds: &[]uuid.UUID{excluded}}
 	want(t, p.send(t, http.MethodPut, path, valid), 204)
 	before := p.send(t, http.MethodGet, path, nil).Body.String()
 	for name, change := range map[string]func(*gen.WindkraftAutomation){
@@ -708,6 +786,13 @@ func TestAutomationRefusesRoutes(t *testing.T) {
 		"no positive limit":            func(c *gen.WindkraftAutomation) { c.DailyLimit = 0 },
 		"unknown state":                func(c *gen.WindkraftAutomation) { c.State = "done" },
 		"no default while switched on": func(c *gen.WindkraftAutomation) { c.DefaultTargetId = nil },
+		"unknown severity": func(c *gen.WindkraftAutomation) {
+			c.MinimumSeverity = new(gen.WindkraftAutomationMinimumSeverity("unknown"))
+		},
+		"duplicate excluded source":      func(c *gen.WindkraftAutomation) { c.ExcludedSourceIds = &[]uuid.UUID{spare, spare} },
+		"source with a project excluded": func(c *gen.WindkraftAutomation) { c.ExcludedSourceIds = &[]uuid.UUID{source} },
+		"excluded source of another":     func(c *gen.WindkraftAutomation) { c.ExcludedSourceIds = &[]uuid.UUID{foreignSource} },
+		"excluded source was deleted":    func(c *gen.WindkraftAutomation) { c.ExcludedSourceIds = &[]uuid.UUID{deleted} },
 	} {
 		cfg := valid
 		cfg.DailyLimit = 9
@@ -891,9 +976,12 @@ func TestAutomaticTaskDuringShutdown(t *testing.T) {
 func TestAutomaticTaskEligibility(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		model  string
-		change func(*testing.T, *automation, gen.Alert)
-		sent   int32
+		model    string
+		minimum  gen.WindkraftAutomationMinimumSeverity
+		severity string
+		exclude  bool
+		change   func(*testing.T, *automation, gen.Alert)
+		sent     int32
 	}{
 		"eligible":     {model: judgment(true, true), sent: 1},
 		"not fixable":  {model: judgment(true, false)},
@@ -908,13 +996,30 @@ func TestAutomaticTaskEligibility(t *testing.T) {
 		"source removed": {model: judgment(true, true), change: func(t *testing.T, a *automation, _ gen.Alert) {
 			want(t, a.p.send(t, http.MethodDelete, a.p.path("sources", a.src.Source.Id.String()), nil), 204)
 		}},
+		"source excluded":             {model: judgment(true, true), exclude: true},
+		"below the lowest severity":   {model: judgment(true, true), minimum: gen.MinimumSeverityWarning, severity: "info"},
+		"at the lowest severity":      {model: judgment(true, true), minimum: gen.MinimumSeverityWarning, severity: "warning", sent: 1},
+		"above the lowest severity":   {model: judgment(true, true), minimum: gen.MinimumSeverityWarning, severity: "critical", sent: 1},
+		"warning below critical":      {model: judgment(true, true), minimum: gen.MinimumSeverityCritical, severity: "warning"},
+		"critical at critical":        {model: judgment(true, true), minimum: gen.MinimumSeverityCritical, severity: "critical", sent: 1},
+		"unknown severity at info":    {model: judgment(true, true), minimum: gen.MinimumSeverityInfo, severity: "", sent: 1},
+		"unknown severity at warning": {model: judgment(true, true), minimum: gen.MinimumSeverityWarning, severity: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var calls atomic.Int32
 			a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, calls.Add(1)) })
 			a.model.set(func(m *modelStub) { m.content = tc.model })
-			alert := a.open(t, "first")
+			severity := "critical"
+			if tc.minimum != "" {
+				severity = tc.severity
+				a.settings.MinimumSeverity = &tc.minimum
+			}
+			if tc.exclude {
+				a.settings.ExcludedSourceIds = &[]uuid.UUID{a.src.Source.Id}
+			}
+			want(t, a.p.send(t, http.MethodPut, a.p.path("windkraft-automation"), a.settings), 204)
+			alert := a.openWith(t, "first", severity)
 			if tc.change != nil {
 				tc.change(t, a, alert)
 			}
@@ -923,6 +1028,23 @@ func TestAutomaticTaskEligibility(t *testing.T) {
 				t.Errorf("sent %d tasks, want %d", calls.Load(), tc.sent)
 			}
 		})
+	}
+}
+
+func TestTaskOfAnAlertBelowTheLowestSeverityIsShared(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, calls.Add(1)) })
+	a.openWith(t, "first", "warning")
+	a.dispatch(t)
+	a.settings.MinimumSeverity = new(gen.MinimumSeverityCritical)
+	want(t, a.p.send(t, http.MethodPut, a.p.path("windkraft-automation"), a.settings), 204)
+	// The model names the first alert as related.
+	second := a.openWith(t, "second", "critical")
+	a.dispatch(t)
+	links := a.p.alert(t, second.Id).Tickets
+	if calls.Load() != 1 || len(links) != 1 || links[0].Number == nil || *links[0].Number != 1 || !*links[0].Shared {
+		t.Fatalf("tickets = %+v after %d requests", links, calls.Load())
 	}
 }
 
