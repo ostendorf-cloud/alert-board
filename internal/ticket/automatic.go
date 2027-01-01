@@ -31,61 +31,109 @@ type dispatch struct {
 	reused  *uuid.UUID
 }
 
-// DispatchDue commits each claim before contacting the project.
+// DispatchDue commits each claim before contacting the project. A failure of one organization is
+// logged and does not stop the others.
 func (s *Service) DispatchDue(ctx context.Context, models *judge.Models) error {
 	jobs, err := sqlcgen.New(s.o.Pool).PendingTasks(ctx, 32)
 	if err != nil {
 		return err
 	}
+	failed := map[uuid.UUID]bool{}
 	for _, job := range jobs {
 		org := job.OrganizationID
-		var d dispatch
-		err := models.WithLock(ctx, org, func(l judge.LockedModel) error {
-			activation, err := l.TaskActivation(ctx, org)
+		if failed[org] {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		d, err := s.claim(ctx, models, job)
+		if err != nil && ctx.Err() != nil {
+			return err
+		}
+		if err != nil {
+			failed[org] = true
+			judge.Warn(ctx, s.o.Logger, org, "reserve automatic task", err)
+			// The waiting work of this organization moves behind that of all others.
+			if err := s.postpone(ctx, org); err != nil {
+				judge.Warn(ctx, s.o.Logger, org, "postpone automatic tasks", err)
+			}
+			continue
+		}
+		if err := s.finish(ctx, org, d); err != nil {
+			judge.Warn(ctx, s.o.Logger, org, "save automatic task", err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) postpone(ctx context.Context, org uuid.UUID) error {
+	return db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockAutomation(ctx, org); err != nil {
+			return err
+		}
+		return q.PostponeTasks(ctx, org)
+	})
+}
+
+// claim reserves the work of one job. Once the reservation is saved, it returns no error, because
+// the caller must send it: no later round would.
+func (s *Service) claim(ctx context.Context, models *judge.Models, job sqlcgen.PendingTasksRow) (dispatch, error) {
+	org := job.OrganizationID
+	var d dispatch
+	saved := false
+	err := models.WithLock(ctx, org, func(l judge.LockedModel) error {
+		activation, err := l.TaskActivation(ctx, org)
+		if err != nil {
+			return err
+		}
+		err = db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
+			cfg, err := q.LockAutomation(ctx, org)
 			if err != nil {
 				return err
 			}
-			return db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
-				cfg, err := q.LockAutomation(ctx, org)
-				if err != nil {
-					return err
+			rows, err := q.TaskCandidates(ctx, sqlcgen.TaskCandidatesParams{OrganizationID: org, Activation: activation})
+			if err != nil {
+				return err
+			}
+			group := connected(rows, job.ID)
+			ids := []uuid.UUID{job.ID}
+			for _, m := range group {
+				if m.TaskPending {
+					ids = append(ids, m.ID)
 				}
-				rows, err := q.TaskCandidates(ctx, sqlcgen.TaskCandidatesParams{OrganizationID: org, Activation: activation})
-				if err != nil {
-					return err
-				}
-				group := connected(rows, job.ID)
-				ids := []uuid.UUID{job.ID}
-				for _, m := range group {
-					if m.TaskPending {
-						ids = append(ids, m.ID)
-					}
-				}
-				if err := q.FinishTasks(ctx, sqlcgen.FinishTasksParams{OrganizationID: org, Ids: ids}); err != nil {
-					return err
-				}
-				if len(group) == 0 {
-					return nil
-				}
-				return s.reserve(ctx, q, org, cfg, group, &d)
-			})
+			}
+			if err := q.FinishTasks(ctx, sqlcgen.FinishTasksParams{OrganizationID: org, Ids: ids}); err != nil {
+				return err
+			}
+			if len(group) == 0 {
+				return nil
+			}
+			return s.reserve(ctx, q, org, cfg, group, &d)
 		})
-		if err != nil {
-			return fmt.Errorf("reserve automatic task: %w", err)
-		}
-		if d.reused != nil {
-			if err := sqlcgen.New(s.o.Pool).QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: org, Sender: d.reused, Now: s.o.Now()}); err != nil {
-				return err
-			}
-		}
-		if d.sender != uuid.Nil {
-			if err := s.dispatch(ctx, d); err != nil {
-				return err
-			}
-		}
-		s.publish(ctx, org)
+		saved = err == nil
+		return err
+	})
+	if err != nil && !saved {
+		return dispatch{}, err
 	}
-	return nil
+	return d, nil
+}
+
+// finish sends what was reserved and records the result. A shutdown does not interrupt it, because
+// the project may already have created the task.
+func (s *Service) finish(ctx context.Context, org uuid.UUID, d dispatch) error {
+	ctx = context.WithoutCancel(ctx)
+	defer s.publish(ctx, org)
+	if d.sender != uuid.Nil {
+		return s.dispatch(ctx, d)
+	}
+	if d.reused == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
+	return sqlcgen.New(s.o.Pool).QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: org, Sender: d.reused, Now: s.o.Now()})
 }
 
 // A relation can be reported by either end. A target uniquely identifies a server and project.
@@ -117,11 +165,12 @@ func (s *Service) reserve(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID
 	if err != nil {
 		return err
 	}
-	var alerts []uuid.UUID
+	var alerts, episodes []uuid.UUID
 	for _, m := range group {
 		alerts = append(alerts, m.AlertID)
+		episodes = append(episodes, m.EpisodeID)
 	}
-	history, err := q.TaskHistory(ctx, sqlcgen.TaskHistoryParams{OrganizationID: org, Ids: alerts})
+	history, err := q.TaskHistory(ctx, sqlcgen.TaskHistoryParams{OrganizationID: org, Ids: alerts, Episodes: episodes})
 	if err != nil {
 		return err
 	}
@@ -129,7 +178,7 @@ func (s *Service) reserve(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID
 	var sender *uuid.UUID
 	for _, h := range history {
 		seen[h.AlertID] = true
-		if sender == nil && h.TargetID == dest {
+		if sender == nil && !h.Refused && h.TargetID == dest {
 			sender = &h.Sender
 		}
 	}
@@ -177,9 +226,14 @@ func (s *Service) reserve(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID
 
 func (s *Service) dispatch(ctx context.Context, d dispatch) error {
 	org := d.target.OrganizationID
-	result, err := s.sendTask(ctx, d.target, d.draft(s.o.AppURL))
+	call, cancel := context.WithTimeout(ctx, createTimeout)
+	result, err := s.sendTask(call, d.target, d.draft(s.o.AppURL))
+	cancel()
+	ctx, cancel = context.WithTimeout(ctx, storeTimeout)
+	defer cancel()
 	q := sqlcgen.New(s.o.Pool)
 	if err != nil {
+		s.log(ctx, d.target.ID, err)
 		if f, ok := errors.AsType[*windkraft.Failure](err); ok && f.Reason != "unclear" {
 			return q.RefuseTask(ctx, sqlcgen.RefuseTaskParams{OrganizationID: org, ID: d.sender})
 		}

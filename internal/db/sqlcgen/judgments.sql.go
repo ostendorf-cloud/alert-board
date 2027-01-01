@@ -568,6 +568,15 @@ func (q *Queries) PendingTasks(ctx context.Context, maxRows int32) ([]PendingTas
 	return items, nil
 }
 
+const postponeTasks = `-- name: PostponeTasks :exec
+UPDATE judgments SET updated_at = now() WHERE organization_id = $1 AND task_pending
+`
+
+func (q *Queries) PostponeTasks(ctx context.Context, organizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, postponeTasks, organizationID)
+	return err
+}
+
 const releaseMessages = `-- name: ReleaseMessages :exec
 UPDATE notifications n SET state = 'pending', next_try_at = $1, claim = n.claim + 1, updated_at = now()
 FROM alert_episodes e
@@ -680,14 +689,18 @@ func (q *Queries) TaskCandidates(ctx context.Context, arg TaskCandidatesParams) 
 }
 
 const taskHistory = `-- name: TaskHistory :many
-SELECT t.alert_id,t.episode_id,t.target_id,coalesce(t.shared_ticket_id,t.id)::uuid AS sender
-FROM tickets t WHERE t.organization_id = $1 AND t.alert_id=ANY($2::uuid[]) AND t.project_name IS NOT NULL
+SELECT t.alert_id,t.episode_id,t.target_id,root.id AS sender,root.refused
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = $1 AND t.alert_id=ANY($2::uuid[]) AND t.project_name IS NOT NULL
+    AND (NOT root.refused OR t.episode_id=ANY($3::uuid[]))
 ORDER BY t.requested_at DESC,t.id DESC
 `
 
 type TaskHistoryParams struct {
 	OrganizationID uuid.UUID
 	Ids            []uuid.UUID
+	Episodes       []uuid.UUID
 }
 
 type TaskHistoryRow struct {
@@ -695,10 +708,12 @@ type TaskHistoryRow struct {
 	EpisodeID uuid.UUID
 	TargetID  uuid.UUID
 	Sender    uuid.UUID
+	Refused   bool
 }
 
+// A refused request created no task. It counts only for the episode it was made for.
 func (q *Queries) TaskHistory(ctx context.Context, arg TaskHistoryParams) ([]TaskHistoryRow, error) {
-	rows, err := q.db.Query(ctx, taskHistory, arg.OrganizationID, arg.Ids)
+	rows, err := q.db.Query(ctx, taskHistory, arg.OrganizationID, arg.Ids, arg.Episodes)
 	if err != nil {
 		return nil, err
 	}
@@ -711,6 +726,7 @@ func (q *Queries) TaskHistory(ctx context.Context, arg TaskHistoryParams) ([]Tas
 			&i.EpisodeID,
 			&i.TargetID,
 			&i.Sender,
+			&i.Refused,
 		); err != nil {
 			return nil, err
 		}

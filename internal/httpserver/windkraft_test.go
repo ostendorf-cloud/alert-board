@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	ai "github.com/ostendorf-cloud/ai-go"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
 	"github.com/ostendorf-cloud/alert-board/internal/ticket"
@@ -644,6 +646,18 @@ func (a *automation) enable(t *testing.T, p *person) (gen.SourceSecret, gen.Targ
 	return p.source(t, "alertmanager", true), target, settings
 }
 
+func (a *automation) open(t *testing.T, title string) gen.Alert {
+	t.Helper()
+	want(t, a.deliver(t, a.src, named(title, "firing", "", a.clock.Now())), 204)
+	a.judgeDue(t)
+	return a.p.alertNamed(t, title)
+}
+
+func (a *automation) resolve(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	want(t, a.p.send(t, http.MethodPost, a.p.path("alerts", id.String(), "resolve"), nil), 200)
+}
+
 func (a *automation) dispatch(t *testing.T) {
 	t.Helper()
 	if err := a.tasks.DispatchDue(t.Context(), a.models); err != nil {
@@ -771,5 +785,228 @@ func TestAutomaticTaskNamesTheFailure(t *testing.T) {
 	}
 	if strings.Contains(text, "redacted") || strings.Contains(text, "prometheus") {
 		t.Errorf("the task lost content or holds the unsafe link: %s", text)
+	}
+}
+
+func TestAutomaticTasksAfterAFailureOfAnotherOrganization(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, calls.Add(1)) })
+	a.models.Config.AllowOwn = true
+	a.models.Key = ai.NewSecret(strings.Repeat("x", 32))
+	b := a.signIn(t, grace)
+	src, _, _ := a.enable(t, b)
+	a.model.set(func(m *modelStub) { m.content = judgment(true, true) })
+	// More jobs than one round reads, all older than the one of the other organization.
+	for i := range 40 {
+		want(t, a.deliver(t, a.src, named(fmt.Sprintf("lost %d", i), "firing", "", a.clock.Now())), 204)
+	}
+	for range 5 {
+		a.judgeDue(t)
+	}
+	path := a.p.path("model-settings")
+	draft := map[string]any{"country": "DE", "protocol": "openai", "endpoint": "https://model.example.org/v1", "name": "example", "retain": false, "key": "sample-private-value"}
+	want(t, a.p.send(t, http.MethodPut, path, draft), 204)
+	v := decode[gen.ModelSettings](t, a.p.send(t, http.MethodGet, path, nil), 200)
+	want(t, a.p.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: true, Selection: v.Selection}), 204)
+	a.models.Key = ai.NewSecret(strings.Repeat("y", 32))
+	want(t, a.deliver(t, src, named("works", "firing", "", a.clock.Now())), 204)
+	a.judgeDue(t)
+	for range 2 {
+		a.dispatch(t)
+	}
+	if links := b.alert(t, b.alertNamed(t, "works").Id).Tickets; len(links) != 1 || links[0].Number == nil || calls.Load() != 1 {
+		t.Fatalf("tickets = %+v after %d requests", links, calls.Load())
+	}
+	warned := false
+	for _, line := range a.logLines(t) {
+		warned = warned || line["msg"] == "reserve automatic task" && line["organization_id"] == a.p.org.String() && line["error"] == ai.ErrKey.Error()
+	}
+	if !warned {
+		t.Error("no warning names the organization")
+	}
+}
+
+func TestAutomaticTaskAfterARefusal(t *testing.T) {
+	t.Parallel()
+	for _, status := range []int{401, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			t.Parallel()
+			refused := status == 401
+			var calls atomic.Int32
+			a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) {
+				if n := calls.Add(1); n > 1 {
+					taskCreated(w, n)
+					return
+				}
+				w.WriteHeader(status)
+			})
+			first := a.open(t, "first")
+			a.dispatch(t)
+			// The same episode is not sent again, also after a new judgment.
+			want(t, a.deliver(t, a.src, named("first", "firing", "more", a.clock.Now())), 204)
+			a.judgeDue(t)
+			a.dispatch(t)
+			if links := a.p.alert(t, first.Id).Tickets; calls.Load() != 1 || len(links) != 1 || *links[0].Refused != refused || *links[0].Uncertain == refused {
+				t.Fatalf("tickets = %+v after %d requests", links, calls.Load())
+			}
+			// The model names the first alert as related.
+			second := a.open(t, "second")
+			a.dispatch(t)
+			links := a.p.alert(t, second.Id).Tickets
+			if len(links) != 1 || (links[0].Number != nil) != refused || *links[0].Shared == refused {
+				t.Fatalf("tickets of the second alert = %+v", links)
+			}
+			a.resolve(t, second.Id)
+			a.resolve(t, first.Id)
+			a.clock.Advance(48 * time.Hour)
+			a.model.set(func(m *modelStub) { m.content = judgment(true, true) })
+			a.open(t, "first")
+			a.dispatch(t)
+			links = a.p.alert(t, first.Id).Tickets
+			if refused && (calls.Load() != 3 || len(links) != 2 || links[0].Number == nil || *links[0].Number != 3) {
+				t.Errorf("a refusal stopped the next episode: %+v after %d requests", links, calls.Load())
+			}
+			if !refused && (calls.Load() != 1 || len(links) != 1) {
+				t.Errorf("sent again after an uncertain attempt: %+v after %d requests", links, calls.Load())
+			}
+		})
+	}
+}
+
+func TestAutomaticTaskDuringShutdown(t *testing.T) {
+	t.Parallel()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { stop(); taskCreated(w, 7) })
+	alert := a.open(t, "first")
+	if err := a.tasks.DispatchDue(ctx, a.models); err != nil {
+		t.Fatal(err)
+	}
+	if links := a.p.alert(t, alert.Id).Tickets; len(links) != 1 || links[0].Number == nil || *links[0].Number != 7 {
+		t.Fatalf("tickets = %+v", links)
+	}
+}
+
+func TestAutomaticTaskEligibility(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		model  string
+		change func(*testing.T, *automation, gen.Alert)
+		sent   int32
+	}{
+		"eligible":     {model: judgment(true, true), sent: 1},
+		"not fixable":  {model: judgment(true, false)},
+		"not relevant": {model: judgment(false, true)},
+		"external judgment": {model: "invalid", change: func(t *testing.T, a *automation, alert gen.Alert) {
+			a.write(t, a.p, alert.Id, a.p.token(t, "judge"), verdict(alert.Revision, true))
+		}},
+		"resolved": {model: judgment(true, true), change: func(t *testing.T, a *automation, alert gen.Alert) { a.resolve(t, alert.Id) }},
+		"changed": {model: judgment(true, true), change: func(t *testing.T, a *automation, _ gen.Alert) {
+			want(t, a.deliver(t, a.src, named("first", "firing", "more", a.clock.Now())), 204)
+		}},
+		"source removed": {model: judgment(true, true), change: func(t *testing.T, a *automation, _ gen.Alert) {
+			want(t, a.p.send(t, http.MethodDelete, a.p.path("sources", a.src.Source.Id.String()), nil), 204)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, calls.Add(1)) })
+			a.model.set(func(m *modelStub) { m.content = tc.model })
+			alert := a.open(t, "first")
+			if tc.change != nil {
+				tc.change(t, a, alert)
+			}
+			a.dispatch(t)
+			if calls.Load() != tc.sent {
+				t.Errorf("sent %d tasks, want %d", calls.Load(), tc.sent)
+			}
+		})
+	}
+}
+
+func TestTaskNoticeHeldBack(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		change  func(*testing.T, *automation, string)
+		notices int
+	}{
+		"sent": {change: func(*testing.T, *automation, string) {}, notices: 1},
+		"silenced": {change: func(t *testing.T, a *automation, path string) {
+			want(t, a.p.send(t, http.MethodPost, path+"/silence", map[string]any{"until": a.clock.Now().Add(time.Hour)}), 200)
+		}},
+		"acknowledged": {change: func(t *testing.T, a *automation, path string) {
+			want(t, a.p.send(t, http.MethodPost, path+"/acknowledgment", nil), 200)
+		}},
+		"messages off": {change: func(t *testing.T, a *automation, _ string) {
+			want(t, a.p.send(t, http.MethodPatch, a.p.path("sources", a.src.Source.Id.String()), map[string]any{"notify": false}), 200)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) { taskCreated(w, 42) })
+			a.p.channel(t)
+			alert := a.open(t, "first")
+			a.sendDue(t)
+			a.wantSent(t, "opened first")
+			tc.change(t, a, a.p.path("alerts", alert.Id.String()))
+			a.dispatch(t)
+			a.sendDue(t)
+			if got := strings.Count(strings.Join(a.telegram.sent(), "\n"), "Windkraft #42"); got != tc.notices {
+				t.Errorf("%d messages name the task, want %d", got, tc.notices)
+			}
+		})
+	}
+}
+
+func TestManualAndAutomaticTaskAtTheSameTime(t *testing.T) {
+	t.Parallel()
+	for _, first := range []string{"manual", "automatic", "both"} {
+		t.Run(first, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			var during func()
+			a := newAutomation(t, func(w http.ResponseWriter, _ windkraft.Draft) {
+				n := calls.Add(1)
+				if n == 1 && during != nil {
+					during()
+				}
+				taskCreated(w, n)
+			})
+			alert := a.open(t, "first")
+			manual := func() int {
+				return a.p.send(t, http.MethodPost, a.p.path("alerts", alert.Id.String(), "tickets"), map[string]any{"title": "Repair", "body": "Review", "target_id": a.target.Id, "state": "backlog"}).Code
+			}
+			automatic := func() {
+				if err := a.tasks.DispatchDue(t.Context(), a.models); err != nil {
+					t.Error(err)
+				}
+			}
+			switch first {
+			case "manual":
+				during = automatic
+				if code := manual(); code != 201 {
+					t.Errorf("manual creation: status %d", code)
+				}
+			case "automatic":
+				during = func() {
+					if code := manual(); code != 409 {
+						t.Errorf("manual creation during the send: status %d", code)
+					}
+				}
+				automatic()
+			default:
+				done := make(chan struct{})
+				go func() { defer close(done); automatic() }()
+				if code := manual(); code != 201 && code != 409 {
+					t.Errorf("manual creation: status %d", code)
+				}
+				<-done
+			}
+			if links := a.p.alert(t, alert.Id).Tickets; calls.Load() != 1 || len(links) != 1 || links[0].Number == nil {
+				t.Errorf("tickets = %+v after %d requests", links, calls.Load())
+			}
+		})
 	}
 }

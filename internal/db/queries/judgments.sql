@@ -154,6 +154,9 @@ WHERE j.organization_id = @organization_id AND j.episode_id = ANY(@episode_ids::
 -- name: PendingTasks :many
 SELECT organization_id, id FROM judgments WHERE task_pending ORDER BY updated_at,id LIMIT @max_rows;
 
+-- name: PostponeTasks :exec
+UPDATE judgments SET updated_at = now() WHERE organization_id = @organization_id AND task_pending;
+
 -- name: FinishTasks :exec
 UPDATE judgments SET task_pending = false, updated_at = now()
 WHERE organization_id = @organization_id AND id = ANY(@ids::uuid[]) AND task_pending;
@@ -180,6 +183,10 @@ WHERE j.organization_id = @organization_id AND j.api_token_id IS NULL AND j.fixa
 ORDER BY a.id FOR NO KEY UPDATE OF a;
 
 -- name: TaskHistory :many
-SELECT t.alert_id,t.episode_id,t.target_id,coalesce(t.shared_ticket_id,t.id)::uuid AS sender
-FROM tickets t WHERE t.organization_id = @organization_id AND t.alert_id=ANY(@ids::uuid[]) AND t.project_name IS NOT NULL
+-- A refused request created no task. It counts only for the episode it was made for.
+SELECT t.alert_id,t.episode_id,t.target_id,root.id AS sender,root.refused
+FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
+WHERE t.organization_id = @organization_id AND t.alert_id=ANY(@ids::uuid[]) AND t.project_name IS NOT NULL
+    AND (NOT root.refused OR t.episode_id=ANY(@episodes::uuid[]))
 ORDER BY t.requested_at DESC,t.id DESC;
