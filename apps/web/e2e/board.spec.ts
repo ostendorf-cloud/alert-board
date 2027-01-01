@@ -333,7 +333,10 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
     await expect(
-      page.getByRole('main').getByText(longName, { exact: true }).filter({ visible: true }).first(),
+      page
+        .getByRole('listitem')
+        .filter({ hasText: 'requests fail' })
+        .getByText(longName + ' ·'),
     ).toBeVisible()
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
@@ -403,4 +406,28 @@ test('filters a cause before acknowledging and retries only a failed member', as
   expect(sent.sort()).toEqual([id(101), id(102), id(102)])
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('Source')).toHaveValue(id(10))
+})
+
+test('a revision change cancels a pending resolution', async ({ context, page }) => {
+  await signIn(context)
+  let changed = false
+  let writes = 0
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    async (route) => {
+      const response = await route.fetch()
+      const json: { items: State['alerts'] } = await response.json()
+      if (changed) json.items[0]!.revision++
+      await route.fulfill({ response, json })
+    },
+  )
+  page.on('request', (request) => {
+    if (request.url().endsWith('/resolve')) writes++
+  })
+  await page.goto('/en-US/alerts/' + id(101))
+  await page.getByRole('button', { name: 'Resolve' }).click()
+  changed = true
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Resolve' }).click()
+  await expect(page.getByText(/The group changed/)).toBeVisible()
+  expect(writes).toBe(0)
 })

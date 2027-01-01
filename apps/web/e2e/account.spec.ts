@@ -270,9 +270,12 @@ test.describe('organization model', () => {
 
 test('model settings recover from a failed read', async ({ context, page }) => {
   await signIn(context)
-  await page.route('**/model-settings', (route) => route.fulfill({ json: null }), { times: 1 })
+  // The sidebar and the settings panel both read the organization when the page opens.
+  await page.route('**/model-settings', (route) => route.fulfill({ json: null }))
   await page.goto('/en-US/settings?tab=ai')
   const error = page.getByRole('alert').filter({ hasText: 'The request failed' })
+  await expect(error).toBeVisible()
+  await page.unroute('**/model-settings')
   await error.getByRole('button', { name: 'Try again' }).click()
   await expect(error).toBeHidden()
   await expect(page.getByRole('switch', { name: 'Enable sorting' })).toBeVisible()

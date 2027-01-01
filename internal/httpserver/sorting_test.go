@@ -635,3 +635,41 @@ func TestSortingEndsWithActivation(t *testing.T) {
 		})
 	}
 }
+
+func TestGroupingUsesAllCurrentJudges(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, src := f.board(t)
+	start := f.clock.Now()
+	deliver := func(title, state, description string, since time.Time) gen.Alert {
+		t.Helper()
+		want(t, f.deliver(t, src, named(title, state, description, since)), http.StatusNoContent)
+		return p.alertNamed(t, title)
+	}
+	first := deliver("first", "firing", "one", start)
+	target := deliver("target", "firing", "", start)
+	token := p.token(t, "judge")
+	v := verdict(first.Revision, true)
+	v["related_alert_ids"] = []uuid.UUID{target.Id}
+	f.write(t, p, first.Id, token, v)
+	if g := p.alertNamed(t, "first").Grouping; g == nil || !g.External || !slices.Equal(g.RelatedAlertIds, []uuid.UUID{target.Id}) {
+		t.Fatalf("missing current cause: %+v", g)
+	}
+	f.clock.Advance(10 * time.Minute)
+	want(t, f.deliver(t, src, named("target", "resolved", "", start)), http.StatusNoContent)
+	f.clock.Advance(time.Hour)
+	deliver("target", "firing", "", f.clock.Now())
+	if g := p.alertNamed(t, "first").Grouping; g == nil || len(g.RelatedAlertIds) != 0 {
+		t.Fatalf("linked a later episode: %+v", g)
+	}
+	for range 10 {
+		f.write(t, p, first.Id, p.token(t, "judge"), verdict(first.Revision, false))
+	}
+	got := p.alertNamed(t, "first")
+	if len(got.Judgments) != 10 || got.Grouping == nil || !got.Grouping.NeedsPerson || !got.Grouping.Disputed {
+		t.Fatalf("lost the oldest vote: %+v", got.Grouping)
+	}
+	if updated := deliver("first", "firing", "two", start); updated.Grouping != nil || len(updated.Judgments) == 0 {
+		t.Fatal("a revision must keep the history and clear grouping")
+	}
+}
