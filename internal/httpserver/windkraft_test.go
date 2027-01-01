@@ -330,3 +330,32 @@ func TestWindkraftTicketConnectionFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestAutomationSettings(t *testing.T) {
+	t.Parallel()
+	_, p, _ := windkraftBoard(t, func(_ http.ResponseWriter, _ *http.Request) { t.Error("unexpected request") })
+	path := p.path("windkraft-automation")
+	get := func() gen.WindkraftAutomation {
+		rec := p.send(t, http.MethodGet, path, nil)
+		want(t, rec, 200)
+		var out gen.WindkraftAutomation
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	cfg := get()
+	if cfg.Enabled || cfg.State != "new" || cfg.DailyLimit != 5 || len(cfg.Overrides) != 0 {
+		t.Fatal("wrong defaults")
+	}
+	cfg.LimitReached = nil
+	cfg.DailyLimit = 2
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	cfg.Enabled = true
+	want(t, p.send(t, http.MethodPut, path, cfg), 400)
+	cfg.DefaultTargetId = new(uuid.New())
+	want(t, p.send(t, http.MethodPut, path, cfg), 400)
+	if got := get(); got.Enabled || got.DailyLimit != 2 {
+		t.Fatal("invalid update changed settings")
+	}
+}

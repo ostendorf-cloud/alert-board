@@ -81,6 +81,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/windkraft-automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read automatic task settings
+         * @description Owners and admins use a session. Omit a source to inherit the default project.
+         */
+        get: operations["getWindkraftAutomation"];
+        /**
+         * Replace automatic task settings
+         * @description Owners and admins use a session. Omit a source to inherit the default project.
+         */
+        put: operations["putWindkraftAutomation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/model-settings": {
         parameters: {
             query?: never;
@@ -2657,8 +2687,53 @@ export interface components {
              */
             authorize_url: string;
         };
+        WindkraftAutomation: {
+            /** @example false */
+            enabled: boolean;
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            default_target_id?: string;
+            /**
+             * @example new
+             * @enum {string}
+             */
+            state: "new" | "backlog";
+            /**
+             * Format: int32
+             * @example 5
+             */
+            daily_limit: number;
+            /** @example false */
+            readonly limit_reached?: boolean;
+            /** @example [] */
+            overrides: components["schemas"]["WindkraftRoute"][];
+        };
+        WindkraftRoute: {
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            source_id: string;
+            /**
+             * Format: uuid
+             * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+             */
+            target_id: string;
+            /** @example false */
+            readonly blocked?: boolean;
+        };
         /** @description The link from an episode of an alert to what was created in a target. */
         Ticket: {
+            /** @example true */
+            automatic?: boolean;
+            /** @example false */
+            shared?: boolean;
+            /** @example false */
+            uncertain?: boolean;
+            /** @example false */
+            refused?: boolean;
             /**
              * Format: uuid
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -3851,6 +3926,70 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+        };
+    };
+    getWindkraftAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WindkraftAutomation"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+        };
+    };
+    putWindkraftAutomation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindkraftAutomation"];
+            };
+        };
+        responses: {
+            /** @description The settings changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
         };
     };
     getModelSettings: {

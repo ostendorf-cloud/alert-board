@@ -494,16 +494,16 @@ func (e TargetKind) Valid() bool {
 
 // Defines values for TicketCreateState.
 const (
-	Backlog TicketCreateState = "backlog"
-	New     TicketCreateState = "new"
+	TicketCreateStateBacklog TicketCreateState = "backlog"
+	TicketCreateStateNew     TicketCreateState = "new"
 )
 
 // Valid indicates whether the value is a known member of the TicketCreateState enum.
 func (e TicketCreateState) Valid() bool {
 	switch e {
-	case Backlog:
+	case TicketCreateStateBacklog:
 		return true
-	case New:
+	case TicketCreateStateNew:
 		return true
 	default:
 		return false
@@ -546,6 +546,24 @@ func (e TokenScope) Valid() bool {
 	case TokenScopeManage:
 		return true
 	case TokenScopeRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WindkraftAutomationState.
+const (
+	WindkraftAutomationStateBacklog WindkraftAutomationState = "backlog"
+	WindkraftAutomationStateNew     WindkraftAutomationState = "new"
+)
+
+// Valid indicates whether the value is a known member of the WindkraftAutomationState enum.
+func (e WindkraftAutomationState) Valid() bool {
+	switch e {
+	case WindkraftAutomationStateBacklog:
+		return true
+	case WindkraftAutomationStateNew:
 		return true
 	default:
 		return false
@@ -1683,6 +1701,9 @@ type TargetList struct {
 
 // Ticket The link from an episode of an alert to what was created in a target.
 type Ticket struct {
+	// Automatic Example: true
+	Automatic *bool `json:"automatic,omitempty"`
+
 	// CreatedAt When the issue or task was last requested.
 	//
 	// Example: 2026-01-01T10:00:00Z
@@ -1707,13 +1728,22 @@ type Ticket struct {
 	// ProjectName Example: Shop
 	ProjectName *string `json:"project_name,omitempty"`
 
+	// Refused Example: false
+	Refused *bool `json:"refused,omitempty"`
+
 	// Repository The repository when the ticket was created.
 	//
 	// Example: example/shop
 	Repository *string `json:"repository,omitempty"`
 
+	// Shared Example: false
+	Shared *bool `json:"shared,omitempty"`
+
 	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
 	TargetId openapi_types.UUID `json:"target_id"`
+
+	// Uncertain Example: false
+	Uncertain *bool `json:"uncertain,omitempty"`
 
 	// Url The issue or task link when available.
 	//
@@ -1810,6 +1840,30 @@ type TokenSecret struct {
 	Value string `json:"value"`
 }
 
+// WindkraftAutomation defines model for WindkraftAutomation.
+type WindkraftAutomation struct {
+	// DailyLimit Example: 5
+	DailyLimit int32 `json:"daily_limit"`
+
+	// DefaultTargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	DefaultTargetId *openapi_types.UUID `json:"default_target_id,omitempty"`
+
+	// Enabled Example: false
+	Enabled bool `json:"enabled"`
+
+	// LimitReached Example: false
+	LimitReached *bool `json:"limit_reached,omitempty"`
+
+	// Overrides Example: []
+	Overrides []WindkraftRoute `json:"overrides"`
+
+	// State Example: new
+	State WindkraftAutomationState `json:"state"`
+}
+
+// WindkraftAutomationState Example: new
+type WindkraftAutomationState string
+
 // WindkraftCredentials defines model for WindkraftCredentials.
 type WindkraftCredentials struct {
 	// ServerUrl Example: https://api.windkraft.dev
@@ -1831,6 +1885,18 @@ type WindkraftProject struct {
 // WindkraftProjects defines model for WindkraftProjects.
 type WindkraftProjects struct {
 	Items []WindkraftProject `json:"items"`
+}
+
+// WindkraftRoute defines model for WindkraftRoute.
+type WindkraftRoute struct {
+	// Blocked Example: false
+	Blocked *bool `json:"blocked,omitempty"`
+
+	// SourceId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	SourceId openapi_types.UUID `json:"source_id"`
+
+	// TargetId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+	TargetId openapi_types.UUID `json:"target_id"`
 }
 
 // WindkraftTargetCreate defines model for WindkraftTargetCreate.
@@ -2028,6 +2094,9 @@ type ListWindkraftProjectsJSONRequestBody = WindkraftCredentials
 // CreateTokenJSONRequestBody defines body for CreateToken for application/json ContentType.
 type CreateTokenJSONRequestBody = TokenCreate
 
+// PutWindkraftAutomationJSONRequestBody defines body for PutWindkraftAutomation for application/json ContentType.
+type PutWindkraftAutomationJSONRequestBody = WindkraftAutomation
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetMe The signed-in person
@@ -2168,6 +2237,12 @@ type ServerInterface interface {
 	// RevokeToken Revoke an API token
 	// (DELETE /v1/organizations/{organization_id}/tokens/{token_id})
 	RevokeToken(w http.ResponseWriter, r *http.Request, organizationId OrganizationId, tokenId TokenId)
+	// GetWindkraftAutomation Read automatic task settings
+	// (GET /v1/organizations/{organization_id}/windkraft-automation)
+	GetWindkraftAutomation(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
+	// PutWindkraftAutomation Replace automatic task settings
+	// (PUT /v1/organizations/{organization_id}/windkraft-automation)
+	PutWindkraftAutomation(w http.ResponseWriter, r *http.Request, organizationId OrganizationId)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -3825,6 +3900,58 @@ func (siw *ServerInterfaceWrapper) RevokeToken(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetWindkraftAutomation operation middleware
+func (siw *ServerInterfaceWrapper) GetWindkraftAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWindkraftAutomation(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutWindkraftAutomation operation middleware
+func (siw *ServerInterfaceWrapper) PutWindkraftAutomation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId OrganizationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", r.PathValue("organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutWindkraftAutomation(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -3949,6 +4076,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/export", wrapper.ExportMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion-impact", wrapper.GetDeletionImpact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations", wrapper.ListOrganizations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/windkraft-automation", wrapper.GetWindkraftAutomation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/windkraft-automation", wrapper.PutWindkraftAutomation)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.RemoveOwnModel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.GetModelSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/organizations/{organization_id}/model-settings", wrapper.SaveOwnModel)
@@ -8333,6 +8462,189 @@ func (response RevokeToken404ApplicationProblemPlusJSONResponse) VisitRevokeToke
 	return err
 }
 
+type GetWindkraftAutomationRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+}
+
+type GetWindkraftAutomationResponseObject interface {
+	VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error
+}
+
+type GetWindkraftAutomation200JSONResponse WindkraftAutomation
+
+func (response GetWindkraftAutomation200JSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWindkraftAutomation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWindkraftAutomation400ApplicationProblemPlusJSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWindkraftAutomation401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWindkraftAutomation401ApplicationProblemPlusJSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWindkraftAutomation403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWindkraftAutomation403ApplicationProblemPlusJSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWindkraftAutomation404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWindkraftAutomation404ApplicationProblemPlusJSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWindkraftAutomation413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWindkraftAutomation413ApplicationProblemPlusJSONResponse) VisitGetWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutWindkraftAutomationRequestObject struct {
+	OrganizationId OrganizationId `json:"organization_id"`
+	Body           *PutWindkraftAutomationJSONRequestBody
+}
+
+type PutWindkraftAutomationResponseObject interface {
+	VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error
+}
+
+type PutWindkraftAutomation204Response struct {
+}
+
+func (response PutWindkraftAutomation204Response) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutWindkraftAutomation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutWindkraftAutomation400ApplicationProblemPlusJSONResponse) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutWindkraftAutomation401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutWindkraftAutomation401ApplicationProblemPlusJSONResponse) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutWindkraftAutomation403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutWindkraftAutomation403ApplicationProblemPlusJSONResponse) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutWindkraftAutomation404ApplicationProblemPlusJSONResponse Problem
+
+func (response PutWindkraftAutomation404ApplicationProblemPlusJSONResponse) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutWindkraftAutomation413ApplicationProblemPlusJSONResponse Problem
+
+func (response PutWindkraftAutomation413ApplicationProblemPlusJSONResponse) VisitPutWindkraftAutomationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetMe The signed-in person
@@ -8473,6 +8785,12 @@ type StrictServerInterface interface {
 	// RevokeToken Revoke an API token
 	// (DELETE /v1/organizations/{organization_id}/tokens/{token_id})
 	RevokeToken(ctx context.Context, request RevokeTokenRequestObject) (RevokeTokenResponseObject, error)
+	// GetWindkraftAutomation Read automatic task settings
+	// (GET /v1/organizations/{organization_id}/windkraft-automation)
+	GetWindkraftAutomation(ctx context.Context, request GetWindkraftAutomationRequestObject) (GetWindkraftAutomationResponseObject, error)
+	// PutWindkraftAutomation Replace automatic task settings
+	// (PUT /v1/organizations/{organization_id}/windkraft-automation)
+	PutWindkraftAutomation(ctx context.Context, request PutWindkraftAutomationRequestObject) (PutWindkraftAutomationResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -9868,6 +10186,65 @@ func (sh *strictHandler) RevokeToken(w http.ResponseWriter, r *http.Request, org
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeTokenResponseObject); ok {
 		if err := validResponse.VisitRevokeTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWindkraftAutomation operation middleware
+func (sh *strictHandler) GetWindkraftAutomation(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request GetWindkraftAutomationRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWindkraftAutomation(ctx, request.(GetWindkraftAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWindkraftAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWindkraftAutomationResponseObject); ok {
+		if err := validResponse.VisitGetWindkraftAutomationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutWindkraftAutomation operation middleware
+func (sh *strictHandler) PutWindkraftAutomation(w http.ResponseWriter, r *http.Request, organizationId OrganizationId) {
+	var request PutWindkraftAutomationRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body PutWindkraftAutomationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutWindkraftAutomation(ctx, request.(PutWindkraftAutomationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutWindkraftAutomation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutWindkraftAutomationResponseObject); ok {
+		if err := validResponse.VisitPutWindkraftAutomationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

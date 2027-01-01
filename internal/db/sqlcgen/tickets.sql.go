@@ -16,7 +16,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (episode_id, target_id) DO UPDATE
 SET repository = excluded.repository, project_name = excluded.project_name, requested_at = excluded.requested_at, updated_at = now()
 WHERE tickets.number IS NULL AND tickets.requested_at < $9::timestamptz
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name, automatic_reserved_at, shared_ticket_id, refused
 `
 
 type ClaimTicketParams struct {
@@ -59,6 +59,9 @@ func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticke
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ProjectName,
+		&i.AutomaticReservedAt,
+		&i.SharedTicketID,
+		&i.Refused,
 	)
 	return i, err
 }
@@ -66,7 +69,7 @@ func (q *Queries) ClaimTicket(ctx context.Context, arg ClaimTicketParams) (Ticke
 const confirmTicket = `-- name: ConfirmTicket :one
 UPDATE tickets SET repository = $1, number = $2::bigint, url = $3::text, updated_at = now()
 WHERE organization_id = $4 AND id = $5
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name, automatic_reserved_at, shared_ticket_id, refused
 `
 
 type ConfirmTicketParams struct {
@@ -99,6 +102,9 @@ func (q *Queries) ConfirmTicket(ctx context.Context, arg ConfirmTicketParams) (T
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ProjectName,
+		&i.AutomaticReservedAt,
+		&i.SharedTicketID,
+		&i.Refused,
 	)
 	return i, err
 }
@@ -205,7 +211,7 @@ func (q *Queries) ListTargets(ctx context.Context, arg ListTargetsParams) ([]Lis
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, t.project_name, g.kind FROM tickets t
+SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, t.project_name, t.automatic_reserved_at, t.shared_ticket_id, t.refused, g.kind FROM tickets t
 JOIN targets g ON g.id = t.target_id AND g.organization_id = t.organization_id
 WHERE t.organization_id = $1 AND t.alert_id = $2
 ORDER BY t.requested_at DESC, t.id DESC LIMIT $3
@@ -244,6 +250,9 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 			&i.Ticket.CreatedAt,
 			&i.Ticket.UpdatedAt,
 			&i.Ticket.ProjectName,
+			&i.Ticket.AutomaticReservedAt,
+			&i.Ticket.SharedTicketID,
+			&i.Ticket.Refused,
 			&i.Kind,
 		); err != nil {
 			return nil, err

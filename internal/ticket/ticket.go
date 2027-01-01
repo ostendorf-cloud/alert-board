@@ -186,14 +186,31 @@ func (s *Service) Targets(ctx context.Context, organizationID uuid.UUID, p page.
 // DeleteTarget removes a target. Its tickets stay.
 func (s *Service) DeleteTarget(ctx context.Context, organizationID, id uuid.UUID) error {
 	now := s.o.Now()
-	n, err := sqlcgen.New(s.o.Pool).DeleteTarget(ctx, sqlcgen.DeleteTargetParams{OrganizationID: organizationID, ID: id, Now: &now})
-	if err != nil {
-		return fmt.Errorf("delete the target: %w", err)
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockAutomation(ctx, organizationID); err != nil {
+			return err
+		}
+		if err := q.RemoveDefault(ctx, sqlcgen.RemoveDefaultParams{ID: organizationID, DefaultTargetID: &id}); err != nil {
+			return err
+		}
+		if err := q.BlockRoute(ctx, sqlcgen.BlockRouteParams{OrganizationID: organizationID, OverrideTargetID: &id}); err != nil {
+			return err
+		}
+		n, err := q.DeleteTarget(ctx, sqlcgen.DeleteTargetParams{OrganizationID: organizationID, ID: id, Now: &now})
+		if err != nil {
+			return fmt.Errorf("delete the target: %w", err)
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// Reservations counts automatic sends across all destinations today.
+func (s *Service) Reservations(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID) (int64, error) {
+	day := s.o.Now().UTC().Truncate(24 * time.Hour)
+	return q.CountReservations(ctx, sqlcgen.CountReservationsParams{OrganizationID: org, DayStart: day, DayEnd: day.Add(24 * time.Hour)})
 }
 
 // state goes to GitHub and back, sealed, so that no table is needed.

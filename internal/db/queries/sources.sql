@@ -47,3 +47,19 @@ WHERE token_hash = @token_hash AND deleted_at IS NULL;
 UPDATE sources SET last_delivery_at = @now, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND token_hash = @token_hash AND deleted_at IS NULL
 RETURNING notify, default_severity;
+
+-- name: ListRoutes :many
+SELECT id, override_target_id, route_blocked FROM sources
+WHERE organization_id = @organization_id AND deleted_at IS NULL AND override_target_id IS NOT NULL ORDER BY id;
+
+-- name: BlockRoute :exec
+UPDATE sources SET route_blocked = true, updated_at = now()
+WHERE organization_id = @organization_id AND override_target_id = @override_target_id;
+
+-- name: ResetRoutes :exec
+UPDATE sources SET override_target_id = NULL, route_blocked = false, updated_at = now()
+WHERE organization_id = @organization_id AND override_target_id IS NOT NULL AND deleted_at IS NULL;
+
+-- name: AssignRoute :execrows
+UPDATE sources SET override_target_id = @override_target_id, updated_at = now()
+WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;

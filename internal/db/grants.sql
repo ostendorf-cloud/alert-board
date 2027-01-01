@@ -13,7 +13,7 @@ BEGIN
         public.users, public.organizations, public.memberships, public.web_sessions, public.login_attempts, public.api_tokens,
         public.sources, public.heartbeats, public.alerts, public.alert_episodes, public.channels, public.notifications,
         public.checker_state, public.judgments, public.judgment_related_alerts, public.judgment_requests, public.ai_usage,
-        public.summary_messages, public.targets, public.tickets, public.organization_model_settings,
+        public.windkraft_notices, public.summary_messages, public.targets, public.tickets, public.organization_model_settings,
         public.account_deletion_confirmations TO %I', runtime_role);
     EXECUTE format('REVOKE ALL ON public.account_activations FROM %I', runtime_role);
     EXECUTE format('GRANT SELECT ON public.account_activations TO %I', runtime_role);

@@ -32,12 +32,12 @@ VALUES (@id, @organization_id, @alert_id, @episode_id, @target_id, @repository, 
 ON CONFLICT (episode_id, target_id) DO UPDATE
 SET repository = excluded.repository, project_name = excluded.project_name, requested_at = excluded.requested_at, updated_at = now()
 WHERE tickets.number IS NULL AND tickets.requested_at < sqlc.arg(retry_before)::timestamptz
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name;
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name, automatic_reserved_at, shared_ticket_id, refused;
 
 -- name: ConfirmTicket :one
 UPDATE tickets SET repository = @repository, number = sqlc.arg(number)::bigint, url = sqlc.narg(url)::text, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id
-RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name;
+RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name, automatic_reserved_at, shared_ticket_id, refused;
 
 -- name: ReleaseTicket :exec
 -- Removes a claim that led to no issue. The claim of a later call stays.

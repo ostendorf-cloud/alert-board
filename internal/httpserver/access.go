@@ -160,8 +160,9 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			writeForbidden(w, "The "+auth.CSRFHeader+" header does not match the session.")
 			return
 		}
+		automation := strings.HasSuffix(pattern, "/windkraft-automation")
 		settings := strings.Contains(pattern, "/model-settings")
-		if settings && organizationID == uuid.Nil {
+		if (settings || automation) && organizationID == uuid.Nil {
 			writeNotFound(w)
 			return
 		}
@@ -175,6 +176,13 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			if err != nil {
 				writeInternal(w, r, "checking the membership failed", err)
 				return
+			}
+			if automation {
+				w.Header().Set("Cache-Control", "no-store")
+				if role != "owner" && role != "admin" {
+					writeForbidden(w, "Only owners and admins can manage automatic tasks.")
+					return
+				}
 			}
 			if settings {
 				w.Header().Set("Cache-Control", "no-store")
