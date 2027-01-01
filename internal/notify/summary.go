@@ -132,6 +132,9 @@ func summaryText(c summary.Counts, episodes []summary.Episode, language, appURL 
 		}
 		room -= length(line)
 		list.WriteString(line)
+		reason := reasonLine(e.Reason, room)
+		room -= length(reason)
+		list.WriteString(reason)
 		shown++
 	}
 	out := head.String() + list.String()

@@ -17,6 +17,7 @@ import (
 type facts struct {
 	Kind     string
 	AlertID  uuid.UUID
+	Reason   string
 	Title    string
 	Severity string
 	Source   string
@@ -65,8 +66,8 @@ func text(f facts, language, appURL string) string {
 	if f.Kind == "resolved" && f.Ended != nil {
 		fmt.Fprintf(&b, "%s: %s\n", w.until, f.Ended.UTC().Format(w.layout))
 	}
-	fmt.Fprintf(&b, "<a href=\"%s\">%s</a>", html.EscapeString(appURL+"/"+localeOf(language)+"/alerts/"+f.AlertID.String()), html.EscapeString(w.open))
-	return b.String()
+	link := fmt.Sprintf("<a href=\"%s\">%s</a>", html.EscapeString(appURL+"/"+localeOf(language)+"/alerts/"+f.AlertID.String()), html.EscapeString(w.open))
+	return b.String() + reasonLine(f.Reason, maxMessage-length(b.String())-length(link)) + link
 }
 
 func localeOf(language string) string {
@@ -74,4 +75,25 @@ func localeOf(language string) string {
 		return language
 	}
 	return "en-US"
+}
+
+// Reserve the facts and link before fitting whole escaped characters.
+func reasonLine(reason string, room int) string {
+	var b strings.Builder
+	room -= 2
+	for _, r := range strings.Join(strings.Fields(reason), " ") {
+		part := html.EscapeString(string(r))
+		room -= length(part)
+		if room < 0 {
+			if b.Len() > 0 {
+				b.WriteString("…")
+			}
+			break
+		}
+		b.WriteString(part)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return b.String() + "\n"
 }

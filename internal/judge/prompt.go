@@ -27,7 +27,7 @@ Answer with one JSON object and nothing else, without a code fence, with exactly
 - needs_person (boolean): a person has to look at it now. Choose true when you are unsure.
 - auto_resolvable (boolean): an automatic action, such as a restart or a cleanup, could likely solve it.
 - flapping (boolean): the history shows that it opens and ends again and again.
-- reason (string): why, in English, in one or two sentences and at most 300 characters.
+- reason (string): why, in one concise sentence in LANGUAGE, at most 300 characters. Preserve label names, hosts and commands.
 - related (string containing a JSON array of integers, for example "[]" or "[1,2]"): the numbers of the other open alerts that likely have the same cause. Empty when there is none.`
 
 type inputSource struct {
@@ -104,4 +104,12 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 		}
 	}
 	return v, nil
+}
+
+func promptFor(locale string) string {
+	language := "English"
+	if locale == "de-DE" {
+		language = "German"
+	}
+	return strings.Replace(systemPrompt, "LANGUAGE", language, 1)
 }

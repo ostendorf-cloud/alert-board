@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { useQueryCache } from '@pinia/colada'
 import { canActivate } from '../utils/model-entry'
 import { ApiError, type Schemas } from '@alert-board/api-client'
 import type { AiEntry, AiDiagnostic } from '#ui/ai-settings'
@@ -20,6 +21,7 @@ const results: Record<Schemas['ModelDiagnostic']['result'], ModelDiagnostic> = {
 }
 
 export function useModelSettings(subject: string) {
+  const cache = useQueryCache()
   const { $api } = useNuxtApp()
   const params = { path: { organization_id: subject } }
   const view = shallowRef<Schemas['ModelSettings']>()
@@ -48,7 +50,10 @@ export function useModelSettings(subject: string) {
     try {
       const result = await action()
       if (signal.aborted || status.value?.id !== id) return
-      if (!result) await load()
+      if (!result) {
+        await load()
+        void cache.invalidateQueries({ key: ['sorting', subject] })
+      }
       if (!signal.aborted && status.value?.id === id) status.value = { id, result: result ?? 'updated' }
     } catch (error) {
       if (!signal.aborted && status.value?.id === id)
@@ -57,6 +62,17 @@ export function useModelSettings(subject: string) {
           result: error instanceof ApiError && error.status === 429 ? 'testLimited' : 'failed',
         }
     }
+  }
+  function setLanguage(value: string) {
+    if (!view.value?.edit || (value !== 'de-DE' && value !== 'en-US')) return
+    return run(async () => {
+      await $api.PUT('/v1/organizations/{organization_id}/model-settings/language', {
+        params,
+        signal,
+        body: { judgment_language: value },
+      })
+      return undefined
+    })
   }
   function save(entry: AiEntry, country: string) {
     return run(async () => {
@@ -100,5 +116,5 @@ export function useModelSettings(subject: string) {
   function clearStatus() {
     if (status.value?.result !== 'pending') status.value = undefined
   }
-  return { view, failed, status, load, save, remove, activate, test, clearStatus }
+  return { setLanguage, view, failed, status, load, save, remove, activate, test, clearStatus }
 }

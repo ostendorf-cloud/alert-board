@@ -52,8 +52,15 @@ func TestModelSettings(t *testing.T) {
 	}
 	want(t, f.send(t, call{method: http.MethodGet, path: path}), 401)
 	want(t, b.send(t, http.MethodGet, path, nil), 404)
+	language := map[string]string{"judgment_language": "de-DE"}
+	want(t, f.send(t, call{method: http.MethodPut, path: path + "/language", body: language}), 401)
+	want(t, b.send(t, http.MethodPut, path+"/language", language), 404)
+	if get().JudgmentLanguage != "en-US" {
+		t.Fatal("refused language change altered the preference")
+	}
 	for _, scope := range []string{"read", "judge"} {
 		token := a.token(t, scope)
+		want(t, f.send(t, call{method: http.MethodPut, path: path + "/language", bearer: token}), 403)
 		response := f.send(t, call{method: http.MethodGet, path: path, bearer: token})
 		if p := decode[gen.Problem](t, response, 403); p.Code != gen.Forbidden {
 			t.Fatal("unexpected token refusal")
@@ -63,7 +70,7 @@ func TestModelSettings(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "INSERT INTO memberships (organization_id,user_id,role) SELECT $1,user_id,'member' FROM memberships WHERE organization_id=$2", a.org, b.org); err != nil {
 		t.Fatal(err)
 	}
-	for _, op := range []struct{ method, suffix string }{{http.MethodPut, ""}, {http.MethodDelete, ""}, {http.MethodPut, "/activation"}, {http.MethodPost, "/test"}} {
+	for _, op := range []struct{ method, suffix string }{{http.MethodPut, ""}, {http.MethodDelete, ""}, {http.MethodPut, "/language"}, {http.MethodPut, "/activation"}, {http.MethodPost, "/test"}} {
 		response := b.send(t, op.method, path+op.suffix, nil)
 		if p := decode[gen.Problem](t, response, 403); p.Code != gen.Forbidden {
 			t.Fatal("unexpected membership refusal")
@@ -85,7 +92,12 @@ func TestModelSettings(t *testing.T) {
 		t.Fatal("unexpected saved settings")
 	}
 	want(t, a.send(t, http.MethodPut, path+"/activation", gen.ModelActivation{Enabled: true, Selection: v.Selection}), 204)
-	if !get().Enabled || recorder.calls != 1 {
+	if get().JudgmentLanguage != "en-US" {
+		t.Fatal("wrong default")
+	}
+	want(t, a.send(t, http.MethodPut, path+"/language", map[string]string{"judgment_language": "de"}), 400)
+	want(t, a.send(t, http.MethodPut, path+"/language", map[string]string{"judgment_language": "de-DE"}), 204)
+	if get().JudgmentLanguage != "de-DE" || !get().Enabled || recorder.calls != 1 {
 		t.Fatal("activation failed or sent a request")
 	}
 	// The draft above and saved model tests share one allowance.
@@ -164,6 +176,16 @@ func TestSharedKeylessCheck(t *testing.T) {
 	t.Error("missing accounting warning")
 }
 
+type languageRecorder struct {
+	*ai.Script
+	languages []string
+}
+
+func (l *languageRecorder) Execute(ctx context.Context, c ai.Choice, r ai.Request) (ai.Result, error) {
+	l.languages = append(l.languages, r.Messages[0].Content)
+	return l.Script.Execute(ctx, c, r)
+}
+
 func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	t.Parallel()
 	f := newSortingFixture(t)
@@ -173,7 +195,7 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	f.models.Admission.OwnLimit = &limit
 	input, output := 9000, 100
 	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"sample","related":"[]"}`}}
-	script := &ai.Script{Steps: []ai.Step{step, step}}
+	script := &languageRecorder{Script: &ai.Script{Steps: []ai.Step{step, step}}}
 	f.models.Config.Executor = script
 	a, own := f.board(t)
 	b := f.signIn(t, grace)
@@ -190,6 +212,7 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 		t.Helper()
 		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), 204)
 	}
+	want(t, a.send(t, http.MethodPut, path+"/language", map[string]string{"judgment_language": "de-DE"}), 204)
 	send(own, "one")
 	f.judgeDue(t)
 	send(own, "over budget")
@@ -203,6 +226,9 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	f.wantSent(t, "opened over budget", "opened waiting")
 	if len(script.Calls) != 2 || script.Calls[0].Source != ai.Own || script.Calls[0].Model.Name != "custom" || script.Calls[1].Source != ai.Operator || script.Calls[1].Model.Name != "test-model" {
 		t.Fatal("unexpected model dispatch")
+	}
+	if !strings.Contains(script.languages[0], "in German") || !strings.Contains(script.languages[1], "in English") {
+		t.Fatal("wrong organization language")
 	}
 	if tokens, calls := f.usage(t); tokens != 18200 || calls != 2 {
 		t.Fatalf("charged %d for %d calls", tokens, calls)

@@ -117,6 +117,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/model-settings/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the language for future judgment reasons
+         * @description Only the owner can change the language. Stored judgments and external judges are unaffected.
+         */
+        put: operations["setJudgmentLanguage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/model-settings/activation": {
         parameters: {
             query?: never;
@@ -1967,6 +1993,11 @@ export interface components {
             result: "supported" | "key_refused" | "model_unknown" | "unreachable" | "feature_unsupported" | "truncated" | "provider_limit" | "budget_denied" | "unclear";
         };
         /**
+         * @description Language for future built-in judgments. Defaults to English (en-US).
+         * @enum {string}
+         */
+        JudgmentLanguage: "en-US" | "de-DE";
+        /**
          * @example {
          *       "edit": true,
          *       "allow_own": true,
@@ -1980,6 +2011,7 @@ export interface components {
          */
         ModelSettings: {
             edit: boolean;
+            judgment_language: components["schemas"]["JudgmentLanguage"];
             allow_own: boolean;
             shared_eligible: boolean;
             shared_name?: string;
@@ -2239,7 +2271,16 @@ export interface components {
             /** @example Production cluster */
             name: string;
         };
+        /** @description Combined judgments for the open episode and current revision. Absent without a current judgment. */
+        AlertGrouping: {
+            needs_person: boolean;
+            relevant: boolean;
+            disputed: boolean;
+            external: boolean;
+            related_alert_ids: string[];
+        };
         Alert: {
+            grouping?: components["schemas"]["AlertGrouping"];
             /**
              * Format: uuid
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
@@ -3900,6 +3941,47 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    setJudgmentLanguage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The organization.
+                 * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
+                 */
+                organization_id: components["parameters"]["organization_id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "judgment_language": "de-DE"
+                 *     }
+                 */
+                "application/json": {
+                    judgment_language: components["schemas"]["JudgmentLanguage"];
+                };
+            };
+        };
+        responses: {
+            /** @description The setting changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };

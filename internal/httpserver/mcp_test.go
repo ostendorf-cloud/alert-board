@@ -141,6 +141,18 @@ func TestMCPAnswersLikeTheAPI(t *testing.T) {
 	} {
 		t.Run(tc.tool, func(t *testing.T) {
 			body := decode[any](t, p.send(t, http.MethodGet, tc.route, nil), http.StatusOK)
+			if tc.tool == "list_alerts" {
+				list, _ := body.(map[string]any)
+				items, _ := list["items"].([]any)
+				if len(items) != 1 {
+					t.Fatal("expected one judged alert")
+				}
+				alert, _ := items[0].(map[string]any)
+				if alert["grouping"] == nil {
+					t.Fatal("REST list lacks board grouping")
+				}
+				delete(alert, "grouping")
+			}
 			res := callTool(t, f, read, tc.tool, tc.args)
 			if diff := cmp.Diff(body, res.StructuredContent); diff != "" {
 				t.Errorf("structuredContent (-API +MCP):\n%s", diff)

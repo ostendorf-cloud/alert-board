@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/alert-board/internal/summary"
 )
 
 func TestText(t *testing.T) {
@@ -46,6 +48,19 @@ func TestDisplayName(t *testing.T) {
 		w := wordsFor(locale)
 		if w.test != want || !strings.Contains(w.open, "Alert Board") {
 			t.Errorf("%s: %q, %q", locale, w.test, w.open)
+		}
+	}
+}
+
+func TestStoredReason(t *testing.T) {
+	t.Parallel()
+	reason := "Speicher < 5% & sinkt. " + strings.Repeat("💾", 3000)
+	for _, message := range []string{
+		text(facts{Title: "Disk", Reason: reason}, "en-US", "https://example.com"),
+		summaryText(summary.Counts{NotSent: 1}, []summary.Episode{{Title: "Disk", Reason: reason}}, "en-US", "https://example.com"),
+	} {
+		if length(message) > maxMessage || !strings.Contains(message, "Speicher &lt; 5% &amp; sinkt.") || !strings.Contains(message, "…") || !strings.HasSuffix(message, "</a>") {
+			t.Errorf("invalid reason or link in %d units", length(message))
 		}
 	}
 }

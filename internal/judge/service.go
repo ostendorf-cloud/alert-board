@@ -154,7 +154,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	}
 	// One paid attempt. Unknown usage stays reserved, even after a timeout.
 	resp, callErr := selected.Service.Complete(call, c.OrganizationID.String(), ai.Request{
-		Messages:  []ai.Message{{Role: "system", Content: systemPrompt}, {Role: "user", Content: user}},
+		Messages:  []ai.Message{{Role: "system", Content: promptFor(selected.Language)}, {Role: "user", Content: user}},
 		MaxTokens: maxTokens, Schema: &ai.Schema{Name: "judgment", Fields: map[string]string{"relevant": "boolean", "needs_person": "boolean", "auto_resolvable": "boolean", "flapping": "boolean", "reason": "string", "related": "string"}},
 	})
 	var verdict *Verdict

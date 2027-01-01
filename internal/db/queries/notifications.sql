@@ -88,7 +88,10 @@ RETURNING id, organization_id, channel_id, episode_id, kind, tries, sequence, cl
 -- name: GetMessageFacts :one
 -- What a claimed message says. No row when the claim no longer counts, because the message was
 -- held, released or claimed again since.
-SELECT a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
+SELECT coalesce((SELECT j.reason FROM judgments j
+    WHERE j.organization_id = e.organization_id AND j.episode_id = e.id
+    ORDER BY j.judged_at DESC, j.id DESC LIMIT 1), '')::text AS reason,
+    a.id AS alert_id, coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.notify, true)::boolean AS notify, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at
 FROM notifications n
 JOIN alert_episodes e ON e.id = n.episode_id AND e.organization_id = n.organization_id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id

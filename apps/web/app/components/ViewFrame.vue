@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 defineProps<{
+  filterRow?: boolean
   kind?: 'full' | 'split'
   title: string
   description?: string
@@ -22,7 +23,7 @@ const emit = defineEmits<{ retry: [] }>()
           <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ title }}</h1>
           <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
         </div>
-        <div class="flex min-w-0 flex-wrap items-end gap-3">
+        <div class="flex min-w-0 flex-wrap items-end gap-3" :class="{ 'w-full': filterRow }">
           <slot name="filters" />
         </div>
       </header>

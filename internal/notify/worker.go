@@ -186,7 +186,7 @@ func (s *Service) deliver(ctx context.Context, q *sqlcgen.Queries, n sqlcgen.Cla
 		return errNotDue
 	}
 	message := text(facts{
-		Kind: n.Kind, AlertID: m.AlertID, Title: m.Title, Severity: m.Severity, Source: m.SourceName,
+		Kind: n.Kind, AlertID: m.AlertID, Reason: m.Reason, Title: m.Title, Severity: m.Severity, Source: m.SourceName,
 		Started: m.StartedAt, Ended: m.EndedAt,
 	}, channel.Language, s.appURL)
 	return s.telegram.send(ctx, token, channel.ChatID, message)

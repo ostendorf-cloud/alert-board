@@ -32,6 +32,7 @@ type Counts struct {
 // Episode is one time an alert was open.
 type Episode struct {
 	AlertID    uuid.UUID
+	Reason     string
 	Title      string
 	Severity   string
 	SourceID   uuid.UUID
@@ -151,7 +152,7 @@ func Unsent(ctx context.Context, pool *pgxpool.Pool, m Message) (Counts, []Episo
 	out := make([]Episode, len(rows))
 	for i, r := range rows {
 		out[i] = Episode{
-			Title: r.Title, Severity: r.Severity, SourceName: r.SourceName, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+			Reason: r.Reason, Title: r.Title, Severity: r.Severity, SourceName: r.SourceName, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 			Ending: deref(r.Ending),
 		}
 	}

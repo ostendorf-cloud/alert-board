@@ -58,7 +58,10 @@ WITH period AS (
     SELECT n.episode_id FROM notifications n
     WHERE n.organization_id = @organization_id AND n.summary_message_id = @summary_message_id::uuid
 )
-SELECT coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
+SELECT coalesce((SELECT j.reason FROM judgments j
+    WHERE j.organization_id = e.organization_id AND j.episode_id = e.id
+    ORDER BY j.judged_at DESC, j.id DESC LIMIT 1), '')::text AS reason,
+    coalesce(e.title, a.title)::text AS title, coalesce(e.severity, a.severity)::text AS severity, coalesce(s.name, h.name)::text AS source_name, e.started_at, e.ended_at, e.ending
 FROM period p
 JOIN alert_episodes e ON e.id = p.id
 JOIN alerts a ON a.id = e.alert_id AND a.organization_id = e.organization_id

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: ModelSettings :one
-SELECT enabled, own_country, confirmed_recipient, activation_id
+SELECT enabled, own_country, confirmed_recipient, activation_id, judgment_language
 FROM organization_model_settings WHERE organization_id = @organization_id;
 
 -- name: ModelOwnerEmail :one
@@ -37,3 +37,9 @@ ORDER BY organization_id LIMIT @max_rows;
 -- name: LockActivation :one
 SELECT activation_id FROM organization_model_settings
 WHERE organization_id = @organization_id FOR SHARE;
+
+-- name: SetJudgmentLanguage :exec
+INSERT INTO organization_model_settings (organization_id, judgment_language)
+VALUES (@organization_id, @judgment_language)
+ON CONFLICT (organization_id) DO UPDATE SET
+    judgment_language = excluded.judgment_language, updated_at = now();

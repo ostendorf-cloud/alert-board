@@ -76,7 +76,8 @@ export async function readyLayout(page: Page, item: Layout, theme: 'light' | 'da
     ).toBeVisible()
   }
   await expect(page).toHaveURL(new URL(item.url.split('#')[0]!, page.url()).href)
-  const main = page.getByRole('main')
+  const panel = item.url.includes('/alerts/')
+  const main = page.getByRole(panel ? 'dialog' : 'main')
   if (item.text === 'confirm-email')
     await expect(
       main.getByRole('button', { name: /Confirm email address|E-Mail-Adresse bestätigen/ }),

@@ -30,6 +30,15 @@ async function signOut() {
   }
 }
 
+const open = useAlertsQuery(openFilters)
+const sorting = useSortingQuery()
+const attention = computed(() =>
+  open.status.value === 'success' && sorting.status.value === 'success'
+    ? projectAlerts(open.data.value?.items ?? [], openFilters, !!sorting.data.value).find(
+        (g) => g.key === 'attention',
+      )?.rows.length
+    : 0,
+)
 const items = [
   { to: '/', icon: LayoutList, labelKey: 'nav.board' },
   { to: '/heartbeats', icon: HeartPulse, labelKey: 'nav.heartbeats' },
@@ -69,7 +78,17 @@ function active(path: string): boolean {
             })),
           },
         ]"
-      />
+      >
+        <template #trailing="{ entry }"
+          ><UiBadge
+            v-if="entry.id === '/' && attention"
+            class="ml-auto"
+            variant="destructive"
+            :aria-label="t('board.attentionCount', { count: attention })"
+            >{{ attention }}</UiBadge
+          ></template
+        >
+      </CustomSidebarNavigation>
     </UiSidebarContent>
     <UiSidebarFooter>
       <div class="px-2">
@@ -85,6 +104,8 @@ function active(path: string): boolean {
           accountTo: localePath('/account'),
           settingsTo: localePath('/settings'),
           label: t('accounts.page.title'),
+          accountDescription: t('userMenu.accountHint'),
+          settingsDescription: t('userMenu.settingsHint'),
         }"
         :labels="{
           menu: t('userMenu.label'),

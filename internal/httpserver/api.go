@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -154,11 +155,17 @@ func (a *api) alerts(ctx context.Context, params sqlcgen.ListAlertsParams) ([]ge
 	if err != nil {
 		return nil, err
 	}
+	current, err := q.CurrentJudgments(ctx, sqlcgen.CurrentJudgmentsParams{OrganizationID: params.OrganizationID, EpisodeIds: episodes})
+	if err != nil {
+		return nil, fmt.Errorf("read grouping judgments: %w", err)
+	}
+	groups := groupingFacts(current)
 	out := make([]gen.Alert, len(rows))
 	for i, r := range rows {
 		if out[i], err = alertOf(r); err != nil {
 			return nil, err
 		}
+		out[i].Grouping = groups[groupKey{r.EpisodeID, r.Alert.Revision}]
 		out[i].Judgments = judgmentsOf(judgments[r.EpisodeID])
 	}
 	return out, nil
@@ -863,4 +870,29 @@ func (a *api) RevokeToken(ctx context.Context, req gen.RevokeTokenRequestObject)
 		return nil, err
 	}
 	return gen.RevokeToken204Response{}, nil
+}
+
+type groupKey struct {
+	episode  uuid.UUID
+	revision int64
+}
+
+func groupingFacts(rows []sqlcgen.CurrentJudgmentsRow) map[groupKey]*gen.AlertGrouping {
+	out := make(map[groupKey]*gen.AlertGrouping)
+	for _, r := range rows {
+		key := groupKey{r.EpisodeID, r.Revision}
+		g := out[key]
+		if g == nil {
+			out[key] = &gen.AlertGrouping{External: r.External, Relevant: r.Relevant, NeedsPerson: r.NeedsPerson, RelatedAlertIds: append([]uuid.UUID{}, r.RelatedAlertIds...)}
+			continue
+		}
+		if g.NeedsPerson != r.NeedsPerson || g.Relevant != r.Relevant || !slices.Equal(g.RelatedAlertIds, r.RelatedAlertIds) {
+			g.Disputed = true
+			g.RelatedAlertIds = []uuid.UUID{}
+		}
+		g.NeedsPerson = g.NeedsPerson || r.NeedsPerson
+		g.Relevant = g.Relevant || r.Relevant
+		g.External = g.External || r.External
+	}
+	return out
 }

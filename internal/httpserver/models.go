@@ -26,7 +26,7 @@ func (a *api) GetModelSettings(ctx context.Context, r gen.GetModelSettingsReques
 		return gen.GetModelSettings503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "read model settings", err)), nil
 	}
 	edit, _ := ctx.Value(modelEditorKey{}).(bool)
-	out := gen.GetModelSettings200JSONResponse{Edit: edit, AllowOwn: a.Models.Config.AllowOwn, SharedEligible: v.SharedEligible, OwnSaved: v.OwnSaved, Enabled: v.Activation != uuid.Nil, Source: "none"}
+	out := gen.GetModelSettings200JSONResponse{JudgmentLanguage: gen.JudgmentLanguage(v.Language), Edit: edit, AllowOwn: a.Models.Config.AllowOwn, SharedEligible: v.SharedEligible, OwnSaved: v.OwnSaved, Enabled: v.Activation != uuid.Nil, Source: "none"}
 	out.HasKey = v.OwnSaved
 	if v.SharedEligible {
 		out.SharedName = optional(a.Models.Config.Operator.Model.Name)
@@ -184,4 +184,15 @@ func diagnostic(d ai.Diagnostic, err error) gen.ModelDiagnosticResult {
 	default:
 		return "unclear"
 	}
+}
+
+// SetJudgmentLanguage implements gen.StrictServerInterface.
+func (a *api) SetJudgmentLanguage(ctx context.Context, r gen.SetJudgmentLanguageRequestObject) (gen.SetJudgmentLanguageResponseObject, error) {
+	if r.Body == nil || !r.Body.JudgmentLanguage.Valid() {
+		return gen.SetJudgmentLanguage400ApplicationProblemPlusJSONResponse{ProblemApplicationProblemPlusJSONResponse: invalid("Choose en-US or de-DE.")}, nil
+	}
+	if err := a.Models.SetLanguage(ctx, r.OrganizationId, string(r.Body.JudgmentLanguage)); err != nil {
+		return gen.SetJudgmentLanguage503ApplicationProblemPlusJSONResponse(modelUnavailable(ctx, r.OrganizationId, "change judgment language", err)), nil
+	}
+	return gen.SetJudgmentLanguage204Response{}, nil
 }

@@ -123,8 +123,8 @@ importers:
         specifier: 10.8.0
         version: 10.8.0(@nuxt/schema@4.7.1)(@oxc-project/types@0.163.0)(@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(vue@3.5.48(typescript@5.9.3)))(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.2)(jiti@2.7.0)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.48(typescript@5.9.3))
       '@ostendorf-cloud/ui':
-        specifier: 0.19.0
-        version: 0.19.0(1197aedf3b8575439f1ea22e86d7ec6b)
+        specifier: 0.20.0
+        version: 0.20.0(1197aedf3b8575439f1ea22e86d7ec6b)
       '@pinia/colada':
         specifier: 2.0.4
         version: 2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(vue@3.5.48(typescript@5.9.3))
@@ -1443,8 +1443,8 @@ packages:
       typescript: '>=5.0.0 <7'
       vue: ^3.5.0
 
-  '@ostendorf-cloud/ui@0.19.0':
-    resolution: {integrity: sha512-ivmmkMA4MREi9PGqeDU+5kIjAlagCpxu/bqWPTLFIB7/inVdd0mk2cQcjH2kA1SG6N3V9Y2rsYEdlrrwpFSe0A==}
+  '@ostendorf-cloud/ui@0.20.0':
+    resolution: {integrity: sha512-RIQ5qTlBtZ7H6LgulUut6LP+SEucte8LfiummHhyftinbl6rdR+YwbYeoLNUNk9fRk2Bu7kSJvWmD/6BdXg//w==}
     engines: {node: '>=26'}
     hasBin: true
     peerDependencies:
@@ -5961,6 +5961,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -10467,7 +10468,7 @@ snapshots:
       - use-sync-external-store
       - vite
 
-  '@ostendorf-cloud/ui@0.19.0(1197aedf3b8575439f1ea22e86d7ec6b)':
+  '@ostendorf-cloud/ui@0.20.0(1197aedf3b8575439f1ea22e86d7ec6b)':
     dependencies:
       '@internationalized/date': 3.12.4
       '@lucide/vue': 1.96.0(vue@3.5.48(typescript@5.9.3))

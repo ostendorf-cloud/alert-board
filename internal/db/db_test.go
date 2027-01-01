@@ -194,11 +194,11 @@ func TestModelSettingsUpgrade(t *testing.T) {
 		if err := q.SetModelActivation(ctx, sqlcgen.SetModelActivationParams{OrganizationID: org, Enabled: true, ConfirmedRecipient: &recipient}); err != nil {
 			t.Fatal(err)
 		}
-		s, err := q.ModelSettings(ctx, org)
-		if err != nil || s.ActivationID == nil {
-			t.Fatalf("activation: %v, %v", s, err)
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, "SELECT activation_id FROM organization_model_settings WHERE organization_id=$1", org).Scan(&id); err != nil {
+			t.Fatal(err)
 		}
-		return *s.ActivationID
+		return id
 	}
 	first := activate()
 	if queued() != nil {
@@ -236,6 +236,36 @@ func TestModelSettingsUpgrade(t *testing.T) {
 	migrate(true)
 	if queued() != nil {
 		t.Fatal("restored consent for changed request")
+	}
+	const languageVersion = 20261231233109
+	if _, err = p.UpTo(ctx, languageVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	old := snapshot()
+	upgrade := func() {
+		t.Helper()
+		if _, err = p.UpTo(ctx, languageVersion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upgrade()
+	if row, err := q.ModelSettings(ctx, org); err != nil || row.JudgmentLanguage != "en-US" {
+		t.Fatalf("default language: %v %v", row, err)
+	}
+	if _, err = pool.Exec(ctx, "UPDATE organization_model_settings SET judgment_language='xx'"); err == nil {
+		t.Fatal("accepted invalid language")
+	}
+	exec("UPDATE organization_model_settings SET judgment_language='de-DE' WHERE organization_id=$1", org)
+	german := snapshot()
+	if _, err = p.DownTo(ctx, languageVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(old, snapshot()); diff != "" {
+		t.Fatal(diff)
+	}
+	upgrade()
+	if diff := cmp.Diff(german, snapshot()); diff != "" {
+		t.Fatal(diff)
 	}
 }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { id, orgId, type State } from './data.ts'
+import { id, orgId, seed, type State } from './data.ts'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 const longName = 'W'.repeat(80)
@@ -81,20 +81,22 @@ test.describe('board', () => {
     await signIn(context)
   })
 
-  test('groups open alerts by source with the critical ones first', async ({ page }) => {
+  test('shows one group without sorting with the critical ones first', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page).toHaveTitle(/Alert Board$/)
     await expect(page.getByRole('complementary')).toContainText('Alert Board')
     const groups = page.getByRole('main').getByRole('heading', { level: 2 })
-    await expect(groups).toHaveText([/Cluster/, /Nightly backup/, /Websites/])
-    const cluster = page.getByRole('region', { name: /Cluster/ }).getByRole('listitem')
-    await expect(cluster).toHaveText([
-      /Critical.*requests fail/s,
-      /Warning.*85 percent full/s,
-      /Info.*new node/s,
-    ])
-    await expect(cluster.first()).toContainText('Started')
-    await expect(cluster.first()).toContainText('Last seen')
+    await expect(groups).toHaveText([/Alerts.*5/])
+    const rows = page.getByRole('region', { name: /Alerts/ }).getByRole('listitem')
+    await expect(rows).toHaveCount(5)
+    await expect(rows.first()).toContainText('Critical')
+    await expect(rows.last()).toContainText('Info')
+    await page.getByRole('searchbox').fill('diskfillingup')
+    await expect(rows).toHaveCount(1)
+    await rows.getByRole('link').click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('searchbox')).toHaveValue('diskfillingup')
     await expectAccessible(page)
   })
 
@@ -122,7 +124,7 @@ test.describe('board', () => {
     await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
 
     await page.reload()
-    const back = page.getByRole('link', { name: 'Back to the board' })
+    const back = page.getByRole('button', { name: 'Back to the board' })
     await back.focus()
     await page.keyboard.press('Enter')
 
@@ -166,6 +168,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: /requests fail/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: /requests fail/ })).toBeVisible()
+    await page.getByText('History', { exact: true }).click()
     await expect(page.getByText('Resolved by the source')).toBeVisible()
     await expect(page.getByRole('link', { name: /Open at the source/ })).toHaveAttribute('rel', /noopener/)
     await expectAccessible(page)
@@ -183,7 +186,7 @@ test.describe('board', () => {
     await page.getByRole('button', { name: 'Acknowledge', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Remove acknowledgment' })).toBeVisible()
     await expect(page.getByRole('term').filter({ hasText: 'Acknowledged' })).toBeVisible()
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'requests fail' })
     await expect(row).toContainText('Acknowledged')
     await page.getByRole('link', { name: /requests fail/ }).click()
@@ -197,7 +200,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: /requests fail/ }).click()
     await page.getByRole('button', { name: 'Silence', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('dialog', { name: /Silence/ })
     await expect(dialog).toBeVisible()
     await expectAccessible(page)
     await dialog.getByLabel('Duration').selectOption('4h')
@@ -217,7 +220,7 @@ test.describe('board', () => {
     await dialog.getByRole('button', { name: 'Silence' }).click()
     await expect(dialog).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'requests fail' })
     await expect(row).toContainText('Silenced until')
     await expectNoSidewaysScroll(page)
@@ -229,8 +232,22 @@ test.describe('board', () => {
 
   test('marks an alert that needs a person and shows each judgment', async ({ page }) => {
     await page.goto(`/en-US?source=${id(10)}`)
+    await page.route('**/alerts?*', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      const first = json.items.find((item: { id: string }) => item.id === id(101))
+      first.grouping = {
+        external: true,
+        disputed: false,
+        needs_person: true,
+        relevant: true,
+        related_alert_ids: [],
+      }
+      await route.fulfill({ json })
+    })
+    await page.reload()
     const rows = page.getByRole('main').getByRole('listitem')
-    await expect(rows.filter({ hasText: 'requests fail' })).toContainText('Needs a person')
+    await expect(page.getByRole('region', { name: /Needs a person/ })).toContainText('requests fail')
     await expect(rows.filter({ hasText: '85 percent full' })).not.toContainText('Needs a person')
 
     await page.getByRole('link', { name: /requests fail/ }).click()
@@ -239,6 +256,7 @@ test.describe('board', () => {
     await expect(builtin).toContainText('Needs a person')
     await expect(builtin).toContainText('Customers get errors from the API right now.')
     await expect(builtin).not.toContainText('has changed since')
+    await judgments.getByText(/Other judgments/).click()
     const external = judgments
       .getByRole('listitem')
       .filter({ hasText: 'External model with the token Model' })
@@ -249,7 +267,7 @@ test.describe('board', () => {
     await judgments.getByRole('link', { name: /85 percent full/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Judgments' })).toHaveCount(0)
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     await expect(page.getByLabel('Source')).toHaveValue(id(10))
   })
 
@@ -257,6 +275,7 @@ test.describe('board', () => {
     await page.goto('/en-US')
     await request.post(`${apiOrigin}/__mock/namesake`)
     await page.getByRole('link', { name: /requests fail/ }).click()
+    await page.getByText(/Other judgments/).click()
     const entries = page.getByRole('region', { name: 'Judgments' }).getByRole('heading', { level: 3 })
     const names = [
       'Model claude-haiku-5-5',
@@ -313,7 +332,12 @@ test.describe('board', () => {
     await phoneWithLongSource(page)
     await page.goto('/en-US')
     await expect(page.getByRole('link', { name: /requests fail/ })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 2, name: `${longName} Alertmanager` })).toBeVisible()
+    await expect(
+      page
+        .getByRole('listitem')
+        .filter({ hasText: 'requests fail' })
+        .getByText(longName + ' ·'),
+    ).toBeVisible()
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
     await expect(page.getByRole('link', { name: 'Heartbeats' })).toBeVisible()
@@ -332,15 +356,253 @@ test('the board centers beside navigation and alert metadata stacks on phones', 
   expect(frame.width).toBe(1280)
   expect(frame.x + frame.width / 2).toBeCloseTo(inset.x + inset.width / 2, 0)
   await alert.click()
-  const history = page.getByRole('region', { name: 'History' })
-  const metadata = page.getByRole('main').getByRole('complementary')
-  await expect(metadata).toBeVisible()
-  expect((await metadata.boundingBox())!.x).toBeGreaterThan((await history.boundingBox())!.x)
+  const panel = page.getByRole('dialog')
+  await expect(panel).toBeVisible()
+  await expect(panel.getByText('Last seen', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 800 })
-  expect((await metadata.boundingBox())!.y).toBeGreaterThan((await history.boundingBox())!.y)
   await expectNoSidewaysScroll(page)
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%'
   })
   await expectNoSidewaysScroll(page)
+  await panel.getByRole('button', { name: 'Back to the board' }).click()
+  await expect(alert).toBeVisible()
+})
+
+test('filters a cause before acknowledging and retries only a failed member', async ({ context, page }) => {
+  await signIn(context)
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    async (route) => {
+      const response = await route.fetch()
+      const json: { items: State['alerts'] } = await response.json()
+      for (const alert of json.items)
+        alert.grouping = {
+          external: true,
+          disputed: false,
+          needs_person: true,
+          relevant: true,
+          related_alert_ids: alert.id === id(101) ? [id(102), id(104)] : [],
+        }
+      await route.fulfill({ response, json })
+    },
+  )
+  const sent: string[] = []
+  await page.route('**/acknowledgment', async (route) => {
+    const member = route.request().url().split('/').at(-2)!
+    sent.push(member)
+    if (member === id(102) && sent.filter((value) => value === member).length === 1)
+      await route.fulfill({ status: 200, body: 'invalid response' })
+    else await route.continue()
+  })
+  await page.goto('/en-US/alerts/' + id(101) + '?source=' + id(10))
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('button', { name: 'Acknowledge (2)' }).click()
+  await panel
+    .getByRole('button', { name: /\(1\)/ })
+    .filter({ hasText: /Retry|Try again/ })
+    .click()
+  await expect.poll(() => sent).toHaveLength(3)
+  expect(sent.sort()).toEqual([id(101), id(102), id(102)])
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Source')).toHaveValue(id(10))
+})
+
+test('a revision change cancels a pending resolution', async ({ context, page }) => {
+  await signIn(context)
+  let changed = false
+  let writes = 0
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    async (route) => {
+      const response = await route.fetch()
+      const json: { items: State['alerts'] } = await response.json()
+      if (changed) json.items[0]!.revision++
+      await route.fulfill({ response, json })
+    },
+  )
+  page.on('request', (request) => {
+    if (request.url().endsWith('/resolve')) writes++
+  })
+  await page.goto('/en-US/alerts/' + id(101))
+  await page.getByRole('button', { name: 'Resolve' }).click()
+  changed = true
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Resolve' }).click()
+  await expect(page.getByText(/The group changed/)).toBeVisible()
+  expect(writes).toBe(0)
+})
+
+test('keeps urgent and waiting targets separate after disabling sorting', async ({ context, page }) => {
+  await signIn(context)
+  const items = seed(Date.now(), apiOrigin).alerts.slice(0, 2)
+  for (const alert of items)
+    alert.grouping = {
+      external: false,
+      disputed: false,
+      needs_person: alert.id === id(101),
+      relevant: true,
+      related_alert_ids: alert.id === id(101) ? [id(102)] : [],
+    }
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    (route) => route.fulfill({ json: { items } }),
+  )
+  const sent: string[] = []
+  await page.route('**/acknowledgment', async (route) => {
+    sent.push(route.request().url().split('/').at(-2)!)
+    await route.continue()
+  })
+  await page.goto('/en-US')
+  await expect(page.getByRole('link', { name: /85 percent full/ })).toBeVisible()
+  await page.getByRole('link', { name: /requests fail/ }).click()
+  await page.getByRole('button', { name: 'Acknowledge', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Remove acknowledgment/ })).toBeVisible()
+  expect(sent).toEqual([id(101)])
+})
+
+for (const state of ['resolved', 'stale'] as const) {
+  test('changes and ends only the selected ' + state + ' silence', async ({ context, page }) => {
+    await signIn(context)
+    const alert = seed(Date.now(), apiOrigin).alerts[0]!
+    alert.state = state
+    alert.silenced_until = new Date(Date.now() + 60000).toISOString()
+    await page.route('**/alerts/' + alert.id, (route) => route.fulfill({ json: alert }))
+    const sent: string[] = []
+    await page.route('**/silence', async (route) => {
+      sent.push(route.request().method() + ' ' + route.request().url().split('/').at(-2))
+      await route.continue()
+    })
+    await page.goto('/en-US/alerts/' + alert.id + '?state=' + state)
+    await page.getByRole('button', { name: 'Change silence' }).click()
+    await page
+      .getByRole('dialog', { name: /Silence/ })
+      .getByRole('button', { name: 'Silence' })
+      .click()
+    await page.getByRole('button', { name: 'End silence' }).click()
+    await expect.poll(() => sent).toEqual(['POST ' + alert.id, 'DELETE ' + alert.id])
+    await expect(page.getByRole('button', { name: /Resolve|Acknowledge/ })).toHaveCount(0)
+  })
+}
+
+for (const close of ['Escape', 'Back']) {
+  test(close + ' restores an irrelevant row after member navigation', async ({ page, context }) => {
+    await signIn(context)
+    const items = seed(Date.now(), apiOrigin).alerts.slice(1, 3)
+    for (const alert of items)
+      alert.grouping = {
+        external: true,
+        disputed: false,
+        needs_person: false,
+        relevant: false,
+        related_alert_ids: alert.id === id(102) ? [id(103)] : [],
+      }
+    await page.route(
+      (url) => url.pathname.endsWith('/alerts'),
+      (route) => route.fulfill({ json: { items } }),
+    )
+    await page.goto('/en-US?source=' + id(10))
+    await page.getByText('Irrelevant', { exact: false }).first().click()
+    const link = page.getByRole('link', { name: /85 percent full/ })
+    await link.click()
+    await page
+      .getByRole('dialog')
+      .getByRole('link', { name: /node joined/ })
+      .click()
+    await expect(page.getByRole('heading', { name: /node joined/ })).toBeVisible()
+    if (close === 'Back') {
+      await page.goBack()
+      await expect(page.getByRole('heading', { name: /85 percent full/ })).toBeVisible()
+      await page.goBack()
+    } else await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeVisible()
+    await expect(page.getByLabel('Source')).toHaveValue(id(10))
+  })
+
+  test(close + ' restores the loaded history past 1000 alerts', async ({ page, context }) => {
+    await signIn(context)
+    const alert = seed(Date.now(), apiOrigin).alerts[1]!
+    alert.state = 'resolved'
+    await page.route(
+      (url) => url.pathname.endsWith('/alerts') && url.searchParams.get('state') === 'resolved',
+      (route) => {
+        const cursor = Number(new URL(route.request().url()).searchParams.get('cursor'))
+        const items =
+          cursor === 5
+            ? [alert]
+            : Array.from({ length: 200 }, (_, i) => ({
+                ...alert,
+                id: id(2000 + cursor * 200 + i),
+                title: i < 5 ? 'Older disk incident' : 'Older incident',
+                labels: {},
+                started_at: '2025-01-01T00:00:00Z',
+              }))
+        return route.fulfill({ json: { items, next_cursor: cursor === 5 ? undefined : String(cursor + 1) } })
+      },
+    )
+    await page.goto('/en-US?state=resolved&q=Disk')
+    await page.getByRole('button', { name: 'Load more alerts' }).click()
+    const link = page.getByRole('link', { name: /85 percent full/ })
+    await link.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    if (close === 'Back') await page.goBack()
+    else await page.keyboard.press('Escape')
+    await expect(link).toBeFocused()
+    await expect(link).toBeInViewport()
+    await expect(page.getByRole('searchbox')).toHaveValue('Disk')
+  })
+}
+
+test('lines up the sources, marks the opened cause and focuses its heading', async ({ context, page }) => {
+  await signIn(context)
+  const items = seed(Date.now(), apiOrigin).alerts.slice(0, 3)
+  items[2]!.source = { ...items[2]!.source, name: 'alertmanager.example.com' }
+  for (const alert of items)
+    alert.grouping = {
+      external: true,
+      disputed: false,
+      needs_person: false,
+      relevant: true,
+      related_alert_ids: alert.id === id(101) ? [id(102)] : [],
+    }
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    (route) => route.fulfill({ json: { items } }),
+  )
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/**/alerts/' + id(102), async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/en-US')
+  const rows = page.getByRole('main').getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(page.locator('[aria-current=true]')).toHaveCount(0)
+  const left = async (row: number) => (await rows.nth(row).locator('> span').nth(1).boundingBox())!.x
+  expect(await left(0)).toBe(await left(1))
+
+  // The second member of the cause opens, and its alert arrives after the panel.
+  await page.goto('/en-US/alerts/' + id(102))
+  const heading = page.getByRole('dialog').locator('h1')
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveText('Alert')
+  release()
+  await expect(heading).toHaveText(/85 percent full/)
+  await expect(heading).toBeFocused()
+  const marked = page.locator('main li:has([aria-current=true])')
+  await expect(marked).toHaveCount(1)
+  await expect(marked).toContainText('requests fail')
+  const color = (row: import('@playwright/test').Locator) =>
+    row.evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(await color(marked)).not.toBe(await color(page.locator('main li:not(:has([aria-current]))')))
+
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: /requests fail/ })
+    .last()
+    .click()
+  await expect(heading).toHaveText(/requests fail/)
+  await expect(heading).toBeFocused()
 })
