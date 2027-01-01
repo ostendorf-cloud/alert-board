@@ -655,6 +655,12 @@ func TestGroupingUsesAllCurrentJudges(t *testing.T) {
 	if g := p.alertNamed(t, "first").Grouping; g == nil || !g.External || !slices.Equal(g.RelatedAlertIds, []uuid.UUID{target.Id}) {
 		t.Fatalf("missing current cause: %+v", g)
 	}
+	list := toolValue[gen.AlertList](t, f, p.token(t, "read"), "list_alerts", nil)
+	if !slices.ContainsFunc(list.Items, func(item gen.Alert) bool {
+		return item.Id == first.Id && item.Grouping == nil && len(item.Judgments) == 1
+	}) {
+		t.Fatal("MCP should return the judged alert without board grouping")
+	}
 	f.clock.Advance(10 * time.Minute)
 	want(t, f.deliver(t, src, named("target", "resolved", "", start)), http.StatusNoContent)
 	f.clock.Advance(time.Hour)

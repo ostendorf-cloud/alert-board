@@ -247,6 +247,9 @@ func (a *api) listAlertsTool(ctx context.Context, organizationID uuid.UUID, in l
 	res, err := a.ListAlerts(ctx, gen.ListAlertsRequestObject{OrganizationId: organizationID, Params: params})
 	switch r := res.(type) {
 	case gen.ListAlerts200JSONResponse:
+		for i := range r.Items {
+			r.Items[i].Grouping = nil
+		}
 		return r, nil
 	case gen.ListAlerts400ApplicationProblemPlusJSONResponse:
 		return nil, refused(r.ProblemApplicationProblemPlusJSONResponse)
