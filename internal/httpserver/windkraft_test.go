@@ -592,3 +592,95 @@ func TestAutomationAccess(t *testing.T) {
 	want(t, b.send(t, http.MethodGet, path, nil), 200)
 	want(t, b.send(t, http.MethodPut, path, gen.WindkraftAutomation{State: "new", DailyLimit: 5, Overrides: []gen.WindkraftRoute{}}), 204)
 }
+
+// automation is a board with automatic tasks on and a fake project that runs answer for each task.
+type automation struct {
+	*fixture
+	p        *person
+	src      gen.SourceSecret
+	target   gen.Target
+	settings gen.WindkraftAutomation
+	tasks    *ticket.Service
+	server   *httptest.Server
+	project  uuid.UUID
+}
+
+func newAutomation(t *testing.T, answer func(http.ResponseWriter, windkraft.Draft)) *automation {
+	t.Helper()
+	a := &automation{fixture: newSortingFixture(t), project: uuid.New()}
+	a.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/token":
+			_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
+		case "/v1/projects":
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"Demo","id":"%s"}]}`, a.project)
+		case "/v1/tasks":
+			var draft windkraft.Draft
+			if err := json.NewDecoder(r.Body).Decode(&draft); err != nil {
+				t.Errorf("read the task: %v", err)
+			}
+			answer(w, draft)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	t.Cleanup(a.server.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(a.server.Certificate())
+	a.windkraft = windkraft.Options{Roots: roots, Allow: netip.Addr.IsLoopback}
+	a.handler = a.build(ada, grace)
+	a.tasks = ticket.New(ticket.Options{Pool: a.pool, Cipher: a.cipher, Windkraft: windkraft.New(a.windkraft), Now: a.clock.Now, AppURL: appURL, Logger: a.logger})
+	a.p = a.signIn(t, ada)
+	a.src, a.target, a.settings = a.enable(t, a.p)
+	return a
+}
+
+// enable connects the fake project to the organization of a person and switches automatic tasks on.
+func (a *automation) enable(t *testing.T, p *person) (gen.SourceSecret, gen.Target, gen.WindkraftAutomation) {
+	t.Helper()
+	target := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{"server_url": a.server.URL, "token": "wkp_fixture", "project_id": a.project}), 201)
+	settings := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &target.Id, State: "backlog", DailyLimit: 50, Overrides: []gen.WindkraftRoute{}}
+	want(t, p.send(t, http.MethodPut, p.path("windkraft-automation"), settings), 204)
+	return p.source(t, "alertmanager", true), target, settings
+}
+
+func (a *automation) dispatch(t *testing.T) {
+	t.Helper()
+	if err := a.tasks.DispatchDue(t.Context(), a.models); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func taskCreated(w http.ResponseWriter, number int32) {
+	w.WriteHeader(201)
+	_, _ = fmt.Fprintf(w, `{"number":%d}`, number)
+}
+
+// judgment is an answer of the model without related alerts.
+func judgment(relevant, fixable bool) string {
+	return fmt.Sprintf(`{"relevant":%t,"needs_person":true,"auto_resolvable":false,"fixable":%t,"fix_reason":"Wrong port.","flapping":false,"reason":"Check.","related":"[]"}`, relevant, fixable)
+}
+
+func TestAutomaticTaskNamesTheFailure(t *testing.T) {
+	t.Parallel()
+	var body atomic.Value
+	a := newAutomation(t, func(w http.ResponseWriter, d windkraft.Draft) { body.Store(d.Description); taskCreated(w, 1) })
+	a.model.set(func(m *modelStub) { m.content = judgment(true, true) })
+	want(t, a.deliver(t, a.src, map[string]any{"version": "4", "alerts": []any{map[string]any{
+		"status": "firing", "fingerprint": "c1a2b3c4d5e6f708", "startsAt": a.clock.Now(),
+		"generatorURL": "http://prometheus.example:9090/graph?g0.expr=kube_pod_status_ready+%3D%3D+0&g0.tab=1",
+		"labels":       map[string]string{"alertname": "KubePersistentVolumeFillingUp", "namespace": "shop", "pod": "alert-board-7d9f8b6c5d-x2x4z", "severity": "critical"},
+		"annotations":  map[string]string{"description": "The volume is full. Runbook: https://runbooks.example/KubePersistentVolumeFillingUp?ref=alert"},
+	}}}), 204)
+	a.judgeDue(t)
+	a.dispatch(t)
+	text, _ := body.Load().(string)
+	for _, part := range []string{"> KubePersistentVolumeFillingUp\n", "> alertmanager\n", `> Wrong port\.`, "/en-US/alerts/"} {
+		if !strings.Contains(text, part) {
+			t.Errorf("the task misses %q: %s", part, text)
+		}
+	}
+	if strings.Contains(text, "redacted") || strings.Contains(text, "prometheus") {
+		t.Errorf("the task lost content or holds the unsafe link: %s", text)
+	}
+}
