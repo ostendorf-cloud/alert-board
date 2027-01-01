@@ -81,22 +81,36 @@ func (q *Queries) CountAlerts(ctx context.Context, arg CountAlertsParams) (int64
 }
 
 const currentJudgments = `-- name: CurrentJudgments :many
-SELECT j.episode_id, j.revision, j.needs_person, j.relevant, (j.api_token_id IS NOT NULL)::boolean AS external,
-    ARRAY(SELECT r.alert_id FROM judgment_related_alerts r
-        JOIN alert_episodes target ON target.organization_id = r.organization_id AND target.alert_id = r.alert_id
-        WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id AND r.alert_id <> j.alert_id
-          AND target.ended_at IS NULL AND target.created_at <= j.judged_at AND e.created_at <= j.judged_at
-        ORDER BY r.alert_id)::uuid[] AS related_alert_ids
-FROM judgments j
-JOIN alert_episodes e ON e.organization_id = j.organization_id AND e.id = j.episode_id
-JOIN alerts a ON a.organization_id = j.organization_id AND a.id = j.alert_id
-WHERE j.organization_id = $1 AND j.episode_id = ANY($2::uuid[])
-    AND e.ended_at IS NULL AND a.revision = j.revision
+WITH votes AS (
+    SELECT j.episode_id, j.revision, j.needs_person, j.relevant, (j.api_token_id IS NOT NULL)::boolean AS external,
+        ARRAY(SELECT r.alert_id FROM judgment_related_alerts r
+            JOIN alert_episodes target ON target.organization_id = r.organization_id AND target.alert_id = r.alert_id
+            WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id AND r.alert_id <> j.alert_id
+              AND target.ended_at IS NULL AND target.created_at <= j.judged_at AND e.created_at <= j.judged_at
+            ORDER BY r.alert_id)::uuid[] AS related_alert_ids
+    FROM judgments j
+    JOIN alert_episodes e ON e.organization_id = j.organization_id AND e.id = j.episode_id
+    JOIN alerts a ON a.organization_id = j.organization_id AND a.id = j.alert_id
+    WHERE j.organization_id = $2 AND j.episode_id = ANY($1::uuid[])
+        AND e.ended_at IS NULL AND a.revision = j.revision
+), grouped AS (
+    SELECT episode_id, revision, bool_or(needs_person)::boolean AS needs_person,
+        bool_or(relevant)::boolean AS relevant, bool_or(external)::boolean AS external,
+        (count(DISTINCT (needs_person, relevant, related_alert_ids)) > 1)::boolean AS disputed,
+        min(related_alert_ids)::uuid[] AS links
+    FROM votes
+    GROUP BY episode_id, revision
+)
+SELECT episode_id, revision, needs_person, relevant, external, disputed,
+    (CASE WHEN disputed THEN '{}'::uuid[] ELSE links END)::uuid[] AS related_alert_ids
+FROM grouped
+ORDER BY episode_id, revision
+LIMIT cardinality($1::uuid[])
 `
 
 type CurrentJudgmentsParams struct {
-	OrganizationID uuid.UUID
 	EpisodeIds     []uuid.UUID
+	OrganizationID uuid.UUID
 }
 
 type CurrentJudgmentsRow struct {
@@ -105,11 +119,12 @@ type CurrentJudgmentsRow struct {
 	NeedsPerson     bool
 	Relevant        bool
 	External        bool
+	Disputed        bool
 	RelatedAlertIds []uuid.UUID
 }
 
 func (q *Queries) CurrentJudgments(ctx context.Context, arg CurrentJudgmentsParams) ([]CurrentJudgmentsRow, error) {
-	rows, err := q.db.Query(ctx, currentJudgments, arg.OrganizationID, arg.EpisodeIds)
+	rows, err := q.db.Query(ctx, currentJudgments, arg.EpisodeIds, arg.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +138,7 @@ func (q *Queries) CurrentJudgments(ctx context.Context, arg CurrentJudgmentsPara
 			&i.NeedsPerson,
 			&i.Relevant,
 			&i.External,
+			&i.Disputed,
 			&i.RelatedAlertIds,
 		); err != nil {
 			return nil, err

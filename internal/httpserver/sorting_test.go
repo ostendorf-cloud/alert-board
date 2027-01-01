@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/db/sqlcgen"
 )
 
 // named is one alert of Alertmanager with a title of its own.
@@ -679,5 +680,123 @@ func TestGroupingUsesAllCurrentJudges(t *testing.T) {
 	}
 	if updated := deliver("first", "firing", "two", start); updated.Grouping != nil || len(updated.Judgments) == 0 {
 		t.Fatal("a revision must keep the history and clear grouping")
+	}
+}
+
+func TestGroupingAfterRevocation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, src := f.board(t)
+	start := f.clock.Now()
+	fire := func(src gen.SourceSecret, owner *person, title string) gen.Alert {
+		t.Helper()
+		want(t, f.deliver(t, src, named(title, "firing", "", start)), http.StatusNoContent)
+		return owner.alertNamed(t, title)
+	}
+	first := fire(src, p, "first")
+	target := fire(src, p, "target")
+	created := decode[gen.TokenSecret](t, p.send(t, http.MethodPost, p.path("tokens"), map[string]any{"name": "old", "scope": "judge"}), http.StatusCreated)
+	v := verdict(first.Revision, true)
+	v["related_alert_ids"] = []uuid.UUID{target.Id}
+	f.write(t, p, first.Id, created.Value, v)
+	want(t, p.send(t, http.MethodDelete, p.path("tokens", created.Token.Id.String()), nil), http.StatusNoContent)
+	want(t, f.send(t, call{method: http.MethodPost, path: p.path("alerts", first.Id.String(), "judgments"), bearer: created.Value, body: verdict(first.Revision, false)}), http.StatusUnauthorized)
+	got := p.alertNamed(t, "first")
+	if len(got.Judgments) != 1 || !got.Judgments[0].NeedsPerson || got.Grouping == nil || !got.Grouping.NeedsPerson || !slices.Equal(got.Grouping.RelatedAlertIds, []uuid.UUID{target.Id}) {
+		t.Fatal("revocation changed history or grouping")
+	}
+	f.clock.Advance(time.Minute)
+	for range 11 {
+		f.write(t, p, first.Id, p.token(t, "judge"), verdict(first.Revision, false))
+	}
+	got = p.alertNamed(t, "first")
+	g := got.Grouping
+	if len(got.Judgments) != 10 || slices.ContainsFunc(got.Judgments, func(j gen.Judgment) bool { return j.NeedsPerson }) || g == nil || !g.NeedsPerson || !g.Disputed || !g.External || !g.Relevant || g.RelatedAlertIds == nil || len(g.RelatedAlertIds) != 0 {
+		t.Fatalf("grouping outside history = %+v", g)
+	}
+	t.Logf("history: %d nonurgent, grouping: %+v", len(got.Judgments), g)
+	active := p.token(t, "judge")
+	for _, title := range []string{"second", "closed", "unrequested"} {
+		a := fire(src, p, title)
+		f.write(t, p, a.Id, active, verdict(a.Revision, false))
+	}
+	want(t, f.deliver(t, src, named("closed", "resolved", "", start)), http.StatusNoContent)
+	other := f.signIn(t, grace)
+	foreign := fire(other.source(t, "alertmanager", true), other, "foreign")
+	f.write(t, other, foreign.Id, other.token(t, "judge"), verdict(foreign.Revision, true))
+	q := sqlcgen.New(f.pool)
+	episode := func(owner *person, a gen.Alert) uuid.UUID {
+		t.Helper()
+		e, err := q.LatestEpisode(t.Context(), sqlcgen.LatestEpisodeParams{OrganizationID: owner.org, AlertID: a.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	second := p.alertNamed(t, "second")
+	ids := []uuid.UUID{episode(p, first), episode(p, second), episode(p, target), episode(p, p.alertNamed(t, "closed")), episode(other, foreign)}
+	rows, err := q.CurrentJudgments(t.Context(), sqlcgen.CurrentJudgmentsParams{OrganizationID: p.org, EpisodeIds: ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d requested episodes, %d rows", len(ids), len(rows))
+	expected := map[uuid.UUID]int64{ids[0]: first.Revision, ids[1]: second.Revision}
+	for _, row := range rows {
+		if rev, ok := expected[row.EpisodeID]; !ok || rev != row.Revision {
+			t.Fatalf("unexpected or repeated key: %+v", row)
+		}
+		delete(expected, row.EpisodeID)
+	}
+	if len(expected) != 0 {
+		t.Fatalf("missing rows: %v", expected)
+	}
+}
+
+func TestGroupingAgreement(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	p, src := f.board(t)
+	fire := func(title string) gen.Alert {
+		t.Helper()
+		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
+		return p.alertNamed(t, title)
+	}
+	first := fire("harmless")
+	f.judgeDue(t)
+	active := p.token(t, "judge")
+	f.write(t, p, first.Id, active, verdict(first.Revision, false))
+	mixed := p.alertNamed(t, "harmless")
+	if g := mixed.Grouping; len(mixed.Judgments) != 2 || g == nil || !g.External || g.Disputed || g.NeedsPerson || !g.Relevant || g.RelatedAlertIds == nil || len(g.RelatedAlertIds) != 0 {
+		t.Fatalf("mixed judges with empty links: %+v", g)
+	}
+	second := fire("second")
+	target := fire("target")
+	v := verdict(second.Revision, false)
+	v["related_alert_ids"] = []uuid.UUID{target.Id, first.Id}
+	f.write(t, p, second.Id, p.token(t, "judge"), v)
+	links := []uuid.UUID{first.Id, target.Id}
+	slices.SortFunc(links, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for _, tc := range []struct {
+		name     string
+		relevant bool
+		related  []uuid.UUID
+		disputed bool
+	}{
+		{"links only", true, []uuid.UUID{first.Id}, true},
+		{"relevance only", false, []uuid.UUID{first.Id, target.Id}, true},
+		{"agreement after replacement", true, []uuid.UUID{first.Id, target.Id}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v["relevant"], v["related_alert_ids"] = tc.relevant, tc.related
+			f.write(t, p, second.Id, active, v)
+			got := p.alertNamed(t, "second")
+			wantLinks := links
+			if tc.disputed {
+				wantLinks = []uuid.UUID{}
+			}
+			if g := got.Grouping; len(got.Judgments) != 2 || g == nil || !g.Relevant || g.NeedsPerson || g.Disputed != tc.disputed || g.RelatedAlertIds == nil || !slices.Equal(g.RelatedAlertIds, wantLinks) {
+				t.Fatalf("grouping = %+v, want disputed %t, links %v", g, tc.disputed, wantLinks)
+			}
+		})
 	}
 }
