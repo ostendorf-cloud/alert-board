@@ -145,7 +145,7 @@ const deleteOpen = computed({
 
       <template #after>
         <section v-if="status !== 'loading' && status !== 'error'" class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-6">
             <h2 class="font-semibold">{{ t('windkraft.projects') }}</h2>
             <UiButton class="max-md:h-11" @click="addingProject = true"
               ><Plus aria-hidden="true" />{{ t('windkraft.add') }}</UiButton
@@ -153,11 +153,7 @@ const deleteOpen = computed({
           </div>
           <p v-if="!projects.length" class="text-sm text-muted-foreground">{{ t('windkraft.hint') }}</p>
           <ul v-else class="divide-y rounded-lg border bg-card">
-            <li
-              v-for="target in projects"
-              :key="target.id"
-              class="flex flex-wrap items-center justify-between gap-3 p-4"
-            >
+            <li v-for="target in projects" :key="target.id" class="flex flex-wrap items-center gap-6 p-4">
               <div class="min-w-0 break-all">
                 <h3 class="font-semibold">{{ target.project_name }}</h3>
                 <p class="text-sm text-muted-foreground">{{ target.server_url }}</p>
