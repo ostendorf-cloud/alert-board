@@ -114,7 +114,8 @@ func (c *Client) Projects(ctx context.Context, server string, token secret.Strin
 			return nil, &Failure{200, "refused"}
 		}
 		for _, p := range page.Items {
-			if p.ID == uuid.Nil || p.Name == "" || strings.ContainsRune(p.Name, 0) || strings.Contains(p.Name, token.Reveal()) {
+			if p.ID == uuid.Nil || p.Name == "" || utf8.RuneCountInString(p.Name) > 100 ||
+				strings.ContainsRune(p.Name, 0) || strings.Contains(p.Name, token.Reveal()) {
 				return nil, &Failure{200, "refused"}
 			}
 		}

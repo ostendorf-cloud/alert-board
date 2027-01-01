@@ -8,7 +8,7 @@ ALTER TABLE targets
     ALTER COLUMN installation_id DROP NOT NULL,
     ADD COLUMN server_url text,
     ADD COLUMN project_id uuid,
-    ADD COLUMN project_name text,
+    ADD COLUMN project_name text CHECK (char_length(project_name) BETWEEN 1 AND 100),
     ADD COLUMN token bytea,
     ADD COLUMN key_id text,
     ADD UNIQUE (organization_id, server_url, project_id),
@@ -24,7 +24,7 @@ ALTER TABLE targets
 
 ALTER TABLE tickets
     ALTER COLUMN repository DROP NOT NULL,
-    ADD COLUMN project_name text,
+    ADD COLUMN project_name text CHECK (char_length(project_name) BETWEEN 1 AND 100),
     DROP CONSTRAINT tickets_check,
     ADD CONSTRAINT tickets_destination_check CHECK ((repository IS NULL) <> (project_name IS NULL)),
     ADD CONSTRAINT tickets_confirmed_url_check CHECK (url IS NULL OR number IS NOT NULL),

@@ -73,9 +73,40 @@ func TestWindkraftAccess(t *testing.T) {
 	}
 }
 
+func TestWindkraftProjectNameTooLong(t *testing.T) {
+	t.Parallel()
+	project := uuid.New()
+	_, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/token":
+			_, _ = w.Write([]byte(`{"access":"create_tasks"}`))
+		case "/v1/projects":
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"%s","id":"%s"}]}`, strings.Repeat("ä", 101), project)
+		default:
+			t.Error("unexpected request")
+		}
+	})
+	path := p.path("targets", "windkraft")
+	input := map[string]any{"server_url": server.URL, "token": "wkp_fixture"}
+	for _, suffix := range []string{"/projects", ""} {
+		if suffix == "" {
+			input["project_id"] = project
+		}
+		rec := p.send(t, http.MethodPost, path+suffix, input)
+		want(t, rec, 502)
+		if reason := decodeProblem(t, rec).Reason; reason == nil || *reason != "windkraft_refused" {
+			t.Error("wrong reason for invalid project name")
+		}
+		if len(p.targets(t)) != 0 {
+			t.Fatal("saved a project with an invalid name")
+		}
+	}
+}
+
 func TestWindkraftTicket(t *testing.T) {
 	t.Parallel()
 	project := uuid.New()
+	projectName := strings.Repeat("ä", 100)
 	var calls, tokenChecks atomic.Int32
 	var during func()
 	f, p, server := windkraftBoard(t, func(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +122,7 @@ func TestWindkraftTicket(t *testing.T) {
 				_, _ = fmt.Fprint(w, `{"items":[],"next_cursor":"next"}`)
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"items":[{"name":"Shop","id":"%s"}]}`, project)
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"%s","id":"%s"}]}`, projectName, project)
 		case "/v1/tasks":
 			if r.Header.Get("Authorization") != "Bearer wkp_second" {
 				t.Error("did not use renewed token")
@@ -165,7 +196,7 @@ func TestWindkraftTicket(t *testing.T) {
 	input["project_id"] = project
 	target := decode[gen.Target](t, post(path, input), 201)
 	input["token"] = "wkp_second"
-	if saved := decode[gen.Target](t, post(path, input), 201); saved.Id != target.Id || *saved.ProjectName != "Shop" || *saved.ServerUrl != server.URL {
+	if saved := decode[gen.Target](t, post(path, input), 201); saved.Id != target.Id || *saved.ProjectName != projectName || *saved.ServerUrl != server.URL {
 		t.Fatal("upsert")
 	}
 	checkStored := func(removed bool) {
@@ -200,7 +231,7 @@ func TestWindkraftTicket(t *testing.T) {
 		}
 	}
 	got := decode[gen.Ticket](t, post(route, draft), 201)
-	if got.Url != nil || *got.Number != 12 || *got.ProjectName != "Shop" {
+	if got.Url != nil || *got.Number != 12 || *got.ProjectName != projectName {
 		t.Fatal("linkless confirmation")
 	}
 	f.clock.Advance(2 * time.Minute)
