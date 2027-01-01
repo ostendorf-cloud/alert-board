@@ -4,6 +4,7 @@ package notify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html"
 	"log/slog"
@@ -54,7 +55,7 @@ func (s *Service) sendNotices(ctx context.Context, logger *slog.Logger, q *sqlcg
 			}
 		}
 		r := result{state: stateFailed, next: now, tries: n.Tries}
-		if !db.IsNoRows(err) && err != ErrNotFound {
+		if !db.IsNoRows(err) && !errors.Is(err, ErrNotFound) {
 			if err == nil {
 				err = s.telegram.send(ctx, token, channel.ChatID, message)
 			}

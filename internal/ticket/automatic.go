@@ -22,6 +22,7 @@ import (
 )
 
 type candidate = sqlcgen.TaskCandidatesRow
+
 type dispatch struct {
 	target  sqlcgen.Target
 	members []candidate
@@ -193,8 +194,10 @@ func (s *Service) dispatch(ctx context.Context, d dispatch) error {
 	return q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: org, Sender: &d.sender, Now: s.o.Now()})
 }
 
-var sensitive = regexp.MustCompile(`(?i)(?:https?://|/v1/pings/|wkp_|gh[pousr]_|github_pat_|sk-|[0-9]{6,}:)[^\s]+|(?:bearer|password|secret|token|api[_-]?key)\s*[:= ]+\s*\S+|[a-z0-9_=-]{24,}`)
-var punctuation = regexp.MustCompile(`[^\pL\pN ]`)
+var (
+	sensitive   = regexp.MustCompile(`(?i)(?:https?://|/v1/pings/|wkp_|gh[pousr]_|github_pat_|sk-|[0-9]{6,}:)[^\s]+|(?:bearer|password|secret|token|api[_-]?key)\s*[:= ]+\s*\S+|[a-z0-9_=-]{24,}`)
+	punctuation = regexp.MustCompile(`[^\pL\pN ]`)
+)
 
 func quoted(value string) string {
 	plain := strings.Join(strings.Fields(value), " ")

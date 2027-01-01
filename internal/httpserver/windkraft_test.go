@@ -443,3 +443,28 @@ func automaticWindkraft(t *testing.T, first bool) {
 		t.Error("missing or unsafe audit")
 	}
 }
+
+func TestAutomationAccess(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	path := a.path("windkraft-automation")
+	want(t, b.send(t, http.MethodGet, path, nil), 404)
+	for _, scope := range []string{"read", "judge", "manage"} {
+		token := a.token(t, scope)
+		for _, method := range []string{http.MethodGet, http.MethodPut} {
+			want(t, f.send(t, call{method: method, path: path, bearer: token}), 403)
+		}
+	}
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO memberships (organization_id,user_id,role) SELECT $1,user_id,'member' FROM memberships WHERE organization_id=$2", a.org, b.org); err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		want(t, b.send(t, method, path, nil), 403)
+	}
+	if _, err := f.pool.Exec(t.Context(), "UPDATE memberships SET role='admin' WHERE organization_id=$1 AND role='member'", a.org); err != nil {
+		t.Fatal(err)
+	}
+	want(t, b.send(t, http.MethodGet, path, nil), 200)
+	want(t, b.send(t, http.MethodPut, path, gen.WindkraftAutomation{State: "new", DailyLimit: 5, Overrides: []gen.WindkraftRoute{}}), 204)
+}
