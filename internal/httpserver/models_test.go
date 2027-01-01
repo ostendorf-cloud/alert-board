@@ -52,6 +52,12 @@ func TestModelSettings(t *testing.T) {
 	}
 	want(t, f.send(t, call{method: http.MethodGet, path: path}), 401)
 	want(t, b.send(t, http.MethodGet, path, nil), 404)
+	language := map[string]string{"judgment_language": "de-DE"}
+	want(t, f.send(t, call{method: http.MethodPut, path: path + "/language", body: language}), 401)
+	want(t, b.send(t, http.MethodPut, path+"/language", language), 404)
+	if get().JudgmentLanguage != "en-US" {
+		t.Fatal("refused language change altered the preference")
+	}
 	for _, scope := range []string{"read", "judge"} {
 		token := a.token(t, scope)
 		want(t, f.send(t, call{method: http.MethodPut, path: path + "/language", bearer: token}), 403)

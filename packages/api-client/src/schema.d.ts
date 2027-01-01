@@ -3960,6 +3960,11 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "judgment_language": "de-DE"
+                 *     }
+                 */
                 "application/json": {
                     judgment_language: components["schemas"]["JudgmentLanguage"];
                 };
