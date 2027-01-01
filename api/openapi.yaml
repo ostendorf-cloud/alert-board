@@ -3716,6 +3716,8 @@ components:
       type: object
       required: [judge, revision, relevant, needs_person, auto_resolvable, flapping, reason, related_alert_ids, judged_at]
       properties:
+        fixable: { type: boolean, description: The built-in model suspects a code or configuration fix., example: true }
+        fix_reason: { type: string, minLength: 1, maxLength: 300, example: The deployment uses the wrong port. }
         judge: { $ref: "#/components/schemas/Judge" }
         revision: { type: integer, format: int64, description: The revision of the alert that was judged., example: 1 }
         relevant: { type: boolean, description: The alert says something about a real or possible problem., example: true }

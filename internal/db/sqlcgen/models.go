@@ -254,6 +254,8 @@ type Judgment struct {
 	JudgedAt       time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Fixable        *bool
+	FixReason      *string
 }
 
 type JudgmentRelatedAlert struct {

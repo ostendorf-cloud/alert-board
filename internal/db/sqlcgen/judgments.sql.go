@@ -300,7 +300,7 @@ func (q *Queries) InsertRelatedAlerts(ctx context.Context, arg InsertRelatedAler
 
 const listJudgments = `-- name: ListJudgments :many
 SELECT j.episode_id, j.api_token_id, j.model, coalesce(t.name, '')::text AS token_name, j.revision, j.relevant,
-    j.needs_person, j.auto_resolvable, j.flapping, j.reason, j.judged_at,
+    j.needs_person, j.auto_resolvable, j.flapping, j.fixable, j.fix_reason, j.reason, j.judged_at,
     coalesce((SELECT array_agg(r.alert_id ORDER BY r.alert_id) FROM judgment_related_alerts r
         WHERE r.organization_id = j.organization_id AND r.judgment_id = j.id), '{}')::uuid[] AS related_alert_ids
 FROM (
@@ -331,6 +331,8 @@ type ListJudgmentsRow struct {
 	NeedsPerson     bool
 	AutoResolvable  bool
 	Flapping        bool
+	Fixable         *bool
+	FixReason       *string
 	Reason          string
 	JudgedAt        time.Time
 	RelatedAlertIds []uuid.UUID
@@ -356,6 +358,8 @@ func (q *Queries) ListJudgments(ctx context.Context, arg ListJudgmentsParams) ([
 			&i.NeedsPerson,
 			&i.AutoResolvable,
 			&i.Flapping,
+			&i.Fixable,
+			&i.FixReason,
 			&i.Reason,
 			&i.JudgedAt,
 			&i.RelatedAlertIds,
@@ -548,11 +552,11 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 
 const upsertJudgment = `-- name: UpsertJudgment :one
 INSERT INTO judgments (id, organization_id, alert_id, episode_id, api_token_id, model, revision, relevant,
-    needs_person, auto_resolvable, flapping, reason, judged_at)
+    needs_person, auto_resolvable, flapping, reason, judged_at, fixable, fix_reason)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13)
+    $9, $10, $11, $12, $13, $14, $15)
 ON CONFLICT (episode_id, api_token_id) DO UPDATE SET
-    model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
+    fixable = excluded.fixable, fix_reason = excluded.fix_reason, model = excluded.model, revision = excluded.revision, relevant = excluded.relevant,
     needs_person = excluded.needs_person, auto_resolvable = excluded.auto_resolvable,
     flapping = excluded.flapping, reason = excluded.reason, judged_at = excluded.judged_at, updated_at = now()
 RETURNING id
@@ -572,6 +576,8 @@ type UpsertJudgmentParams struct {
 	Flapping       bool
 	Reason         string
 	JudgedAt       time.Time
+	Fixable        *bool
+	FixReason      *string
 }
 
 // One judgment per episode and judge: a later one of the same judge replaces the earlier one.
@@ -590,6 +596,8 @@ func (q *Queries) UpsertJudgment(ctx context.Context, arg UpsertJudgmentParams) 
 		arg.Flapping,
 		arg.Reason,
 		arg.JudgedAt,
+		arg.Fixable,
+		arg.FixReason,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)

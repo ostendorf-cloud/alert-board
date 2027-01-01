@@ -155,7 +155,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 	// One paid attempt. Unknown usage stays reserved, even after a timeout.
 	resp, callErr := selected.Service.Complete(call, c.OrganizationID.String(), ai.Request{
 		Messages:  []ai.Message{{Role: "system", Content: promptFor(selected.Language)}, {Role: "user", Content: user}},
-		MaxTokens: maxTokens, Schema: &ai.Schema{Name: "judgment", Fields: map[string]string{"relevant": "boolean", "needs_person": "boolean", "auto_resolvable": "boolean", "flapping": "boolean", "reason": "string", "related": "string"}},
+		MaxTokens: maxTokens, Schema: &ai.Schema{Name: "judgment", Fields: map[string]string{"relevant": "boolean", "needs_person": "boolean", "auto_resolvable": "boolean", "fixable": "boolean", "fix_reason": "string", "flapping": "boolean", "reason": "string", "related": "string"}},
 	})
 	var verdict *Verdict
 	result := ResultOK
@@ -225,7 +225,7 @@ func (s *Service) apply(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow,
 			err := store(ctx, q, sqlcgen.UpsertJudgmentParams{
 				OrganizationID: c.OrganizationID, AlertID: c.AlertID, EpisodeID: c.EpisodeID, Model: model, Revision: c.Revision,
 				Relevant: v.Relevant, NeedsPerson: v.NeedsPerson, AutoResolvable: v.AutoResolvable, Flapping: v.Flapping,
-				Reason: v.Reason, JudgedAt: now,
+				Fixable: v.Fixable, FixReason: v.FixReason, Reason: v.Reason, JudgedAt: now,
 			}, v.Related)
 			if err != nil {
 				return err

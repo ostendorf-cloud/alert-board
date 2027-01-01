@@ -2376,6 +2376,13 @@ export interface components {
             name: string;
         };
         Judgment: {
+            /**
+             * @description The built-in model suspects a code or configuration fix.
+             * @example true
+             */
+            fixable?: boolean;
+            /** @example The deployment uses the wrong port. */
+            fix_reason?: string;
             judge: components["schemas"]["Judge"];
             /**
              * Format: int64

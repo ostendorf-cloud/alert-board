@@ -1176,6 +1176,14 @@ type Judgment struct {
 	// Example: false
 	AutoResolvable bool `json:"auto_resolvable"`
 
+	// FixReason Example: The deployment uses the wrong port.
+	FixReason *string `json:"fix_reason,omitempty"`
+
+	// Fixable The built-in model suspects a code or configuration fix.
+	//
+	// Example: true
+	Fixable *bool `json:"fixable,omitempty"`
+
 	// Flapping It opens and ends again and again.
 	//
 	// Example: false

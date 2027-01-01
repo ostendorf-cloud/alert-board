@@ -194,7 +194,7 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	f.models.Key = ai.NewSecret(strings.Repeat("x", 32))
 	f.models.Admission.OwnLimit = &limit
 	input, output := 9000, 100
-	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"sample","related":"[]"}`}}
+	step := ai.Step{Result: ai.Result{Finish: ai.Finished, Usage: ai.Usage{Input: &input, Output: &output}, Answer: `{"relevant":true,"needs_person":false,"auto_resolvable":false,"fixable":true,"fix_reason":"Wrong port.","flapping":false,"reason":"sample","related":"[]"}`}}
 	script := &languageRecorder{Script: &ai.Script{Steps: []ai.Step{step, step}}}
 	f.models.Config.Executor = script
 	a, own := f.board(t)

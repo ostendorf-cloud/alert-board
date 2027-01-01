@@ -159,7 +159,7 @@ func TestSortingSendsWhatNeedsAPerson(t *testing.T) {
 
 func TestSortingFailsOpen(t *testing.T) {
 	t.Parallel()
-	valid := `{"relevant":true,"needs_person":false,"auto_resolvable":false,"flapping":false,"reason":"r","related":"[]"}`
+	valid := `{"relevant":true,"needs_person":false,"auto_resolvable":false,"fixable":true,"fix_reason":"Wrong port.","flapping":false,"reason":"r","related":"[]"}`
 	for name, tc := range map[string]struct {
 		change func(*modelStub)
 		budget int64
@@ -182,6 +182,8 @@ func TestSortingFailsOpen(t *testing.T) {
 		}, result: "invalid"},
 		"field in another spelling": {change: func(m *modelStub) { m.content = strings.Replace(valid, "needs_person", "Needs_Person", 1) }, result: "invalid"},
 		"no reason":                 {change: func(m *modelStub) { m.content = strings.Replace(valid, `"r"`, `""`, 1) }, result: "invalid"},
+		"missing fixability":        {change: func(m *modelStub) { m.content = strings.Replace(valid, `"fixable":true,`, "", 1) }, result: "invalid"},
+		"blank fix reason":          {change: func(m *modelStub) { m.content = strings.Replace(valid, "Wrong port.", " ", 1) }, result: "invalid"},
 		"used-up budget":            {change: func(*modelStub) {}, budget: 4095, result: "budget_exceeded"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -283,7 +285,7 @@ func TestSortingJudgesAChangeAgain(t *testing.T) {
 
 	// The new content is judged again, and now it needs a person: the held message goes out.
 	f.model.set(func(m *modelStub) {
-		m.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"flapping":false,"reason":"worse","related":"[]"}`
+		m.content = `{"relevant":true,"needs_person":true,"auto_resolvable":false,"fixable":true,"fix_reason":"Wrong port.","flapping":false,"reason":"worse","related":"[]"}`
 	})
 	deliver("two")
 	f.sendDue(t)

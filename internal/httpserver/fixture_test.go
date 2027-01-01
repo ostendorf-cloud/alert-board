@@ -195,7 +195,7 @@ func (s *modelStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		numbers, _ := json.Marshal(related)
 		raw, _ := json.Marshal(map[string]any{
-			"relevant": true, "needs_person": !strings.Contains(in.Alert.Title, "harmless"), "auto_resolvable": true,
+			"relevant": true, "needs_person": !strings.Contains(in.Alert.Title, "harmless"), "auto_resolvable": true, "fixable": true, "fix_reason": "Wrong port.",
 			"flapping": false, "reason": "Reason of the model.", "related": string(numbers),
 		})
 		content = string(raw)

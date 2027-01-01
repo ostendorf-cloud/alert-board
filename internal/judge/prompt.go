@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -26,6 +27,8 @@ Answer with one JSON object and nothing else, without a code fence, with exactly
 - relevant (boolean): the alert says something about a real or possible problem.
 - needs_person (boolean): a person has to look at it now. Choose true when you are unsure.
 - auto_resolvable (boolean): an automatic action, such as a restart or a cleanup, could likely solve it.
+- fixable (boolean): a change to code or configuration could likely fix the cause, for example a wrong port. Choose false for brief self-healing failures, work at the device and uncertain causes. Decide independently of urgency and automatic recovery.
+- fix_reason (string): explain this guess in English in 1 to 300 characters. Never repeat credentials.
 - flapping (boolean): the history shows that it opens and ends again and again.
 - reason (string): why, in one concise sentence in LANGUAGE, at most 300 characters. Preserve label names, hosts and commands.
 - related (string containing a JSON array of integers, for example "[]" or "[1,2]"): the numbers of the other open alerts that likely have the same cause. Empty when there is none.`
@@ -70,6 +73,8 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 		Relevant       *bool   `json:"relevant"`
 		NeedsPerson    *bool   `json:"needs_person"`
 		AutoResolvable *bool   `json:"auto_resolvable"`
+		Fixable        *bool   `json:"fixable"`
+		FixReason      *string `json:"fix_reason"`
 		Flapping       *bool   `json:"flapping"`
 		Reason         *string `json:"reason"`
 		Related        *string `json:"related"`
@@ -79,11 +84,15 @@ func parse(text string, ids []uuid.UUID) (Verdict, error) {
 	if err := jsonv2.Unmarshal([]byte(text), &a, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return Verdict{}, fmt.Errorf("decode the answer: %w", err)
 	}
-	if a.Relevant == nil || a.NeedsPerson == nil || a.AutoResolvable == nil || a.Flapping == nil || a.Reason == nil || a.Related == nil {
+	if a.Fixable == nil || a.FixReason == nil || a.Relevant == nil || a.NeedsPerson == nil || a.AutoResolvable == nil || a.Flapping == nil || a.Reason == nil || a.Related == nil {
 		return Verdict{}, errors.New("the answer misses a field")
 	}
+	*a.FixReason = strings.TrimSpace(*a.FixReason)
+	if !ValidReason(*a.FixReason) || utf8.RuneCountInString(*a.FixReason) > 300 {
+		return Verdict{}, errors.New("invalid fix reason")
+	}
 	v := Verdict{
-		Relevant: *a.Relevant, NeedsPerson: *a.NeedsPerson, AutoResolvable: *a.AutoResolvable, Flapping: *a.Flapping,
+		Fixable: a.Fixable, FixReason: a.FixReason, Relevant: *a.Relevant, NeedsPerson: *a.NeedsPerson, AutoResolvable: *a.AutoResolvable, Flapping: *a.Flapping,
 		Reason: strings.TrimSpace(*a.Reason),
 	}
 	if !ValidReason(v.Reason) {
