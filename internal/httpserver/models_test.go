@@ -227,7 +227,7 @@ func TestSortingKeepsRecipientsSeparate(t *testing.T) {
 	if len(script.Calls) != 2 || script.Calls[0].Source != ai.Own || script.Calls[0].Model.Name != "custom" || script.Calls[1].Source != ai.Operator || script.Calls[1].Model.Name != "test-model" {
 		t.Fatal("unexpected model dispatch")
 	}
-	if !strings.Contains(script.languages[0], "in German") || !strings.Contains(script.languages[1], "in English") {
+	if !strings.Contains(script.languages[0], "in German") || strings.Contains(script.languages[0], "in English") || !strings.Contains(script.languages[1], "in English") {
 		t.Fatal("wrong organization language")
 	}
 	if tokens, calls := f.usage(t); tokens != 18200 || calls != 2 {
