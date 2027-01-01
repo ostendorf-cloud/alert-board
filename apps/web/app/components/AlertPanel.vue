@@ -261,22 +261,25 @@ function count(n: number) {
           </div>
         </dl>
       </details>
-      <UiButton
-        v-if="offered.some((target) => target.kind === 'github')"
-        variant="outline"
-        class="max-md:h-11"
-        @click="report()"
-      >
-        {{ t('alert.issue.action') }}
-      </UiButton>
-      <UiButton
-        v-if="offered.some((target) => target.kind === 'windkraft')"
-        variant="outline"
-        class="max-md:h-11"
-        @click="report(undefined, 'windkraft')"
-      >
-        {{ t('windkraft.create') }}
-      </UiButton>
+      <!-- The sheet hides direct button children to replace its built-in close button. -->
+      <div v-if="offered.length > 0" class="flex flex-wrap gap-2">
+        <UiButton
+          v-if="offered.some((target) => target.kind === 'github')"
+          variant="outline"
+          class="max-md:h-11"
+          @click="report()"
+        >
+          {{ t('alert.issue.action') }}
+        </UiButton>
+        <UiButton
+          v-if="offered.some((target) => target.kind === 'windkraft')"
+          variant="outline"
+          class="max-md:h-11"
+          @click="report(undefined, 'windkraft')"
+        >
+          {{ t('windkraft.create') }}
+        </UiButton>
+      </div>
       <TicketList v-if="alert.tickets.length > 0" :alert="alert" :offered="offered" @again="report" />
 
       <details>
