@@ -97,6 +97,10 @@ const blocks = {
     'Server-Log-Dateien',
   ],
 }
+const dispute = {
+  'en-US': 'dispute resolution proceedings before a consumer arbitration board',
+  'de-DE': 'Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle',
+}
 const copies = { 'en-US': 'for up to 30 days', 'de-DE': 'noch bis zu 30 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 
@@ -140,6 +144,7 @@ for (const locale of locales) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])
       await expect(main.getByText('Example Operator').first()).toBeVisible()
       await expect(main.getByRole('link', { name: 'legal@example.com' }).first()).toBeVisible()
+      if (name === 'imprint') await expect(main).toContainText(dispute[locale])
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
         `https://alert-board.dev/${locale}/${name}/`,
