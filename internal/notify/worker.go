@@ -150,6 +150,11 @@ func (s *Service) sendSummaries(ctx context.Context, logger *slog.Logger, q *sql
 		if err != nil {
 			return fmt.Errorf("store the result of a summary: %w", err)
 		}
+		if r.state == stateSent {
+			if err := q.QueueTaskReferences(ctx, sqlcgen.QueueTaskReferencesParams{OrganizationID: m.OrganizationID, SummaryID: &m.ID, Now: s.now()}); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

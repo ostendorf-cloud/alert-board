@@ -160,7 +160,7 @@ WHERE organization_id = @organization_id AND id = ANY(@ids::uuid[]) AND task_pen
 
 -- name: TaskCandidates :many
 SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_reason,
-    a.title, s.name, e.started_at, e.sequence,
+    a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
     coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
     coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
         JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id

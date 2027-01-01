@@ -596,7 +596,7 @@ func (q *Queries) ReleaseMessages(ctx context.Context, arg ReleaseMessagesParams
 
 const taskCandidates = `-- name: TaskCandidates :many
 SELECT j.id, j.alert_id, j.episode_id, j.task_pending, j.task_activation, j.fix_reason,
-    a.title, s.name, e.started_at, e.sequence,
+    a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
     coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
     coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
         JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id
@@ -627,6 +627,9 @@ type TaskCandidatesRow struct {
 	TaskActivation *uuid.UUID
 	FixReason      *string
 	Title          string
+	Description    string
+	Labels         json.RawMessage
+	Link           string
 	Name           string
 	StartedAt      time.Time
 	Sequence       int64
@@ -652,6 +655,9 @@ func (q *Queries) TaskCandidates(ctx context.Context, arg TaskCandidatesParams) 
 			&i.TaskActivation,
 			&i.FixReason,
 			&i.Title,
+			&i.Description,
+			&i.Labels,
+			&i.Link,
 			&i.Name,
 			&i.StartedAt,
 			&i.Sequence,

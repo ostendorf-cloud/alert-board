@@ -307,8 +307,14 @@ func (q *Queries) RefuseTask(ctx context.Context, arg RefuseTaskParams) error {
 }
 
 const releaseTicket = `-- name: ReleaseTicket :exec
+WITH retained AS (
+    UPDATE tickets t SET refused=true,updated_at=now()
+    WHERE t.organization_id = $1 AND t.id = $2 AND t.requested_at = $3 AND t.number IS NULL
+        AND EXISTS (SELECT FROM tickets f WHERE f.organization_id=t.organization_id AND f.shared_ticket_id=t.id)
+    RETURNING t.id
+)
 DELETE FROM tickets
-WHERE organization_id = $1 AND id = $2 AND requested_at = $3 AND number IS NULL
+WHERE tickets.organization_id = $1 AND tickets.id = $2 AND tickets.requested_at = $3 AND number IS NULL AND NOT EXISTS (SELECT FROM retained)
 `
 
 type ReleaseTicketParams struct {

@@ -577,7 +577,7 @@ JOIN notifications n ON n.organization_id=t.organization_id AND n.episode_id=t.e
 LEFT JOIN summary_messages sm ON sm.organization_id=n.organization_id AND sm.id=n.summary_message_id
 WHERE t.organization_id = $2 AND t.project_name IS NOT NULL AND root.number IS NOT NULL
     AND (n.state='sent' OR sm.state='sent')
-    AND (t.episode_id=$3::uuid OR root.id=$4::uuid)
+    AND (t.episode_id=$3::uuid OR root.id=$4::uuid OR sm.id=$5::uuid)
 ON CONFLICT DO NOTHING
 `
 
@@ -586,6 +586,7 @@ type QueueTaskReferencesParams struct {
 	OrganizationID uuid.UUID
 	EpisodeID      *uuid.UUID
 	Sender         *uuid.UUID
+	SummaryID      *uuid.UUID
 }
 
 // A confirmation can arrive while a channel is sending. Check after both commits.
@@ -595,6 +596,7 @@ func (q *Queries) QueueTaskReferences(ctx context.Context, arg QueueTaskReferenc
 		arg.OrganizationID,
 		arg.EpisodeID,
 		arg.Sender,
+		arg.SummaryID,
 	)
 	return err
 }

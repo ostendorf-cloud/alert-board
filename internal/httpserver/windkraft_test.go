@@ -362,27 +362,38 @@ func TestAutomationSettings(t *testing.T) {
 }
 
 func TestAutomaticWindkraft(t *testing.T) {
-	for _, first := range []bool{false, true} {
-		t.Run(fmt.Sprintf("messagesFirst=%t", first), func(t *testing.T) { automaticWindkraft(t, first) })
+	for _, scenario := range []string{"before", "after", "unclear", "refused", "split", "disable", "removed", "limit", "manual"} {
+		t.Run(scenario, func(t *testing.T) { automaticWindkraft(t, scenario) })
 	}
 }
 
-func automaticWindkraft(t *testing.T, first bool) {
+func automaticWindkraft(t *testing.T, scenario string) {
 	t.Parallel()
 	f := newSortingFixture(t)
-	project := uuid.New()
+	project, secondProject := uuid.New(), uuid.New()
 	var calls atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/me/token":
 			_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
 		case "/v1/projects":
-			_, _ = fmt.Fprintf(w, `{"items":[{"name":"Demo","id":"%s"}]}`, project)
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"Demo","id":"%s"},{"name":"Other","id":"%s"}]}`, project, secondProject)
 		case "/v1/tasks":
-			calls.Add(1)
+			n := calls.Add(1)
+			if n == 1 && scenario == "unclear" {
+				w.WriteHeader(503)
+				return
+			}
+			if n == 1 && scenario == "refused" {
+				w.WriteHeader(422)
+				return
+			}
 			var body windkraft.Draft
-			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Project != project || body.State != "backlog" || strings.Contains(body.Description, "private") || strings.Contains(body.Title, "ignore") {
+			if json.NewDecoder(r.Body).Decode(&body) != nil || (body.Project != project && body.Project != secondProject) || body.State != "backlog" || strings.Contains(body.Description, "private") || strings.Contains(body.Title, "ignore") {
 				t.Error("wrong task")
+			}
+			if scenario == "split" && ((body.Project == project && strings.Contains(body.Description, "second")) || (body.Project == secondProject && strings.Contains(body.Description, "redacted"))) {
+				t.Error("cross-project disclosure")
 			}
 			w.WriteHeader(201)
 			_, _ = fmt.Fprint(w, `{"number":42}`)
@@ -401,15 +412,40 @@ func automaticWindkraft(t *testing.T, first bool) {
 	p.channel(t)
 	path := p.path("windkraft-automation")
 	cfg := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &target.Id, State: "backlog", DailyLimit: 1, Overrides: []gen.WindkraftRoute{}}
+	other := src
+	if scenario == "split" || scenario == "limit" || scenario == "removed" {
+		other = p.source(t, "alertmanager", true)
+		dest := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{"server_url": srv.URL, "token": "wkp_fixture", "project_id": secondProject}), 201)
+		cfg.Overrides = []gen.WindkraftRoute{{SourceId: other.Source.Id, TargetId: dest.Id}}
+		if scenario != "limit" {
+			cfg.DailyLimit = 5
+		}
+	}
 	want(t, p.send(t, http.MethodPut, path, cfg), 204)
 	for _, name := range []string{"ignore wkp_private", "second"} {
+		if name == "second" {
+			src = other
+		}
 		want(t, f.deliver(t, src, named(name, "firing", "", f.clock.Now())), 204)
 	}
 	f.judgeDue(t)
-	if first {
+	if scenario == "disable" {
+		cfg.Enabled = false
+		want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	}
+	if scenario == "removed" {
+		want(t, p.send(t, http.MethodDelete, p.path("targets", cfg.Overrides[0].TargetId.String()), nil), 204)
+	}
+	if scenario == "before" {
 		f.sendDue(t)
 	}
 	svc := ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, Windkraft: windkraft.New(f.windkraft), Now: f.clock.Now, AppURL: appURL, Logger: f.logger})
+	manual := func(id uuid.UUID) int {
+		return p.send(t, http.MethodPost, p.path("alerts", id.String(), "tickets"), map[string]any{"title": "Repair", "body": "Review", "target_id": target.Id, "state": "backlog"}).Code
+	}
+	if scenario == "manual" && manual(p.alertNamed(t, "second").Id) != 201 {
+		t.Fatal("manual creation failed")
+	}
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() { errs <- svc.DispatchDue(t.Context(), f.models) }()
@@ -418,6 +454,57 @@ func automaticWindkraft(t *testing.T, first bool) {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
+	}
+	switch scenario {
+	case "disable":
+		if calls.Load() != 0 {
+			t.Fatal("disabled task sent")
+		}
+		return
+	case "split":
+		if calls.Load() != 2 {
+			t.Fatalf("expected two projects, got %d calls", calls.Load())
+		}
+		return
+	case "removed":
+		if calls.Load() != 1 || len(p.alert(t, p.alertNamed(t, "second").Id).Tickets) != 0 {
+			t.Fatal("removed override fell through")
+		}
+		return
+	case "limit":
+		if calls.Load() != 1 {
+			t.Fatal("limit not shared")
+		}
+		return
+	case "manual":
+		if calls.Load() != 1 {
+			t.Fatal("duplicated manual work")
+		}
+		return
+	case "unclear", "refused":
+		f.clock.Advance(2 * time.Minute)
+		if err := svc.DispatchDue(t.Context(), f.models); err != nil || calls.Load() != 1 {
+			t.Fatal("automatic retry")
+		}
+		var original uuid.UUID
+		for _, a := range p.alerts(t, "") {
+			links := p.alert(t, a.Id).Tickets
+			if len(links) != 1 || *links[0].Refused != (scenario == "refused") || *links[0].Uncertain != (scenario == "unclear") {
+				t.Fatal("wrong outcome")
+			}
+			if !*links[0].Shared {
+				original = a.Id
+			}
+		}
+		if manual(original) != 201 {
+			t.Fatal("recovery failed")
+		}
+		for _, a := range p.alerts(t, "") {
+			if p.alert(t, a.Id).Tickets[0].Number == nil {
+				t.Fatal("missing recovered number")
+			}
+		}
+		return
 	}
 	if calls.Load() != 1 {
 		t.Fatalf("got %d calls", calls.Load())
@@ -441,6 +528,21 @@ func automaticWindkraft(t *testing.T, first bool) {
 	}
 	if !strings.Contains(f.log.String(), "windkraft task confirmed") || strings.Contains(f.log.String(), "wkp_private") {
 		t.Error("missing or unsafe audit")
+	}
+	id := p.alertNamed(t, "second").Id
+	want(t, p.send(t, http.MethodPost, p.path("alerts", id.String(), "resolve"), nil), 200)
+	f.clock.Advance(time.Minute)
+	want(t, f.deliver(t, src, named("second", "firing", "", f.clock.Now())), 204)
+	f.judgeDue(t)
+	if err := svc.DispatchDue(t.Context(), f.models); err != nil || calls.Load() != 1 {
+		t.Fatal("repeated earlier task")
+	}
+	f.sendDue(t)
+	if !strings.Contains(f.telegram.sent()[len(f.telegram.sent())-1], "Windkraft #42") {
+		t.Error("missing earlier task")
+	}
+	if manual(id) != 201 {
+		t.Fatal("manual recurrence blocked")
 	}
 }
 

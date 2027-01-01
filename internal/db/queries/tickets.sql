@@ -41,8 +41,14 @@ RETURNING id, organization_id, alert_id, episode_id, target_id, repository, numb
 
 -- name: ReleaseTicket :exec
 -- Removes a claim that led to no issue. The claim of a later call stays.
+WITH retained AS (
+    UPDATE tickets t SET refused=true,updated_at=now()
+    WHERE t.organization_id = @organization_id AND t.id = @id AND t.requested_at = @requested_at AND t.number IS NULL
+        AND EXISTS (SELECT FROM tickets f WHERE f.organization_id=t.organization_id AND f.shared_ticket_id=t.id)
+    RETURNING t.id
+)
 DELETE FROM tickets
-WHERE organization_id = @organization_id AND id = @id AND requested_at = @requested_at AND number IS NULL;
+WHERE tickets.organization_id = @organization_id AND tickets.id = @id AND tickets.requested_at = @requested_at AND number IS NULL AND NOT EXISTS (SELECT FROM retained);
 
 -- name: ListTickets :many
 SELECT sqlc.embed(t), g.kind, root.number AS confirmed, root.url AS link, root.refused AS rejected, root.automatic_reserved_at AS reserved FROM tickets t
