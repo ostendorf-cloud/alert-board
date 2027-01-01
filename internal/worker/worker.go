@@ -44,7 +44,7 @@ func every(ctx context.Context, interval time.Duration, do func()) {
 
 // Run works until ctx ends. sorting is nil while it is off. summaryTime is the time of the day in
 // UTC at which the daily summary is sent. monitor is nil while no address outside is set.
-func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *judge.Service, summaryTime time.Duration, monitor *Monitor) {
+func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeats *heartbeat.Service, messages *notify.Service, counters *metrics.Metrics, sorting *judge.Service, summaryTime time.Duration, monitor *Monitor, tasks ...func(context.Context) error) {
 	report := func(what string, err error) error {
 		if err != nil && ctx.Err() == nil {
 			logger.ErrorContext(ctx, what, "error", err)
@@ -79,6 +79,9 @@ func Run(ctx context.Context, logger *slog.Logger, pool *pgxpool.Pool, heartbeat
 		return report("sending messages failed", err)
 	})
 	if sorting != nil {
+		for _, dispatch := range tasks {
+			start("windkraft", sendInterval, func() error { return report("creating automatic tasks failed", dispatch(ctx)) })
+		}
 		start("judging", sendInterval, func() error {
 			return report("judging alerts failed", sorting.JudgeDue(ctx))
 		})

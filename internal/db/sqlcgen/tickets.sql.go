@@ -8,14 +8,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const claimTicket = `-- name: ClaimTicket :one
 INSERT INTO tickets (id, organization_id, alert_id, episode_id, target_id, repository, project_name, requested_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (episode_id, target_id) DO UPDATE
-SET repository = excluded.repository, project_name = excluded.project_name, requested_at = excluded.requested_at, updated_at = now()
-WHERE tickets.number IS NULL AND tickets.requested_at < $9::timestamptz
+SET refused = false, repository = excluded.repository, project_name = excluded.project_name, requested_at = excluded.requested_at, updated_at = now()
+WHERE tickets.number IS NULL AND tickets.shared_ticket_id IS NULL AND (tickets.refused OR tickets.requested_at < $9::timestamptz)
 RETURNING id, organization_id, alert_id, episode_id, target_id, repository, number, url, requested_at, created_at, updated_at, project_name, automatic_reserved_at, shared_ticket_id, refused
 `
 
@@ -211,7 +212,8 @@ func (q *Queries) ListTargets(ctx context.Context, arg ListTargetsParams) ([]Lis
 }
 
 const listTickets = `-- name: ListTickets :many
-SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, t.project_name, t.automatic_reserved_at, t.shared_ticket_id, t.refused, g.kind FROM tickets t
+SELECT t.id, t.organization_id, t.alert_id, t.episode_id, t.target_id, t.repository, t.number, t.url, t.requested_at, t.created_at, t.updated_at, t.project_name, t.automatic_reserved_at, t.shared_ticket_id, t.refused, g.kind, root.number AS confirmed, root.url AS link, root.refused AS rejected, root.automatic_reserved_at AS reserved FROM tickets t
+JOIN tickets root ON root.organization_id=t.organization_id AND root.id=coalesce(t.shared_ticket_id,t.id)
 JOIN targets g ON g.id = t.target_id AND g.organization_id = t.organization_id
 WHERE t.organization_id = $1 AND t.alert_id = $2
 ORDER BY t.requested_at DESC, t.id DESC LIMIT $3
@@ -224,8 +226,12 @@ type ListTicketsParams struct {
 }
 
 type ListTicketsRow struct {
-	Ticket Ticket
-	Kind   string
+	Ticket    Ticket
+	Kind      string
+	Confirmed *int64
+	Link      *string
+	Rejected  bool
+	Reserved  *time.Time
 }
 
 func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]ListTicketsRow, error) {
@@ -254,6 +260,10 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 			&i.Ticket.SharedTicketID,
 			&i.Ticket.Refused,
 			&i.Kind,
+			&i.Confirmed,
+			&i.Link,
+			&i.Rejected,
+			&i.Reserved,
 		); err != nil {
 			return nil, err
 		}
@@ -263,6 +273,37 @@ func (q *Queries) ListTickets(ctx context.Context, arg ListTicketsParams) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const queueLimit = `-- name: QueueLimit :exec
+INSERT INTO windkraft_notices(organization_id,channel_id,kind,utc_day,next_try_at)
+SELECT organization_id,id,'limit',$1,$2 FROM channels
+WHERE channels.organization_id = $3 AND deleted_at IS NULL ON CONFLICT DO NOTHING
+`
+
+type QueueLimitParams struct {
+	UtcDay         pgtype.Date
+	Now            time.Time
+	OrganizationID uuid.UUID
+}
+
+func (q *Queries) QueueLimit(ctx context.Context, arg QueueLimitParams) error {
+	_, err := q.db.Exec(ctx, queueLimit, arg.UtcDay, arg.Now, arg.OrganizationID)
+	return err
+}
+
+const refuseTask = `-- name: RefuseTask :exec
+UPDATE tickets SET refused=true,updated_at=now() WHERE organization_id = $1 AND id = $2 AND number IS NULL
+`
+
+type RefuseTaskParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) RefuseTask(ctx context.Context, arg RefuseTaskParams) error {
+	_, err := q.db.Exec(ctx, refuseTask, arg.OrganizationID, arg.ID)
+	return err
 }
 
 const releaseTicket = `-- name: ReleaseTicket :exec
@@ -295,6 +336,38 @@ type RenameTargetParams struct {
 
 func (q *Queries) RenameTarget(ctx context.Context, arg RenameTargetParams) error {
 	_, err := q.db.Exec(ctx, renameTarget, arg.Repository, arg.OrganizationID, arg.ID)
+	return err
+}
+
+const reserveTask = `-- name: ReserveTask :exec
+INSERT INTO tickets (id,organization_id,alert_id,episode_id,target_id,project_name,requested_at,automatic_reserved_at,shared_ticket_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+`
+
+type ReserveTaskParams struct {
+	ID                  uuid.UUID
+	OrganizationID      uuid.UUID
+	AlertID             uuid.UUID
+	EpisodeID           uuid.UUID
+	TargetID            uuid.UUID
+	ProjectName         *string
+	RequestedAt         time.Time
+	AutomaticReservedAt *time.Time
+	SharedTicketID      *uuid.UUID
+}
+
+func (q *Queries) ReserveTask(ctx context.Context, arg ReserveTaskParams) error {
+	_, err := q.db.Exec(ctx, reserveTask,
+		arg.ID,
+		arg.OrganizationID,
+		arg.AlertID,
+		arg.EpisodeID,
+		arg.TargetID,
+		arg.ProjectName,
+		arg.RequestedAt,
+		arg.AutomaticReservedAt,
+		arg.SharedTicketID,
+	)
 	return err
 }
 

@@ -147,15 +147,16 @@ type Target struct {
 
 // Ticket links an episode to a destination. Number marks confirmation.
 type Ticket struct {
-	ID          uuid.UUID
-	EpisodeID   uuid.UUID
-	TargetID    uuid.UUID
-	Kind        string
-	Repository  *string
-	ProjectName *string
-	Number      *int64
-	URL         *string
-	RequestedAt time.Time
+	Automatic, Shared, Refused bool
+	ID                         uuid.UUID
+	EpisodeID                  uuid.UUID
+	TargetID                   uuid.UUID
+	Kind                       string
+	Repository                 *string
+	ProjectName                *string
+	Number                     *int64
+	URL                        *string
+	RequestedAt                time.Time
 }
 
 // InstallURL is where to install the App, or empty when none is set up.
@@ -356,53 +357,72 @@ type Draft struct {
 // Create creates a ticket for the latest episode of an alert. The work goes on when ctx ends, so
 // that a closed page does not lose the link.
 func (s *Service) Create(ctx context.Context, organizationID, alertID uuid.UUID, d Draft) (Ticket, error) {
-	q := sqlcgen.New(s.o.Pool)
-	target, err := q.GetTarget(ctx, sqlcgen.GetTargetParams{OrganizationID: organizationID, ID: d.TargetID})
-	if db.IsNoRows(err) {
-		return Ticket{}, ErrNotFound
-	}
-	if err != nil {
-		return Ticket{}, fmt.Errorf("find the target: %w", err)
-	}
-	switch {
-	case target.Kind == KindWindkraft:
-		if d.State == nil || (*d.State != "new" && *d.State != "backlog") || utf8.RuneCountInString(d.Title) > 200 {
-			return Ticket{}, ErrInvalid
+	var target sqlcgen.Target
+	var claim sqlcgen.Ticket
+	now := s.o.Now()
+	err := db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockAutomation(ctx, organizationID); err != nil {
+			return err
 		}
-	case d.State != nil:
-		return Ticket{}, ErrInvalid
-	case s.o.GitHub == nil:
-		return Ticket{}, ErrNotFound
-	}
-	episode, err := q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: organizationID, AlertID: alertID})
-	if db.IsNoRows(err) {
-		return Ticket{}, ErrNotFound
-	}
+		var err error
+		target, err = q.GetTarget(ctx, sqlcgen.GetTargetParams{OrganizationID: organizationID, ID: d.TargetID})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find the target: %w", err)
+		}
+		switch {
+		case target.Kind == KindWindkraft:
+			if d.State == nil || (*d.State != "new" && *d.State != "backlog") || utf8.RuneCountInString(d.Title) > 200 {
+				return ErrInvalid
+			}
+		case d.State != nil:
+			return ErrInvalid
+		case s.o.GitHub == nil:
+			return ErrNotFound
+		}
+		episode, err := q.LatestEpisode(ctx, sqlcgen.LatestEpisodeParams{OrganizationID: organizationID, AlertID: alertID})
+		if db.IsNoRows(err) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find the episode: %w", err)
+		}
+
+		claim, err = q.ClaimTicket(ctx, sqlcgen.ClaimTicketParams{
+			ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, AlertID: alertID, EpisodeID: episode.ID,
+			TargetID: target.ID, Repository: target.Repository, ProjectName: target.ProjectName, RequestedAt: now, RetryBefore: now.Add(-retryAfter),
+		})
+		if db.IsNoRows(err) {
+			return ErrExists
+		}
+		if err != nil {
+			return fmt.Errorf("claim the ticket: %w", err)
+		}
+
+		return nil
+	})
 	if err != nil {
-		return Ticket{}, fmt.Errorf("find the episode: %w", err)
+		return Ticket{}, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	now := s.o.Now()
-	claim, err := q.ClaimTicket(ctx, sqlcgen.ClaimTicketParams{
-		ID: uuid.Must(uuid.NewV7()), OrganizationID: organizationID, AlertID: alertID, EpisodeID: episode.ID,
-		TargetID: target.ID, Repository: target.Repository, ProjectName: target.ProjectName, RequestedAt: now, RetryBefore: now.Add(-retryAfter),
-	})
-	if db.IsNoRows(err) {
-		return Ticket{}, ErrExists
-	}
-	if err != nil {
-		return Ticket{}, fmt.Errorf("claim the ticket: %w", err)
-	}
-
 	result, err := s.send(ctx, target, d)
 
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
-	q = sqlcgen.New(s.o.Pool)
+	q := sqlcgen.New(s.o.Pool)
 	if err != nil {
 		s.log(ctx, target.ID, err)
 		failed := failure(err)
 		if failed.Code == "unclear" || failed.Code == "windkraft_unclear" {
+			s.publish(ctx, organizationID)
+			return Ticket{}, &failed
+		}
+		if claim.AutomaticReservedAt != nil {
+			if err := q.RefuseTask(ctx, sqlcgen.RefuseTaskParams{OrganizationID: organizationID, ID: claim.ID}); err != nil {
+				return Ticket{}, err
+			}
 			s.publish(ctx, organizationID)
 			return Ticket{}, &failed
 		}
@@ -503,7 +523,7 @@ func (s *Service) publish(ctx context.Context, organizationID uuid.UUID) {
 
 func ticketOf(t sqlcgen.Ticket, kind string) Ticket {
 	return Ticket{
-		ID: t.ID, EpisodeID: t.EpisodeID, TargetID: t.TargetID, Kind: kind, Repository: t.Repository, ProjectName: t.ProjectName,
+		Automatic: t.AutomaticReservedAt != nil, Shared: t.SharedTicketID != nil, Refused: t.Refused, ID: t.ID, EpisodeID: t.EpisodeID, TargetID: t.TargetID, Kind: kind, Repository: t.Repository, ProjectName: t.ProjectName,
 		Number: t.Number, URL: t.Url, RequestedAt: t.RequestedAt,
 	}
 }
@@ -516,6 +536,7 @@ func (s *Service) ForAlert(ctx context.Context, organizationID, alertID uuid.UUI
 	}
 	out := make([]Ticket, len(rows))
 	for i, r := range rows {
+		r.Ticket.Number, r.Ticket.Url, r.Ticket.Refused, r.Ticket.AutomaticReservedAt = r.Confirmed, r.Link, r.Rejected, r.Reserved
 		out[i] = ticketOf(r.Ticket, r.Kind)
 	}
 	return out, nil

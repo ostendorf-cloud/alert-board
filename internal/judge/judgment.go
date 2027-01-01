@@ -38,6 +38,7 @@ const (
 
 // Verdict is what a judge says about an alert.
 type Verdict struct {
+	contextIDs     []uuid.UUID
 	Fixable        *bool
 	FixReason      *string
 	Relevant       bool

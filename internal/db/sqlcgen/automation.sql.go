@@ -37,6 +37,29 @@ func (q *Queries) CountReservations(ctx context.Context, arg CountReservationsPa
 	return count, err
 }
 
+const currentBudget = `-- name: CurrentBudget :one
+SELECT coalesce((SELECT tokens FROM ai_subject_totals WHERE subject_id = $1 AND source = $2
+    AND day = (now() AT TIME ZONE 'UTC')::date),0)::bigint AS used,
+    coalesce((SELECT tokens FROM ai_operator_totals WHERE day = (now() AT TIME ZONE 'UTC')::date),0)::bigint AS total
+`
+
+type CurrentBudgetParams struct {
+	SubjectID string
+	Source    string
+}
+
+type CurrentBudgetRow struct {
+	Used  int64
+	Total int64
+}
+
+func (q *Queries) CurrentBudget(ctx context.Context, arg CurrentBudgetParams) (CurrentBudgetRow, error) {
+	row := q.db.QueryRow(ctx, currentBudget, arg.SubjectID, arg.Source)
+	var i CurrentBudgetRow
+	err := row.Scan(&i.Used, &i.Total)
+	return i, err
+}
+
 const lockAutomation = `-- name: LockAutomation :one
 
 SELECT task_enabled, task_state, task_limit, default_target_id FROM organizations WHERE id = $1 FOR NO KEY UPDATE

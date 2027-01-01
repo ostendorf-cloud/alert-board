@@ -242,7 +242,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() { signIn.Run(background, accountInterval) })
 	jobs.Go(func() {
-		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime, monitor)
+		worker.Run(background, logger, pool, heartbeats, messages, counters, sorting, service.SummaryTime, monitor, func(ctx context.Context) error { return tickets.DispatchDue(ctx, models) })
 	})
 	// The jobs end before the pool closes.
 	defer jobs.Wait()

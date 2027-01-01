@@ -170,6 +170,7 @@ func (s *Service) judge(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow)
 		if v, err := parse(resp.Answer, ids); err != nil {
 			result = ResultInvalid
 		} else {
+			v.contextIDs = ids
 			verdict = &v
 		}
 	}
@@ -225,7 +226,7 @@ func (s *Service) apply(ctx context.Context, c sqlcgen.ClaimJudgmentRequestsRow,
 			err := store(ctx, q, sqlcgen.UpsertJudgmentParams{
 				OrganizationID: c.OrganizationID, AlertID: c.AlertID, EpisodeID: c.EpisodeID, Model: model, Revision: c.Revision,
 				Relevant: v.Relevant, NeedsPerson: v.NeedsPerson, AutoResolvable: v.AutoResolvable, Flapping: v.Flapping,
-				Fixable: v.Fixable, FixReason: v.FixReason, Reason: v.Reason, JudgedAt: now,
+				TaskContext: v.contextIDs, TaskActivation: c.ActivationID, Fixable: v.Fixable, FixReason: v.FixReason, Reason: v.Reason, JudgedAt: now,
 			}, v.Related)
 			if err != nil {
 				return err

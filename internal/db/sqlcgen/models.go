@@ -139,6 +139,18 @@ type AccountsGoTotpEnrollment struct {
 	UpdatedAt        time.Time
 }
 
+type AiOperatorTotal struct {
+	Day    pgtype.Date
+	Tokens *int64
+}
+
+type AiSubjectTotal struct {
+	SubjectID string
+	Source    string
+	Day       pgtype.Date
+	Tokens    *int64
+}
+
 type AiUsage struct {
 	OrganizationID uuid.UUID
 	Day            pgtype.Date

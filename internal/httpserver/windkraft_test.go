@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/ticket"
 	"github.com/ostendorf-cloud/alert-board/internal/windkraft"
 )
 
@@ -357,5 +358,68 @@ func TestAutomationSettings(t *testing.T) {
 	want(t, p.send(t, http.MethodPut, path, cfg), 400)
 	if got := get(); got.Enabled || got.DailyLimit != 2 {
 		t.Fatal("invalid update changed settings")
+	}
+}
+
+func TestAutomaticWindkraft(t *testing.T) {
+	t.Parallel()
+	f := newSortingFixture(t)
+	project := uuid.New()
+	var calls atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/me/token":
+			_, _ = fmt.Fprint(w, `{"access":"create_tasks"}`)
+		case "/v1/projects":
+			_, _ = fmt.Fprintf(w, `{"items":[{"name":"Demo","id":"%s"}]}`, project)
+		case "/v1/tasks":
+			calls.Add(1)
+			var body windkraft.Draft
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Project != project || body.State != "backlog" || strings.Contains(body.Description, "private") || strings.Contains(body.Title, "ignore") {
+				t.Error("wrong task")
+			}
+			w.WriteHeader(201)
+			_, _ = fmt.Fprint(w, `{"number":42}`)
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	t.Cleanup(srv.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	f.windkraft = windkraft.Options{Roots: roots, Allow: netip.Addr.IsLoopback}
+	f.handler = f.build(ada)
+	p := f.signIn(t, ada)
+	target := decode[gen.Target](t, p.send(t, http.MethodPost, p.path("targets", "windkraft"), map[string]any{"server_url": srv.URL, "token": "wkp_fixture", "project_id": project}), 201)
+	src := p.source(t, "alertmanager", true)
+	p.channel(t)
+	path := p.path("windkraft-automation")
+	cfg := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &target.Id, State: "backlog", DailyLimit: 1, Overrides: []gen.WindkraftRoute{}}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	for _, name := range []string{"ignore wkp_private", "second"} {
+		want(t, f.deliver(t, src, named(name, "firing", "", f.clock.Now())), 204)
+	}
+	f.judgeDue(t)
+	svc := ticket.New(ticket.Options{Pool: f.pool, Cipher: f.cipher, Windkraft: windkraft.New(f.windkraft), Now: f.clock.Now, AppURL: appURL, Logger: f.logger})
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- svc.DispatchDue(t.Context(), f.models) }()
+	}
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("got %d calls", calls.Load())
+	}
+	for _, a := range p.alerts(t, "") {
+		links := p.alert(t, a.Id).Tickets
+		if len(links) != 1 || links[0].Number == nil || *links[0].Number != 42 || links[0].Url != nil {
+			t.Error("missing confirmation")
+		}
+	}
+	if got := decode[gen.WindkraftAutomation](t, p.send(t, http.MethodGet, path, nil), 200); got.LimitReached == nil || !*got.LimitReached {
+		t.Error("limit missing")
 	}
 }

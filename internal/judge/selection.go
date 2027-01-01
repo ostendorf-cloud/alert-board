@@ -186,3 +186,27 @@ func (m Models) SetLanguage(ctx context.Context, org uuid.UUID, language string)
 		return nil
 	})
 }
+
+// TaskActivation checks the current recipient and accounting without making another model call.
+func (l LockedModel) TaskActivation(ctx context.Context, org uuid.UUID) (uuid.UUID, error) {
+	v, err := forSorting(l.selection(ctx, org))
+	if err != nil || v.Activation == uuid.Nil {
+		return uuid.Nil, err
+	}
+	usage, err := sqlcgen.New(l.models.Pool).CurrentBudget(ctx, sqlcgen.CurrentBudgetParams{SubjectID: l.subject, Source: string(v.Choice.Source)})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	a := l.models.Admission
+	limit := a.OwnLimit
+	if v.Choice.Source != ai.Own {
+		limit = a.OperatorLimit
+		if a.InstallationLimit != nil && usage.Total >= *a.InstallationLimit {
+			return uuid.Nil, nil
+		}
+	}
+	if limit != nil && usage.Used >= *limit {
+		return uuid.Nil, nil
+	}
+	return v.Activation, nil
+}
