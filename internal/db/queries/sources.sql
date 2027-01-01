@@ -61,5 +61,5 @@ UPDATE sources SET override_target_id = NULL, route_blocked = false, updated_at 
 WHERE organization_id = @organization_id AND override_target_id IS NOT NULL AND deleted_at IS NULL;
 
 -- name: AssignRoute :execrows
-UPDATE sources SET override_target_id = @override_target_id, updated_at = now()
+UPDATE sources SET override_target_id = @override_target_id, route_blocked = @route_blocked, updated_at = now()
 WHERE organization_id = @organization_id AND id = @id AND deleted_at IS NULL;

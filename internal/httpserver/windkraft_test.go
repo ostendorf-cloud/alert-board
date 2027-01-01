@@ -661,6 +661,95 @@ func judgment(relevant, fixable bool) string {
 	return fmt.Sprintf(`{"relevant":%t,"needs_person":true,"auto_resolvable":false,"fixable":%t,"fix_reason":"Wrong port.","flapping":false,"reason":"Check.","related":"[]"}`, relevant, fixable)
 }
 
+func TestAutomationRefusesRoutes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	add := func(p *person) uuid.UUID {
+		// No fake project is needed to check the settings.
+		id := uuid.New()
+		if _, err := f.pool.Exec(t.Context(), "INSERT INTO targets (id,organization_id,kind,server_url,project_id,project_name,token,key_id) VALUES ($1,$2,'windkraft','https://windkraft.example',$3,'Demo','x','k')", id, p.org, uuid.New()); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	own, foreign := add(p), add(other)
+	repository := uuid.New()
+	if _, err := f.pool.Exec(t.Context(), "INSERT INTO targets (id,organization_id,kind,repository,repository_id,installation_id) VALUES ($1,$2,'github','example/shop',1,1)", repository, p.org); err != nil {
+		t.Fatal(err)
+	}
+	source, foreignSource := p.source(t, "alertmanager", true).Source.Id, other.source(t, "alertmanager", true).Source.Id
+	path := p.path("windkraft-automation")
+	valid := gen.WindkraftAutomation{Enabled: true, DefaultTargetId: &own, State: "new", DailyLimit: 3, Overrides: []gen.WindkraftRoute{{SourceId: source, TargetId: own}}}
+	want(t, p.send(t, http.MethodPut, path, valid), 204)
+	before := p.send(t, http.MethodGet, path, nil).Body.String()
+	for name, change := range map[string]func(*gen.WindkraftAutomation){
+		"duplicate source":             func(c *gen.WindkraftAutomation) { c.Overrides = append(c.Overrides, c.Overrides[0]) },
+		"source of another":            func(c *gen.WindkraftAutomation) { c.Overrides[0].SourceId = foreignSource },
+		"target of another":            func(c *gen.WindkraftAutomation) { c.Overrides[0].TargetId = foreign },
+		"repository":                   func(c *gen.WindkraftAutomation) { c.Overrides[0].TargetId = repository },
+		"default of another":           func(c *gen.WindkraftAutomation) { c.DefaultTargetId = &foreign },
+		"repository as default":        func(c *gen.WindkraftAutomation) { c.DefaultTargetId = &repository },
+		"blocked without a removal":    func(c *gen.WindkraftAutomation) { c.Enabled = false; c.Overrides[0].Blocked = new(true) },
+		"no positive limit":            func(c *gen.WindkraftAutomation) { c.DailyLimit = 0 },
+		"unknown state":                func(c *gen.WindkraftAutomation) { c.State = "done" },
+		"no default while switched on": func(c *gen.WindkraftAutomation) { c.DefaultTargetId = nil },
+	} {
+		cfg := valid
+		cfg.DailyLimit = 9
+		cfg.Overrides = []gen.WindkraftRoute{valid.Overrides[0]}
+		change(&cfg)
+		rec := p.send(t, http.MethodPut, path, cfg)
+		if rec.Code != 400 {
+			t.Errorf("%s: status %d", name, rec.Code)
+		}
+		if got := p.send(t, http.MethodGet, path, nil).Body.String(); got != before {
+			t.Errorf("%s changed the settings to %s", name, got)
+		}
+	}
+}
+
+func TestAutomationSwitchesOffWithBlockedRoutes(t *testing.T) {
+	t.Parallel()
+	a := newAutomation(t, func(http.ResponseWriter, windkraft.Draft) { t.Error("unexpected task") })
+	p, path := a.p, a.p.path("windkraft-automation")
+	removed := a.target.Id
+	a.project = uuid.New()
+	_, second, _ := a.enable(t, p)
+	cfg := a.settings
+	cfg.DefaultTargetId = &second.Id
+	cfg.Overrides = []gen.WindkraftRoute{{SourceId: a.src.Source.Id, TargetId: removed}}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	want(t, p.send(t, http.MethodDelete, p.path("targets", removed.String()), nil), 204)
+
+	get := func() gen.WindkraftAutomation {
+		return decode[gen.WindkraftAutomation](t, p.send(t, http.MethodGet, path, nil), 200)
+	}
+	blocked := func(c gen.WindkraftAutomation) bool {
+		return len(c.Overrides) == 1 && c.Overrides[0].TargetId == removed && c.Overrides[0].Blocked != nil && *c.Overrides[0].Blocked
+	}
+	cfg = get()
+	if !cfg.Enabled || !blocked(cfg) {
+		t.Fatalf("settings = %+v", cfg)
+	}
+	cfg.LimitReached = nil
+	want(t, p.send(t, http.MethodPut, path, cfg), 400)
+	cfg.Enabled = false
+	cfg.Overrides[0].TargetId = second.Id
+	want(t, p.send(t, http.MethodPut, path, cfg), 400)
+	cfg.Overrides[0].TargetId = removed
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	if got := get(); got.Enabled || !blocked(got) {
+		t.Fatalf("settings = %+v", got)
+	}
+	cfg.Enabled = true
+	cfg.Overrides = []gen.WindkraftRoute{{SourceId: a.src.Source.Id, TargetId: second.Id}}
+	want(t, p.send(t, http.MethodPut, path, cfg), 204)
+	if got := get(); !got.Enabled || *got.Overrides[0].Blocked {
+		t.Fatalf("settings = %+v", got)
+	}
+}
+
 func TestAutomaticTaskNamesTheFailure(t *testing.T) {
 	t.Parallel()
 	var body atomic.Value

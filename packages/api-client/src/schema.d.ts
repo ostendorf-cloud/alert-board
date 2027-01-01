@@ -2721,8 +2721,11 @@ export interface components {
              * @example 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e
              */
             target_id: string;
-            /** @example false */
-            readonly blocked?: boolean;
+            /**
+             * @description The project was removed. Send true with the same project to keep the source blocked while automatic tasks are off.
+             * @example false
+             */
+            blocked?: boolean;
         };
         /** @description The link from an episode of an alert to what was created in a target. */
         Ticket: {

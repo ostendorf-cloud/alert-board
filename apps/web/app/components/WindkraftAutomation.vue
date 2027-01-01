@@ -34,7 +34,7 @@ async function submit() {
     await save({
       ...draft.value,
       limit_reached: undefined,
-      overrides: draft.value.overrides.map((r) => ({ source_id: r.source_id, target_id: r.target_id })),
+      overrides: routesToSave(draft.value.overrides),
     })
     dirty.value = false
     notify.success(t('automation.saved'))
@@ -109,12 +109,9 @@ async function submit() {
             required
         /></UiField>
       </template>
-      <UiButton
-        class="self-start"
-        type="submit"
-        :disabled="busy || blocked || (draft.enabled && !draft.default_target_id)"
-        >{{ t('automation.save') }}</UiButton
-      >
+      <UiButton class="self-start" type="submit" :disabled="busy || !automationReady(draft)">{{
+        t('automation.save')
+      }}</UiButton>
     </form>
   </section>
 </template>

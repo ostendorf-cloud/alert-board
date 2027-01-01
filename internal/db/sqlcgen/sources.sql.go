@@ -11,18 +11,24 @@ import (
 )
 
 const assignRoute = `-- name: AssignRoute :execrows
-UPDATE sources SET override_target_id = $1, updated_at = now()
-WHERE organization_id = $2 AND id = $3 AND deleted_at IS NULL
+UPDATE sources SET override_target_id = $1, route_blocked = $2, updated_at = now()
+WHERE organization_id = $3 AND id = $4 AND deleted_at IS NULL
 `
 
 type AssignRouteParams struct {
 	OverrideTargetID *uuid.UUID
+	RouteBlocked     bool
 	OrganizationID   uuid.UUID
 	ID               uuid.UUID
 }
 
 func (q *Queries) AssignRoute(ctx context.Context, arg AssignRouteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, assignRoute, arg.OverrideTargetID, arg.OrganizationID, arg.ID)
+	result, err := q.db.Exec(ctx, assignRoute,
+		arg.OverrideTargetID,
+		arg.RouteBlocked,
+		arg.OrganizationID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

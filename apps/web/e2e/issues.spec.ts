@@ -188,6 +188,27 @@ test('saves an exception and restores default routing', async ({ page }) => {
   }
 })
 
+test('switches automation off while a removed project blocks a source', async ({ page }) => {
+  const blocked = { source_id: 'a', target_id: 'b', blocked: true }
+  let saved: unknown
+  await page.route('**/windkraft-automation', (route) => {
+    if (route.request().method() === 'PUT') {
+      saved = route.request().postDataJSON()
+      return route.fulfill({ status: 204 })
+    }
+    return route.fulfill({
+      json: { enabled: true, default_target_id: 'c', state: 'new', daily_limit: 5, overrides: [blocked] },
+    })
+  })
+  await page.goto('/en-US/issues')
+  const save = page.getByRole('button', { name: 'Save task settings' })
+  await expect(save).toBeDisabled()
+  await page.getByRole('switch', { name: 'Create windkraft tasks automatically' }).click()
+  await save.click()
+  await expect(page.getByText('Task settings saved.').first()).toBeVisible()
+  expect(saved).toMatchObject({ enabled: false, overrides: [blocked] })
+})
+
 test('members do not load automation settings', async ({ page }) => {
   let requested = false
   await page.route('**/v1/me', async (route) => {

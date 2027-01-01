@@ -1889,7 +1889,9 @@ type WindkraftProjects struct {
 
 // WindkraftRoute defines model for WindkraftRoute.
 type WindkraftRoute struct {
-	// Blocked Example: false
+	// Blocked The project was removed. Send true with the same project to keep the source blocked while automatic tasks are off.
+	//
+	// Example: false
 	Blocked *bool `json:"blocked,omitempty"`
 
 	// SourceId Example: 0199f3a2-7c10-7b3e-9d52-3f6a1c2b4d5e

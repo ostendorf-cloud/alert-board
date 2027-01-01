@@ -61,19 +61,35 @@ func (a *api) PutWindkraftAutomation(ctx context.Context, r gen.PutWindkraftAuto
 				return err
 			}
 		}
+		routes, err := q.ListRoutes(ctx, org)
+		if err != nil {
+			return err
+		}
+		blocked := map[uuid.UUID]uuid.UUID{}
+		for _, route := range routes {
+			if route.RouteBlocked {
+				blocked[route.ID] = *route.OverrideTargetID
+			}
+		}
 		if err := q.ResetRoutes(ctx, org); err != nil {
 			return err
 		}
 		seen := map[uuid.UUID]bool{}
 		for _, route := range b.Overrides {
-			if seen[route.SourceId] || route.Blocked != nil && *route.Blocked {
+			if seen[route.SourceId] {
 				return ticket.ErrInvalid
 			}
 			seen[route.SourceId] = true
-			if err := check(route.TargetId); err != nil {
+			// Switching off must work while the project of a source is gone.
+			keep := route.Blocked != nil && *route.Blocked
+			if keep {
+				if target, ok := blocked[route.SourceId]; b.Enabled || !ok || target != route.TargetId {
+					return ticket.ErrInvalid
+				}
+			} else if err := check(route.TargetId); err != nil {
 				return err
 			}
-			n, err := q.AssignRoute(ctx, sqlcgen.AssignRouteParams{OrganizationID: org, ID: route.SourceId, OverrideTargetID: &route.TargetId})
+			n, err := q.AssignRoute(ctx, sqlcgen.AssignRouteParams{OrganizationID: org, ID: route.SourceId, OverrideTargetID: &route.TargetId, RouteBlocked: keep})
 			if err != nil {
 				return err
 			}
