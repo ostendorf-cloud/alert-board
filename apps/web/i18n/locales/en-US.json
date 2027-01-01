@@ -115,7 +115,7 @@
     },
     "attentionCount": "Needs a person ({count})",
     "search": "Title, device or label",
-    "total": "{count} open alerts · {attention} causes need a person",
+    "total": "Open alerts: {count} · Needs a person: {attention}",
     "members": "{count} alerts",
     "auto": "May resolve automatically",
     "flapping": "Flapping",

@@ -115,7 +115,7 @@
     },
     "attentionCount": "Eingreifen nötig ({count})",
     "search": "Titel, Gerät oder Label",
-    "total": "{count} offene Alerts · Eingreifen bei {attention} Ursachen nötig",
+    "total": "Offene Alerts: {count} · Eingreifen nötig: {attention}",
     "members": "{count} Alerts",
     "auto": "Automatisch lösbar",
     "flapping": "Kommt und geht",
