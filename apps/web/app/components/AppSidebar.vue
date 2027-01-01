@@ -104,6 +104,8 @@ function active(path: string): boolean {
           accountTo: localePath('/account'),
           settingsTo: localePath('/settings'),
           label: t('accounts.page.title'),
+          accountDescription: t('userMenu.accountHint'),
+          settingsDescription: t('userMenu.settingsHint'),
         }"
         :labels="{
           menu: t('userMenu.label'),

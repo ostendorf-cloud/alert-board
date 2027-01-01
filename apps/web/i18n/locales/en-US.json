@@ -18,6 +18,8 @@
   },
   "userMenu": {
     "label": "Open your menu",
+    "accountHint": "Profile, sign-in, devices, data",
+    "settingsHint": "Notifications, API tokens, AI",
     "signOut": "Sign out"
   },
   "preferences": {

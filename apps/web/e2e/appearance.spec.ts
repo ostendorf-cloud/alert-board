@@ -24,6 +24,9 @@ test('Your account keeps the selected language across reloads', async ({ context
   await signIn(context)
   await page.goto('/en-US/settings?tab=tokens')
   await page.getByRole('button', { name: /Alex Example/ }).press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Settings' })).toHaveAccessibleDescription(
+    'Notifications, API tokens, AI',
+  )
   await page.getByRole('menuitem', { name: 'Your account' }).press('Enter')
   await page.getByRole('button', { name: /English/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()

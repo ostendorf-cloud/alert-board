@@ -18,6 +18,8 @@
   },
   "userMenu": {
     "label": "Benutzermenü öffnen",
+    "accountHint": "Profil, Anmeldung, Geräte, Daten",
+    "settingsHint": "Benachrichtigungen, API-Tokens, KI",
     "signOut": "Abmelden"
   },
   "preferences": {
