@@ -226,8 +226,9 @@ func (s *Service) reserve(ctx context.Context, q *sqlcgen.Queries, org uuid.UUID
 
 func (s *Service) dispatch(ctx context.Context, d dispatch) error {
 	org := d.target.OrganizationID
+	draft := d.draft(s.o.AppURL)
 	call, cancel := context.WithTimeout(ctx, createTimeout)
-	result, err := s.sendTask(call, d.target, d.draft(s.o.AppURL))
+	result, err := s.sendTask(call, d.target, draft)
 	cancel()
 	ctx, cancel = context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
@@ -258,9 +259,32 @@ func safeTaskURL(value string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && !strings.ContainsAny(value, "\\<> \r\n") && len(secretSpans(u.Path)) == 0
 }
 
-func quoted(value string, known []string) string {
+func quoted(value string, known knownSecrets) string {
 	r := []rune(redact(value, known))
 	return "> " + punctuation.ReplaceAllString(string(r[:min(len(r), 300)]), `\$0`)
+}
+
+// These limits bound the work for one group, because all organizations wait for it. The sender of an
+// alert decides how many secret values it holds.
+const (
+	maxDescribed = 50
+	maxSecrets   = 2000
+)
+
+// secrets returns the secret values of all alerts of the group. It returns false when there are too
+// many to look for.
+func (d dispatch) secrets() (knownSecrets, bool) {
+	if len(d.members) > maxDescribed {
+		return nil, false
+	}
+	known := knownSecrets{}
+	for _, m := range d.members {
+		known.collect(m)
+		if len(known) > maxSecrets {
+			return nil, false
+		}
+	}
+	return known, true
 }
 
 func (d dispatch) draft(base string) Draft {
@@ -269,19 +293,22 @@ func (d dispatch) draft(base string) Draft {
 	u, err := url.Parse(base)
 	safe := err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Path == "" || u.Path == "/")
 	// An alert or the model can repeat a secret of another alert of the group.
-	var known []string
-	for _, m := range d.members {
-		known = append(known, secretsOf(m)...)
+	known, described := d.secrets()
+	if !described {
+		b.WriteString("\nThis group is too large to remove credentials safely. Titles, sources and explanations are left out. Open the alerts to read them.\n")
 	}
 	for _, m := range d.members {
 		var part strings.Builder
-		fmt.Fprintf(&part, "\nFailure and source\n%s\n%s\n\nStarted %s. Recurrences: %d.\n", quoted(m.Title, known), quoted(m.Name, known), m.StartedAt.UTC().Format(time.RFC3339), m.Sequence-1)
+		if described {
+			fmt.Fprintf(&part, "\nFailure and source\n%s\n%s\n", quoted(m.Title, known), quoted(m.Name, known))
+		}
+		fmt.Fprintf(&part, "\nStarted %s. Recurrences: %d.\n", m.StartedAt.UTC().Format(time.RFC3339), m.Sequence-1)
 		if safe {
 			fmt.Fprintf(&part, "%s/en-US/alerts/%s\n", strings.TrimSuffix(base, "/"), m.AlertID)
 		}
 		part.WriteString("Model guess: a code or configuration change could fix this.\n")
 		// A judgment that saw other alerts can describe data of another project.
-		if m.ContextSize == 0 && m.FixReason != nil {
+		if described && m.ContextSize == 0 && m.FixReason != nil {
 			part.WriteString(quoted(*m.FixReason, known) + "\n")
 		}
 		if b.Len()+part.Len() > 60000 {

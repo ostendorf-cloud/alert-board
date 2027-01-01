@@ -3,6 +3,8 @@
 package ticket
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -32,6 +34,8 @@ func TestTaskData(t *testing.T) {
 	}
 }
 
+const hexValue = "9f86d081884c7d659a2feaa0c55ad015"
+
 func TestTaskDataCredentials(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ title, secret, kept string }{
@@ -57,6 +61,19 @@ func TestTaskDataCredentials(t *testing.T) {
 		"private key":      {"key -----BEGIN " + "PRIVATE KEY----- MIIhunter2", "hunter2", "key"},
 		"generated value":  {"value q7Zk2Lx9Vb4Nc8Rt1Wm6 refused", "q7Zk2", "refused"},
 		"signed address":   {"GET https://files.example/a?X-Amz-Date=20270101&key=hunter2 failed", "hunter2", "failed"},
+		"token in a path":  {"GET /hooks/" + hexValue + " failed", hexValue, "failed"},
+		"token in a URL":   {"https://h.example/reset/" + hexValue + "/confirm is down", hexValue, `/confirm is down`},
+		"token and prefix": {"GET /hooks/build-" + hexValue + " failed", hexValue, "failed"},
+		"mixed path token": {"GET /notifications/deliveries/q7Zk2Lx9Vb_4Nc8Rt1Wm6 failed", "q7Zk2", "failed"},
+		"curl":             {"curl -u app:hunter2 https://h.example failed", "hunter2", "failed"},
+		"curl flags":       {"curl -sSu 'app:hunter2 horse' https://h.example failed", "horse", "failed"},
+		"curl long flag":   {"curl --user=app:hunter2 https://h.example failed", "hunter2", "failed"},
+		"basic alone":      {"sent Basic YXBwOnNlY3JldA== and got 401", "YXBwOnNlY3JldA", "and got 401"},
+		"basic unpadded":   {"sent basic YXBwOnBhc3Nlcw and got 401", "YXBwOnBhc3Nlcw", "and got 401"},
+		"PGPASS":           {"run PGPASS=hunter2 psql failed", "hunter2", "psql failed"},
+		"mysql":            {"mysql -u app -phunter2 shop failed", "hunter2", "shop failed"},
+		"mysqldump":        {"mysqldump -h db -p'hunter2 horse' shop failed", "horse", "shop failed"},
+		"sshpass":          {"sshpass -p hunter2 ssh db failed", "hunter2", "ssh db failed"},
 		"hidden character": {"login failed pass\u200bword=hunter2", "hunter2", "login failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -88,12 +105,78 @@ func TestTaskDataEcho(t *testing.T) {
 	}
 }
 
+// fullGroup has alerts with as many labels as the intake allows, and each alert repeats a secret of
+// the last one.
+func fullGroup(t *testing.T, alerts, labels int) dispatch {
+	t.Helper()
+	d := dispatch{}
+	for i := range alerts {
+		values := map[string]string{}
+		for n := range labels {
+			values[fmt.Sprintf("secret_%d", n)] = fmt.Sprintf("Value-%d-%d-%s", i, n, strings.Repeat("x", 40))
+		}
+		data, err := json.Marshal(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		echo := fmt.Sprintf("value-%d-0-%s", alerts-1, strings.Repeat("X", 40))
+		d.members = append(d.members, candidate{AlertID: uuid.New(), Title: "Disk " + echo, Name: "Cluster", Labels: data, FixReason: new("Replace " + echo)})
+	}
+	return d
+}
+
+func TestTaskDataLargeGroup(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		alerts, labels int
+		described      bool
+	}{
+		"within the limits": {30, 64, true},
+		"too many secrets":  {40, 64, false},
+		"too many alerts":   {160, 0, false},
+		"both":              {160, 64, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := fullGroup(t, tc.alerts, tc.labels)
+			body := d.draft("https://board.example").Body
+			if strings.Contains(strings.ToLower(body), "xxx") {
+				t.Error("disclosed a secret of another alert")
+			}
+			for _, text := range []string{"> Disk", "> Cluster", "> Replace"} {
+				if strings.Contains(body, text) != tc.described {
+					t.Errorf("%q in the body is %t, want %t", text, !tc.described, tc.described)
+				}
+			}
+			if strings.Contains(body, "left out") == tc.described {
+				t.Error("wrong note about the left out text")
+			}
+			for _, m := range d.members {
+				if !strings.Contains(body, "/en-US/alerts/"+m.AlertID.String()) {
+					t.Fatal("lost the link to an alert")
+				}
+			}
+		})
+	}
+}
+
+func TestTaskDataFoldsCase(t *testing.T) {
+	t.Parallel()
+	// The Kelvin sign is longer than the letter it equals.
+	m := candidate{AlertID: uuid.New(), Title: "É \u212aey-value-É stays away", Labels: []byte(`{"secret":"key-value-é"}`)}
+	if body := (dispatch{members: []candidate{m}}).draft("").Body; !strings.Contains(body, `> É \[redacted\] stays away`) {
+		t.Errorf("wrong part redacted: %s", body)
+	}
+}
+
 func TestTaskDataKeepsNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
 		"KubePersistentVolumeFillingUp", "KubernetesJobFailedV2Exporter", "KubeHpaV2MaxReplicas", "alert-board-7d9f8b6c5d-x2x4z", "http_5xx_p99_5m_rate_1h_avg",
 		"disk-pressure on node-12", "task-runner-abcdefgh", "compass=north", "author: example", "Bearer token missing", "Token refresh failed",
 		"registry.example/shop:1.25", "nginx:1.25@sha256:45b23dee08af", "0192f0a0-0000-7000-8000-000000000910", "https://runbooks.example/KubePodCrashLooping",
+		"https://runbooks.example/runbooks/kubernetes/kube-hpa-v2-max-replicas", "GET /tasks/0192f0a0-0000-7000-8000-000000000910 failed",
+		"shop/alert-board-7d9f8b6c5d-x2x4z", "Basic connectivity check failed", "basic authentication missing", "sudo -u postgres psql", "mysql -p shop failed",
 	} {
 		if got := redact(name, nil); got != name {
 			t.Errorf("redact(%q) = %q", name, got)
