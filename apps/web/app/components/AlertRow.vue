@@ -12,6 +12,10 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
+const position = useBoardPosition()
+function rememberBoard(id: string) {
+  position.value = { id, top: window.scrollY }
+}
 const { dateTime, relative } = useFormat()
 
 const since = computed(() => (props.alert.state === 'open' ? props.alert.started_at : props.alert.ended_at))
@@ -20,7 +24,7 @@ const acknowledged = computed(() => props.members.filter((a) => a.acknowledged_a
 const silent = computed(() => props.members.filter((a) => a.silenced_until).length)
 </script>
 <template>
-  <li class="relative flex items-center gap-4 px-4 py-3 hover:bg-muted/50">
+  <li class="relative flex items-start md:items-center gap-4 px-4 py-3 hover:bg-muted/50">
     <SeverityBadge :severity="alert.severity" compact />
     <div class="min-w-0 flex-1">
       <NuxtLink

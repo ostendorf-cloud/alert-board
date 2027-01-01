@@ -11,7 +11,7 @@ const { dateTime } = useFormat()
 
 <template>
   <section aria-labelledby="alert-judgments">
-    <p class="sr-only" id="alert-judgments">{{ t('alert.judgments.title') }}</p>
+    <p id="alert-judgments" class="sr-only">{{ t('alert.judgments.title') }}</p>
     <template v-for="part in [0, 1]" :key="part">
       <component :is="part ? 'details' : 'div'" v-if="!part || alert.judgments.length > 1">
         <summary v-if="part" class="my-2">
@@ -22,9 +22,12 @@ const { dateTime } = useFormat()
             v-for="(judgment, index) in alert.judgments.slice(part, part ? undefined : 1)"
             :key="index"
             class="flex flex-col gap-2 p-4 wrap-anywhere"
-            :class="judgment.needs_person ? 'bg-destructive/5' : 'bg-primary/5'"
+            :class="judgment.needs_person ? 'bg-destructive/5' : 'bg-success/10'"
           >
-            <p class="text-lg font-semibold">
+            <p
+              class="text-lg font-semibold"
+              :class="judgment.needs_person ? 'text-destructive' : 'text-success'"
+            >
               {{ t(`alert.judgments.needsPerson.${judgment.needs_person ? 'yes' : 'no'}`) }}
             </p>
             <p v-if="judgment.revision < alert.revision" class="text-muted-foreground">

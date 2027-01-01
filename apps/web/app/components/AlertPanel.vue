@@ -146,22 +146,6 @@ function count(n: number) {
       <JudgmentList v-if="alert.judgments.length" :alert="alert" />
       <p v-else>{{ t('board.absent') }}</p>
       <div class="flex flex-wrap gap-2">
-        <UiButton
-          v-if="offered.some((target) => target.kind === 'github')"
-          variant="outline"
-          class="max-md:h-11"
-          @click="report()"
-        >
-          {{ t('alert.issue.action') }}
-        </UiButton>
-        <UiButton
-          v-if="offered.some((target) => target.kind === 'windkraft')"
-          variant="outline"
-          class="max-md:h-11"
-          @click="report(undefined, 'windkraft')"
-        >
-          {{ t('windkraft.create') }}
-        </UiButton>
         <template v-if="alert.state === 'open'">
           <UiButton
             v-if="members.length && alert.acknowledged_at"
@@ -221,17 +205,12 @@ function count(n: number) {
           :to="localePath({ path: '/alerts/' + member.id, query: boardQuery })"
           class="flex justify-between gap-2 border-b py-3 text-sm wrap-anywhere"
           ><span>{{ member.title }}</span
-          ><span>{{ relative(member.started_at, now) }} ›</span></NuxtLink
+          ><span class="shrink-0 text-muted-foreground"
+            >{{ relative(member.started_at, now) }} ›</span
+          ></NuxtLink
         >
       </section>
       <h2 class="border-t pt-4 font-semibold">{{ t('board.message') }}</h2>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SeverityBadge :severity="alert.severity" />
-        <UiBadge variant="outline">{{ t(`alertState.${alert.state}`) }}</UiBadge>
-        <span class="text-sm text-muted-foreground">
-          {{ alert.source.name }}, {{ t(`sourceKind.${alert.source.kind}`) }}
-        </span>
-      </div>
       <p v-if="alert.description" class="wrap-anywhere whitespace-pre-line">
         {{ alert.description }}
       </p>
@@ -251,6 +230,8 @@ function count(n: number) {
       </p>
 
       <dl class="grid gap-x-6 gap-y-2 text-sm tabular-nums grid-cols-[auto_minmax(0,1fr)]">
+        <dt class="text-muted-foreground">{{ t('board.filter.source') }}</dt>
+        <dd class="wrap-anywhere">{{ alert.source.name }}</dd>
         <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
         <dd>{{ dateTime(alert.started_at) }}</dd>
         <template v-if="alert.ended_at">
@@ -280,6 +261,22 @@ function count(n: number) {
           </div>
         </dl>
       </details>
+      <UiButton
+        v-if="offered.some((target) => target.kind === 'github')"
+        variant="outline"
+        class="max-md:h-11"
+        @click="report()"
+      >
+        {{ t('alert.issue.action') }}
+      </UiButton>
+      <UiButton
+        v-if="offered.some((target) => target.kind === 'windkraft')"
+        variant="outline"
+        class="max-md:h-11"
+        @click="report(undefined, 'windkraft')"
+      >
+        {{ t('windkraft.create') }}
+      </UiButton>
       <TicketList v-if="alert.tickets.length > 0" :alert="alert" :offered="offered" @again="report" />
 
       <details>

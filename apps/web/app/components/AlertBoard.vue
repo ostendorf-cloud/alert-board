@@ -135,16 +135,16 @@ const sourceOptions = computed(() => [
           :aria-label="t('board.search')"
           :placeholder="t('board.search')"
         />
-        <SelectField compact v-model="state" :label="t('board.filter.state')" :options="stateOptions" />
+        <SelectField v-model="state" compact :label="t('board.filter.state')" :options="stateOptions" />
         <SelectField
-          compact
           v-model="severity"
+          compact
           :label="t('board.filter.severity')"
           :options="severityOptions"
         />
         <SelectField
-          compact
           v-model="source"
+          compact
           class="col-span-2 lg:col-span-1"
           :label="t('board.filter.source')"
           :options="sourceOptions"

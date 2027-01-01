@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-export function rememberBoard(id: string) {
-  useState('board-position', () => ({ id: '', top: 0 })).value = { id, top: window.scrollY }
+export function useBoardPosition() {
+  return useState('board-position', () => ({ id: '', top: 0 }))
 }
 
-export function useBoardPosition() {
-  const position = useState('board-position', () => ({ id: '', top: 0 }))
+export function useRestoreBoard() {
+  const position = useBoardPosition()
   onMounted(() => {
     const { id, top } = position.value
     if (!id) return

@@ -20,6 +20,7 @@ it('includes the replacement only in the draft or save request', () => {
 it('never authorizes a fallback or a change in processing country', () => {
   const view = {
     edit: true,
+    judgment_language: 'en-US',
     allow_own: true,
     enabled: false,
     own_saved: false,
