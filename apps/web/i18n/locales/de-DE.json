@@ -14,7 +14,7 @@
     "heartbeats": "Heartbeats",
     "sources": "Quellen",
     "settings": "Einstellungen",
-    "issues": "Issues"
+    "integrations": "Integrationen"
   },
   "userMenu": {
     "label": "Benutzermenü öffnen",
@@ -201,7 +201,7 @@
         "text": "Text"
       },
       "done": "Das Issue {name} ist angelegt.",
-      "section": "GitHub-Issues und windkraft-Aufgaben",
+      "section": "GitHub-Issues und Windkraft-Aufgaben",
       "requested": "Angefragt {time}",
       "unconfirmed": "GitHub hat nicht bestätigt, dass in {repository} ein Issue angelegt wurde. Sieh zuerst im Repository nach. Nach einer Minute kannst du es erneut anlegen.",
       "look": "Issues von {repository} öffnen",
@@ -498,40 +498,73 @@
       "text": "Unter dieser Adresse hat die App keine Seite. Über das Board findest du zurück."
     }
   },
-  "issues": {
-    "title": "Issues",
-    "text": "Wähle, wo du aus Alerts GitHub-Issues und windkraft-Aufgaben anlegst.",
-    "install": "GitHub-App installieren",
-    "installHint": "Installiere die App bei GitHub auf einem Repository, bevor du es hier hinzufügst.",
-    "added": "Das Repository ist hinzugefügt.",
-    "failure": {
-      "denied": "Du hast bei GitHub nicht bestätigt, daher wurde nichts hinzugefügt. Füge das Repository erneut hinzu und bestätige.",
-      "notAvailable": "Das Repository wurde nicht hinzugefügt. Installiere die GitHub-App darauf und prüfe, ob dein GitHub-Konto Schreibzugriff darauf hat.",
-      "failed": "GitHub hat das Hinzufügen nicht abgeschlossen. Füge das Repository erneut hinzu."
+  "integrations": {
+    "title": "Integrationen",
+    "text": "Wo aus einem Alert eine Aufgabe oder ein Issue wird",
+    "connected": "Verbunden",
+    "add": "Hinzufügen",
+    "remove": "Entfernen",
+    "state": {
+      "connected": "Verbunden",
+      "automatic": "Automatisch an",
+      "manual": "Automatisch aus",
+      "blocked": "Quelle ohne Projekt",
+      "noApp": "GitHub-App fehlt",
+      "unknown": "Status unbekannt"
     },
-    "empty": {
-      "title": "Noch keine Repositorys",
-      "text": "Installiere die GitHub-App auf einem Repository und füge es dann hier hinzu."
+    "windkraft": {
+      "name": "Windkraft",
+      "another": "Weiterer Windkraft-Server",
+      "text": "Ein Agent sieht sich den Alert an und behebt die Ursache.",
+      "connect": "Server verbinden",
+      "projects": "{count} Projekt | {count} Projekte",
+      "automatic": "Legt Aufgaben selbst an, heute {today} von höchstens {limit}",
+      "manual": "Aufgaben legst du am Alert an",
+      "list": "Projekte",
+      "members": "Die automatischen Aufgaben verwalten Eigentümer und Admins.",
+      "unsaved": "Die Einstellungen in diesem Fenster sind noch nicht gespeichert und gehen dabei verloren.",
+      "disconnect": {
+        "action": "Verbindung trennen",
+        "title": "Verbindung zu {host} trennen?",
+        "text": "Folgende Projekte werden entfernt: {names}. Das Board löscht ihre Tokens, die Links zu den Aufgaben bleiben erhalten.",
+        "stops": "Es entstehen keine automatischen Aufgaben mehr, weil das Standardprojekt dabei ist.",
+        "mayStop": "Wenn das Standardprojekt dabei ist, entstehen keine automatischen Aufgaben mehr.",
+        "sources": "Quellen, deren Projekt du entfernst, bleiben gesperrt, bis jemand neu wählt.",
+        "done": "Die Verbindung ist getrennt.",
+        "failed": "{count} Projekt ist noch verbunden. Trenne die Verbindung erneut. | {count} Projekte sind noch verbunden. Trenne die Verbindung erneut."
+      }
     },
-    "notSetUp": {
-      "title": "GitHub ist nicht eingerichtet",
-      "text": "Der Betreiber dieser Installation muss eine GitHub-App registrieren und auf dem Server eintragen.",
-      "guide": "Anleitung zur Einrichtung lesen"
-    },
-    "add": {
-      "action": "Repository hinzufügen",
-      "title": "Repository hinzufügen",
-      "text": "Bei GitHub bestätigst du, wer du bist. Du brauchst Schreibzugriff auf das Repository.",
-      "field": "Repository",
-      "hint": "Gib Besitzer und Namen ein, zum Beispiel example/shop.",
-      "invalid": "Gib das Repository als besitzer/name ein.",
-      "submit": "Weiter bei GitHub"
-    },
-    "delete": {
-      "action": "Repository entfernen",
-      "title": "Repository {name} entfernen?",
-      "text": "Du kannst dann von hier aus keine Issues mehr darin anlegen. Die Links an den Alerts bleiben erhalten.",
-      "done": "Das Repository ist entfernt."
+    "github": {
+      "name": "GitHub",
+      "text": "Lege aus einem Alert ein Issue im passenden Repository an.",
+      "noApp": "Auf diesem Server ist keine GitHub-App eingerichtet.",
+      "guide": "Anleitung lesen",
+      "repositories": "{count} Repository | {count} Repositorys",
+      "manual": "Issues legst du am Alert an",
+      "list": "Repositorys",
+      "add": {
+        "action": "Repository hinzufügen",
+        "text": "Bei GitHub bestätigst du, wer du bist. Du brauchst Schreibzugriff auf das Repository.",
+        "field": "Repository",
+        "hint": "Gib Besitzer und Namen ein, zum Beispiel example/shop.",
+        "invalid": "Gib das Repository als besitzer/name ein.",
+        "submit": "Weiter bei GitHub"
+      },
+      "install": "GitHub-App installieren",
+      "installHint": "Installiere die App bei GitHub auf einem Repository, bevor du es hier hinzufügst.",
+      "added": "Das Repository ist hinzugefügt.",
+      "failure": {
+        "denied": "Du hast bei GitHub nicht bestätigt, daher wurde nichts hinzugefügt. Füge das Repository erneut hinzu und bestätige.",
+        "notAvailable": "Das Repository wurde nicht hinzugefügt. Installiere die GitHub-App darauf und prüfe, ob dein GitHub-Konto Schreibzugriff darauf hat.",
+        "failed": "GitHub hat das Hinzufügen nicht abgeschlossen. Füge das Repository erneut hinzu."
+      },
+      "notSetUp": "Der Betreiber dieser Installation muss eine GitHub-App registrieren und auf dem Server eintragen.",
+      "remove": {
+        "action": "Repository entfernen",
+        "title": "Repository {name} entfernen?",
+        "text": "Du kannst dann von hier aus keine Issues mehr darin anlegen. Die Links an den Alerts bleiben erhalten.",
+        "done": "Das Repository ist entfernt."
+      }
     }
   },
   "model": {
@@ -619,7 +652,7 @@
       "owner": "Du bist der letzte Eigentümer einer Organisation mit weiteren Mitgliedern. Bitte den Betreiber, zuerst ein anderes Mitglied zum Eigentümer zu machen.",
       "changed": "Deine Organisationen haben sich geändert. Prüfe die Liste noch einmal und beantrage die Löschung in den Einstellungen erneut.",
       "address": "Bestätige zuerst deine E-Mail-Adresse, damit du die Löschung beantragen kannst.",
-      "consequences": "Mit deinem Konto werden dein Profil und Bild, deine Anmeldungen, Sitzungen, persönlichen Schlüssel und Mitgliedschaften gelöscht. Bei Organisationen ohne weitere aktive Mitglieder entfallen auch Quellen, Alerts, Heartbeats, Kanäle, Tokens, Modelleinstellungen, wartende Nachrichten und Links zu Issues und Aufgaben. Organisationen mit anderen Eigentümern bleiben bei ihnen. Nachrichten bei Telegram, Issues bei GitHub und Aufgaben in windkraft bleiben dort erhalten. Die GitHub App gehört zur Installation und bleibt verbunden. Sicherungen bleiben bis zum Ablauf ihrer Frist erhalten. Die Konto-ID und die Zeitpunkte der Löschung bleiben als Nachweis. Widerrufe die Bot-Tokens bei Telegram, die Schlüssel beim Modellanbieter und die Projekt-Tokens in windkraft, weil sie dort weiterhin gültig sind.",
+      "consequences": "Mit deinem Konto werden dein Profil und Bild, deine Anmeldungen, Sitzungen, persönlichen Schlüssel und Mitgliedschaften gelöscht. Bei Organisationen ohne weitere aktive Mitglieder entfallen auch Quellen, Alerts, Heartbeats, Kanäle, Tokens, Modelleinstellungen, wartende Nachrichten und Links zu Issues und Aufgaben. Organisationen mit anderen Eigentümern bleiben bei ihnen. Nachrichten bei Telegram, Issues bei GitHub und Aufgaben in Windkraft bleiben dort erhalten. Die GitHub App gehört zur Installation und bleibt verbunden. Sicherungen bleiben bis zum Ablauf ihrer Frist erhalten. Die Konto-ID und die Zeitpunkte der Löschung bleiben als Nachweis. Widerrufe die Bot-Tokens bei Telegram, die Schlüssel beim Modellanbieter und die Projekt-Tokens in Windkraft, weil sie dort weiterhin gültig sind.",
       "invalid": "Der Link ist nicht mehr gültig. Fordere in den Einstellungen eine neue E-Mail an.",
       "limited": "Der Server konnte den Antrag nicht annehmen. War die Warteschlange für E-Mails voll, können beide Links zur Löschung ungültig sein. Warte ein paar Minuten und fordere einen neuen Link an."
     },
@@ -725,9 +758,8 @@
     }
   },
   "windkraft": {
-    "projects": "windkraft-Projekte",
-    "add": "windkraft-Projekt hinzufügen",
-    "hint": "Gib die öffentliche HTTPS-Adresse der windkraft-API und ein Token zum Erstellen von Aufgaben ein. Füge dasselbe Projekt erneut hinzu, um das Token zu ersetzen.",
+    "add": "Projekt hinzufügen",
+    "hint": "Gib die öffentliche HTTPS-Adresse der Windkraft-API und ein Token zum Erstellen von Aufgaben ein. Füge dasselbe Projekt erneut hinzu, um das Token zu ersetzen.",
     "server": "API-Adresse",
     "token": "Token",
     "list": "Projekte anzeigen",
@@ -737,47 +769,58 @@
     "saved": "Das Projekt ist verbunden.",
     "remove": "Projekt entfernen",
     "removeTitle": "{name} entfernen?",
-    "removeText": "Das Board löscht das gespeicherte Token. Die Links zu den Aufgaben bleiben erhalten. Widerrufe das Token auch in windkraft.",
+    "removeText": "Das Board löscht das gespeicherte Token. Die Links zu den Aufgaben bleiben erhalten. Widerrufe das Token auch in Windkraft.",
     "removed": "Das Projekt ist entfernt.",
-    "create": "windkraft-Aufgabe anlegen",
+    "create": "Windkraft-Aufgabe anlegen",
     "warning": "Prüfe den Text aus anderen Systemen vor dem Senden. Die Agenten auf diesem Server können ihn lesen. Eine neue Aufgabe kann sofort einen Agenten starten.",
     "state": "Anfangsstatus",
     "new": "Neu",
     "backlog": "Backlog",
     "created": "Aufgabe {number} ist angelegt.",
-    "unconfirmed": "Sieh zuerst in windkraft im Projekt {name} nach, ob die Aufgabe schon existiert. Nach einer Minute kannst du es erneut versuchen.",
+    "unconfirmed": "Sieh zuerst in Windkraft im Projekt {name} nach, ob die Aufgabe schon existiert. Nach einer Minute kannst du es erneut versuchen.",
     "reason": {
       "access": "Verwende ein Token mit dem Recht, Aufgaben zu erstellen.",
       "old": "Prüfe die API-Adresse. Möglicherweise braucht der Server ein Update.",
       "invalid": "Das Token ist ungültig oder abgelaufen.",
       "forbidden": "Das Token hat dafür keine Berechtigung.",
-      "limited": "windkraft begrenzt die Anfragen. Versuche es später erneut.",
-      "refused": "windkraft hat die Anfrage abgelehnt. Prüfe, ob das Projekt archiviert ist.",
-      "unreachable": "windkraft ist nicht erreichbar. Verwende eine öffentliche HTTPS-Adresse.",
-      "unclear": "Die Aufgabe könnte schon existieren. Sieh zuerst in windkraft nach.",
+      "limited": "Windkraft begrenzt die Anfragen. Versuche es später erneut.",
+      "refused": "Windkraft hat die Anfrage abgelehnt. Prüfe, ob das Projekt archiviert ist.",
+      "unreachable": "Windkraft ist nicht erreichbar. Verwende eine öffentliche HTTPS-Adresse.",
+      "unclear": "Die Aufgabe könnte schon existieren. Sieh zuerst in Windkraft nach.",
       "renew": "Füge das Projekt mit einem neuen Token erneut hinzu.",
       "project": "Wähle ein Projekt aus der Liste."
     }
   },
   "automation": {
-    "title": "Automatische windkraft-Aufgaben",
+    "title": "Aufgaben automatisch anlegen",
     "error": "Die Einstellungen für Aufgaben konnten nicht geladen werden.",
-    "disclosure": "Bei aktiver Sortierung kann Alert Board Fehler, Quellen, Zeiten, Wiederholungen, Links und Vermutungen des Modells an alle senden, die das Projekt lesen dürfen. Neu kann sofort einen Agenten starten. Unter Quellen wählst du für jede Quelle ein Projekt.",
+    "disclosure": "Bei aktiver Sortierung kann Alert Board Fehler, Quellen, Zeiten, Wiederholungen, Links und Vermutungen des Modells an alle senden, die das Projekt lesen dürfen. Neu kann sofort einen Agenten starten.",
     "full": "Tageslimit erreicht. Ab Mitternacht UTC sind wieder neue Aufgaben möglich.",
-    "blocked": "Ein Projekt wurde entfernt. Wähle unter Quellen für jede gesperrte Quelle ein Projekt oder den Standard.",
-    "inherit": "Standardprojekt verwenden",
+    "blocked": "Ein Projekt wurde entfernt. Wähle für jede gesperrte Quelle ein Projekt, den Standard oder „Keine Aufgaben“.",
+    "inherit": "Standardprojekt",
     "removed": "Bis zur Auswahl gesperrt",
-    "enable": "windkraft-Aufgaben automatisch anlegen",
+    "enable": "Automatisch anlegen",
     "project": "Standardprojekt",
     "none": "Kein Projekt",
-    "cap": "Tageslimit für alle Projekte zusammen (UTC)",
-    "save": "Einstellungen für Aufgaben speichern",
+    "cap": "Höchstens pro Tag",
     "saved": "Einstellungen für Aufgaben gespeichert.",
     "fixable": "Eine Änderung am Code oder an der Konfiguration könnte helfen.",
     "unfixable": "Eine Änderung am Code oder an der Konfiguration hilft vermutlich nicht.",
     "automatic": "Automatische Aufgabe",
     "shared": "Gemeinsame Aufgabe",
     "earlier": "Frühere Episode",
-    "refused": "windkraft hat die Aufgabe abgelehnt. Prüfe vor dem nächsten Versuch Projekt und Token."
+    "refused": "Windkraft hat die Aufgabe abgelehnt. Prüfe vor dem nächsten Versuch Projekt und Token.",
+    "defaultOf": "{name} (Standard)",
+    "noTasks": "Keine Aufgaben",
+    "enableHint": "Nur wenn die KI den Alert für behebbar hält",
+    "severity": "Ab Schweregrad",
+    "allSeverities": "Alle",
+    "capHint": "Danach entscheidest du am Alert",
+    "allServers": "Diese Einstellungen und das Tageslimit gelten für alle Windkraft-Server.",
+    "sources": "Welche Quelle in welches Projekt",
+    "noSources": "Noch keine Quellen. Lege unter Quellen die erste an.",
+    "more": "Weitere Einstellungen",
+    "needsProject": "Wähle unter „Weitere Einstellungen“ ein Standardprojekt, damit du speichern kannst.",
+    "needsRoute": "Wähle für jede gesperrte Quelle neu, damit du speichern kannst."
   }
 }

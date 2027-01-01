@@ -181,7 +181,7 @@ func (p *person) targets(t *testing.T) []gen.Target {
 	return decode[gen.TargetList](t, p.send(t, http.MethodGet, p.path("targets"), nil), http.StatusOK).Items
 }
 
-const issuesPage = appURL + "/de-DE/issues?"
+const integrationsPage = appURL + "/de-DE/integrations?"
 
 func TestAddRepository(t *testing.T) {
 	t.Parallel()
@@ -200,14 +200,14 @@ func TestAddRepository(t *testing.T) {
 	if q.Get("redirect_uri") != appURL+"/v1/github/callback" || q.Get("code_challenge_method") != "S256" {
 		t.Errorf("authorize = %v", q)
 	}
-	if got := p.comeBack(t, url.Values{"state": {q.Get("state")}, "code": {"code-ada"}}); got != issuesPage+"added=1" {
+	if got := p.comeBack(t, url.Values{"state": {q.Get("state")}, "code": {"code-ada"}}); got != integrationsPage+"added=1" {
 		t.Fatalf("back to %q: %s", got, f.log)
 	}
 	sum := sha256.Sum256([]byte(f.github.verifiers[0]))
 	if base64.RawURLEncoding.EncodeToString(sum[:]) != q.Get("code_challenge") {
 		t.Error("the verifier does not fit the challenge")
 	}
-	if got := p.add(t, "example/tools", "grace"); got != issuesPage+"added=1" {
+	if got := p.add(t, "example/tools", "grace"); got != integrationsPage+"added=1" {
 		t.Errorf("admin: %q", got)
 	}
 	if got := p.targets(t); len(got) != 2 || *got[0].Repository != "example/shop" {
@@ -242,16 +242,16 @@ func TestAddRepositoryRefused(t *testing.T) {
 		"no collaborator": {"example/shop", "mallory"},
 		"no App":          {"example/private", "ada"},
 	} {
-		if got := p.add(t, tc.repository, tc.login); got != issuesPage+"error=not_available" {
+		if got := p.add(t, tc.repository, tc.login); got != integrationsPage+"error=not_available" {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
 	q := p.startAdd(t, "example/shop")
-	if got := p.comeBack(t, url.Values{"state": {q.Get("state")}, "error": {"access_denied"}}); got != issuesPage+"error=denied" {
+	if got := p.comeBack(t, url.Values{"state": {q.Get("state")}, "error": {"access_denied"}}); got != integrationsPage+"error=denied" {
 		t.Errorf("not confirmed: %q", got)
 	}
 
-	const failed = appURL + "/en-US/issues?error=failed"
+	const failed = appURL + "/en-US/integrations?error=failed"
 	state := q.Get("state")
 	changed := state[:len(state)-4] + "AAAA"
 	if got := p.comeBack(t, url.Values{"state": {changed}, "code": {"code-ada"}}); got != failed {
@@ -287,7 +287,7 @@ func TestAddRepositoryIsLimited(t *testing.T) {
 		p.comeBack(t, back)
 	}
 	back.Set("code", "code-ada")
-	if got := p.comeBack(t, back); got != issuesPage+"error=failed" {
+	if got := p.comeBack(t, back); got != integrationsPage+"error=failed" {
 		t.Errorf("the eleventh return: %q", got)
 	}
 }
@@ -300,7 +300,7 @@ func TestAddRepositoryWhenGitHubIsSlow(t *testing.T) {
 	f.handler = f.build(ada)
 	p := f.signIn(t, ada)
 	f.github.set(func(s *githubStub) { s.delay = 150 * time.Millisecond })
-	if got := p.add(t, "example/shop", "ada"); got != issuesPage+"error=failed" {
+	if got := p.add(t, "example/shop", "ada"); got != integrationsPage+"error=failed" {
 		t.Errorf("back to %q", got)
 	}
 	if got := p.targets(t); len(got) != 0 {

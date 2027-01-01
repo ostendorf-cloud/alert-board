@@ -14,13 +14,14 @@ for (const locale of ['en-US', 'de-DE']) {
       'account/index.vue': '/' + locale + '/account',
       'alerts/[id].vue': '/' + locale + '/alerts/' + id(101),
       ...Object.fromEntries(
-        ['heartbeats', 'issues', 'sources', 'settings', 'sign-in'].map((name) => [
+        ['heartbeats', 'integrations', 'sources', 'settings', 'sign-in'].map((name) => [
           name + '.vue',
           '/' + locale + '/' + name,
         ]),
       ),
     }
     const exceptions = {
+      'issues.vue': 'Redirects to Integrations',
       'notifications.vue': 'Redirects to Channels',
       'tokens.vue': 'Redirects to API tokens',
     }

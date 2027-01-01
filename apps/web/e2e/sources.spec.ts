@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import type { State } from './data.ts'
-import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -115,4 +115,12 @@ test('shows Opsgenie HTML as text on the board and in details', async ({ page })
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await expect(page.getByText(description, { exact: true })).toBeVisible()
   await expect(page.locator('img[alt=usage]')).toHaveCount(0)
+})
+
+test('has no settings for automatic tasks', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/integrations`)
+  await page.goto('/en-US/sources')
+  await expect(page.getByRole('heading', { name: 'Uptime Kuma' })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText('Windkraft')
+  await expect(page.getByRole('main').getByRole('combobox')).toHaveCount(0)
 })

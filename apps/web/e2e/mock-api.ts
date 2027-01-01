@@ -5,8 +5,11 @@
 // `POST /__mock/reset` puts the data back, `POST /__mock/empty` removes alerts, sources and
 // Heartbeats, `POST /__mock/no-targets` removes the repositories, `POST /__mock/issues-off` refuses
 // a new issue, `POST /__mock/unclear` makes the next issue unconfirmed, `POST /__mock/quiet` removes
-// the alerts and `POST /__mock/alert` reports a new one.
+// the alerts and `POST /__mock/alert` reports a new one. `POST /__mock/integrations` connects one
+// Windkraft server with three projects, and `POST /__mock/keep-target` refuses the next removal of a
+// target.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { components } from '@alert-board/api-client'
 import { id, me, orgId, seed, type State } from './data.ts'
 import {
   accounts,
@@ -27,8 +30,18 @@ let state: State = seed(Date.now(), publicUrl)
 let model: { name: string; country: string; protocol: string; endpoint: string } | undefined
 let judgmentLanguage = 'en-US'
 let enabled = false
-const defaults = () => ({ enabled: false, state: 'new', daily_limit: 5, overrides: [] })
-let automation: Record<string, unknown> = defaults()
+type Automation = components['schemas']['WindkraftAutomation']
+const defaults = (): Automation => ({
+  enabled: false,
+  state: 'new',
+  daily_limit: 5,
+  minimum_severity: 'info',
+  tasks_today: 0,
+  overrides: [],
+  excluded_source_ids: [],
+})
+let automation = defaults()
+let keepTarget = false
 let counter = 1000
 let unclear = false
 let noApp = false
@@ -85,7 +98,34 @@ createServer(async (request, response) => {
       noApp = true
       state.targets = []
     }
-    if (action === 'reset') noApp = unclear = issuesOff = false
+    if (action === 'reset') noApp = unclear = issuesOff = keepTarget = false
+    if (action === 'keep-target') keepTarget = true
+    if (action === 'integrations') {
+      const [cluster, websites] = state.sources
+      state.sources = [
+        cluster!,
+        { ...websites!, name: 'Uptime Kuma' },
+        { ...cluster!, id: id(12), name: 'Webshop' },
+      ]
+      state.targets = ['infrastructure', 'monitoring', 'webshop'].map((project_name, n) => ({
+        id: id(310 + n),
+        kind: 'windkraft' as const,
+        project_id: id(320 + n),
+        project_name,
+        server_url: 'https://windkraft.example.com',
+        created_at: now(),
+      }))
+      automation = {
+        enabled: true,
+        default_target_id: id(310),
+        state: 'new',
+        daily_limit: 5,
+        minimum_severity: 'warning',
+        tasks_today: 2,
+        overrides: [cluster!, websites!].map((source) => ({ source_id: source.id, target_id: id(310) })),
+        excluded_source_ids: [id(12)],
+      }
+    }
     if (action === 'no-targets') state.targets = []
     if (action === 'unclear') unclear = true
     if (action === 'issues-off') issuesOff = true
@@ -134,8 +174,23 @@ createServer(async (request, response) => {
   const [resource, item, action] = path.slice(prefix.length).split('/')
 
   if (resource === 'windkraft-automation') {
-    if (method === 'GET') return send(response, 200, automation)
-    automation = await read(request)
+    if (method === 'GET')
+      return send(response, 200, {
+        ...automation,
+        limit_reached: (automation.tasks_today ?? 0) >= automation.daily_limit,
+      })
+    const input = (await read(request)) as unknown as Automation
+    const both = input.excluded_source_ids?.some((source) =>
+      input.overrides.some((route) => route.source_id === source),
+    )
+    if ('tasks_today' in input || 'limit_reached' in input || both)
+      return problem(response, 400, 'invalid_request')
+    automation = {
+      ...input,
+      minimum_severity: input.minimum_severity ?? automation.minimum_severity,
+      excluded_source_ids: input.excluded_source_ids ?? automation.excluded_source_ids,
+      tasks_today: automation.tasks_today,
+    }
     return send(response, 204)
   }
   if (resource === 'model-settings') {
@@ -356,8 +411,12 @@ createServer(async (request, response) => {
         server_url: String(input['server_url']),
         created_at: now(),
       }
-      state.targets.push(target)
-      return send(response, 201, target)
+      // The same project again only replaces its token.
+      const known = state.targets.find(
+        (t) => t.project_id === target.project_id && t.server_url === target.server_url,
+      )
+      if (!known) state.targets.push(target)
+      return send(response, 201, known ?? target)
     }
     if (item === 'github') {
       const { repository, locale } = (await read(request)) as unknown as {
@@ -366,9 +425,21 @@ createServer(async (request, response) => {
       }
       // Stands in for the way through GitHub and back.
       state.targets.push({ id: id(counter++), kind: 'github', repository, created_at: now() })
-      return send(response, 200, { authorize_url: `${request.headers.origin}/${locale}/issues?added=1` })
+      return send(response, 200, {
+        authorize_url: `${request.headers.origin}/${locale}/integrations?added=1`,
+      })
+    }
+    if (keepTarget) {
+      keepTarget = false
+      return problem(response, 503, 'unavailable')
     }
     state.targets = state.targets.filter((t) => t.id !== item)
+    // As on the server: without its default project the tasks stop, and a source stays blocked.
+    if (automation.default_target_id === item)
+      automation = { ...automation, enabled: false, default_target_id: undefined }
+    automation.overrides = automation.overrides.map((route) =>
+      route.target_id === item ? { ...route, blocked: true } : route,
+    )
     return send(response, 204)
   }
 

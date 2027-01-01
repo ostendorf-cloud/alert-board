@@ -43,7 +43,7 @@ const items = [
   { to: '/', icon: LayoutList, labelKey: 'nav.board' },
   { to: '/heartbeats', icon: HeartPulse, labelKey: 'nav.heartbeats' },
   { to: '/sources', icon: Plug, labelKey: 'nav.sources' },
-  { to: '/issues', icon: CircleDot, labelKey: 'nav.issues' },
+  { to: '/integrations', icon: CircleDot, labelKey: 'nav.integrations' },
 ]
 
 // The page of one alert belongs to the board.

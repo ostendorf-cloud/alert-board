@@ -7,8 +7,8 @@ defineProps<{
   description?: string
   status: ViewStatus
   error?: unknown
-  emptyTitle: string
-  emptyText: string
+  emptyTitle?: string
+  emptyText?: string
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
@@ -23,7 +23,11 @@ const emit = defineEmits<{ retry: [] }>()
           <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ title }}</h1>
           <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
         </div>
-        <div class="flex min-w-0 flex-wrap items-end gap-3" :class="{ 'w-full': filterRow }">
+        <div
+          v-if="$slots.filters"
+          class="flex min-w-0 flex-wrap items-end gap-3"
+          :class="{ 'w-full': filterRow }"
+        >
           <slot name="filters" />
         </div>
       </header>
@@ -40,7 +44,6 @@ const emit = defineEmits<{ retry: [] }>()
         <template v-if="$slots['empty-action']" #empty-action><slot name="empty-action" /></template>
         <slot />
       </ViewStates>
-      <slot name="after" />
       <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
       <slot name="dialogs" />
     </div>

@@ -16,8 +16,7 @@ export function useAutomation() {
     query: async ({ signal }) => body(await $api.GET(path, { params: params.value, signal })),
   })
   async function save(value: Schemas['WindkraftAutomation']) {
-    await $api.PUT(path, { params: params.value, body: value })
-    await query.refetch()
+    await $api.PUT(path, { params: params.value, body: automationToSave(value) })
   }
   return { allowed, query, save }
 }

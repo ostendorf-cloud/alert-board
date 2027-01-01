@@ -242,7 +242,6 @@ const kindOptions = computed(() => sourceKinds.map((value) => ({ value, label: t
       </li>
     </ul>
 
-    <template #after><WindkraftAutomation :sources="items" /></template>
     <template #dialogs>
       <FormDialog
         v-model:open="creating"
