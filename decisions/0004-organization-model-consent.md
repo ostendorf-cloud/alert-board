@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0008-automatic-windkraft-tasks.md
 date: 2026-12-28
 ---
 
