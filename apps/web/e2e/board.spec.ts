@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { id, orgId, type State } from './data.ts'
+import { id, orgId, seed, type State } from './data.ts'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 const longName = 'W'.repeat(80)
@@ -431,3 +431,55 @@ test('a revision change cancels a pending resolution', async ({ context, page })
   await expect(page.getByText(/The group changed/)).toBeVisible()
   expect(writes).toBe(0)
 })
+
+test('keeps urgent and waiting targets separate after disabling sorting', async ({ context, page }) => {
+  await signIn(context)
+  const items = seed(Date.now(), apiOrigin).alerts.slice(0, 2)
+  for (const alert of items)
+    alert.grouping = {
+      external: false,
+      disputed: false,
+      needs_person: alert.id === id(101),
+      relevant: true,
+      related_alert_ids: alert.id === id(101) ? [id(102)] : [],
+    }
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    (route) => route.fulfill({ json: { items } }),
+  )
+  const sent: string[] = []
+  await page.route('**/acknowledgment', async (route) => {
+    sent.push(route.request().url().split('/').at(-2)!)
+    await route.continue()
+  })
+  await page.goto('/en-US')
+  await expect(page.getByRole('link', { name: /85 percent full/ })).toBeVisible()
+  await page.getByRole('link', { name: /requests fail/ }).click()
+  await page.getByRole('button', { name: 'Acknowledge', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Remove acknowledgment/ })).toBeVisible()
+  expect(sent).toEqual([id(101)])
+})
+
+for (const state of ['resolved', 'stale'] as const) {
+  test('changes and ends only the selected ' + state + ' silence', async ({ context, page }) => {
+    await signIn(context)
+    const alert = seed(Date.now(), apiOrigin).alerts[0]!
+    alert.state = state
+    alert.silenced_until = new Date(Date.now() + 60000).toISOString()
+    await page.route('**/alerts/' + alert.id, (route) => route.fulfill({ json: alert }))
+    const sent: string[] = []
+    await page.route('**/silence', async (route) => {
+      sent.push(route.request().method() + ' ' + route.request().url().split('/').at(-2))
+      await route.continue()
+    })
+    await page.goto('/en-US/alerts/' + alert.id + '?state=' + state)
+    await page.getByRole('button', { name: 'Change silence' }).click()
+    await page
+      .getByRole('dialog', { name: /Silence/ })
+      .getByRole('button', { name: 'Silence' })
+      .click()
+    await page.getByRole('button', { name: 'End silence' }).click()
+    await expect.poll(() => sent).toEqual(['POST ' + alert.id, 'DELETE ' + alert.id])
+    await expect(page.getByRole('button', { name: /Resolve|Acknowledge/ })).toHaveCount(0)
+  })
+}

@@ -87,7 +87,7 @@ export function projectAlerts(items: Alert[], f: BoardFilters, enabled: boolean)
     if (a.state !== 'open' || a.grouping?.disputed) continue
     for (const id of a.grouping?.related_alert_ids ?? []) {
       const b = byId.get(id)
-      if (!b || b.grouping?.disputed || bucket(a, sorted) !== bucket(b, sorted)) continue
+      if (!b || b.grouping?.disputed || bucket(a, true) !== bucket(b, true)) continue
       edges.get(a.id)!.add(id)
       edges.get(id)!.add(a.id)
     }

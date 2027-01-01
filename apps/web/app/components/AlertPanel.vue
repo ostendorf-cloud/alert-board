@@ -71,6 +71,17 @@ function choose(action: Action) {
   else if (action === 'silence') silencing.value = true
   else void submit(action)
 }
+async function submitSilence(until: string) {
+  if (frozen.value.length) return submit('silence', until)
+  if (!alert.value || alert.value.state === 'open' || busy.value) return false
+  busy.value = true
+  try {
+    await silenceAlert.mutateAsync({ id: id.value, until })
+    return true
+  } finally {
+    busy.value = false
+  }
+}
 function eligible(list: Alert[], action: Action) {
   return list.filter((a) => action !== 'acknowledge' || !a.acknowledged_at)
 }
@@ -160,7 +171,7 @@ function count(n: number) {
           </UiButton>
         </template>
         <UiButton
-          v-if="members.length"
+          v-if="members.length || alert.state !== 'open'"
           variant="outline"
           class="max-md:h-11"
           :disabled="busy"
@@ -173,7 +184,7 @@ function count(n: number) {
           }}
         </UiButton>
         <UiButton
-          v-if="members.length && alert.silenced_until"
+          v-if="(members.length || alert.state !== 'open') && alert.silenced_until"
           variant="outline"
           class="max-md:h-11"
           @click="unsilence"
@@ -313,7 +324,7 @@ function count(n: number) {
       <SilenceDialog
         v-model:open="silencing"
         :busy="busy"
-        :submit-group="(until) => submit('silence', until)"
+        :submit-group="submitSilence"
         :title="(alert?.title ?? '') + count(frozen.length)"
       />
       <ConfirmDialog
