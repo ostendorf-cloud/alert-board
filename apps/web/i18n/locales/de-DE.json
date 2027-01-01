@@ -758,5 +758,26 @@
       "renew": "Füge das Projekt mit einem neuen Token erneut hinzu.",
       "project": "Wähle ein Projekt aus der Liste."
     }
+  },
+  "automation": {
+    "title": "Automatische windkraft-Aufgaben",
+    "error": "Die Einstellungen für Aufgaben konnten nicht geladen werden.",
+    "disclosure": "Bei aktiver Sortierung kann Alert Board Fehler, Quellen, Zeiten, Wiederholungen, Links und Vermutungen des Modells an alle senden, die das Projekt lesen dürfen. Neu kann sofort einen Agenten starten. Unter Quellen wählen Sie für jede Quelle ein Projekt.",
+    "full": "Tageslimit erreicht. Ab Mitternacht UTC sind wieder neue Aufgaben möglich.",
+    "blocked": "Ein Projekt wurde entfernt. Wählen Sie unter Quellen für jede gesperrte Quelle ein Projekt oder den Standard.",
+    "inherit": "Standardprojekt verwenden",
+    "removed": "Bis zur Auswahl gesperrt",
+    "enable": "windkraft-Aufgaben automatisch anlegen",
+    "project": "Standardprojekt",
+    "none": "Kein Projekt",
+    "cap": "Tageslimit für alle Projekte zusammen (UTC)",
+    "save": "Einstellungen für Aufgaben speichern",
+    "saved": "Einstellungen für Aufgaben gespeichert.",
+    "fixable": "Eine Änderung am Code oder an der Konfiguration könnte helfen.",
+    "unfixable": "Eine Änderung am Code oder an der Konfiguration hilft vermutlich nicht.",
+    "automatic": "Automatische Aufgabe",
+    "shared": "Gemeinsame Aufgabe",
+    "earlier": "Frühere Episode",
+    "refused": "windkraft hat die Aufgabe abgelehnt. Prüfen Sie vor dem nächsten Versuch Projekt und Token."
   }
 }

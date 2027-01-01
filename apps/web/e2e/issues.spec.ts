@@ -151,3 +151,15 @@ test.describe('windkraft without a GitHub App', () => {
     })
   }
 })
+
+for (const [locale, heading] of [
+  ['en-US', 'Automatic windkraft tasks'],
+  ['de-DE', 'Automatische windkraft-Aufgaben'],
+] as const) {
+  test('automation defaults in ' + locale, async ({ page }) => {
+    await page.goto('/' + locale + '/issues')
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+    await expect(page.getByRole('spinbutton')).toHaveValue('5')
+    await expect(page.getByRole('switch', { name: /windkraft/i })).not.toBeChecked()
+  })
+}

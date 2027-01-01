@@ -164,6 +164,7 @@ const deleteOpen = computed({
             </li>
           </ul>
         </section>
+        <WindkraftAutomation />
       </template>
       <template #dialogs>
         <WindkraftTargetDialog v-model:open="addingProject" />

@@ -130,6 +130,8 @@ createServer(async (request, response) => {
   if (!path.startsWith(prefix)) return problem(response, 404, 'not_found')
   const [resource, item, action] = path.slice(prefix.length).split('/')
 
+  if (resource === 'windkraft-automation')
+    return send(response, 200, { enabled: false, state: 'new', daily_limit: 5, overrides: [] })
   if (resource === 'model-settings') {
     if (method === 'GET')
       return send(response, 200, {

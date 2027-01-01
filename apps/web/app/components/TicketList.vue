@@ -26,6 +26,12 @@ const linkClass =
         :key="ticket.id"
         class="flex flex-wrap items-center justify-between gap-2 p-3"
       >
+        <span v-if="ticket.automatic">{{ t('automation.automatic') }}</span><span v-if="ticket.shared">{{
+          t('automation.shared')
+        }}</span
+        ><span v-if="ticket.kind === 'windkraft' && ticket.episode_id !== alert.episodes[0]?.id">{{
+          t('automation.earlier')
+        }}</span>
         <template v-if="ticket.number !== undefined">
           <a
             v-if="safeLink(ticket.url)"
@@ -41,7 +47,8 @@ const linkClass =
           <span v-else class="break-all">{{ nameOf(ticket) }}</span>
         </template>
         <div v-else class="flex min-w-0 flex-col items-start gap-2">
-          <p v-if="ticket.kind === 'windkraft'" class="break-all">
+          <p v-if="ticket.refused">{{ t('automation.refused') }}</p>
+          <p v-else-if="ticket.kind === 'windkraft'" class="break-all">
             {{ t('windkraft.unconfirmed', { name: ticket.project_name ?? '' }) }}
           </p>
           <p v-else>{{ t('alert.issue.unconfirmed', { repository: ticket.repository }) }}</p>
@@ -57,7 +64,7 @@ const linkClass =
             <span class="sr-only">{{ t('legal.newTab') }}</span>
           </a>
           <UiButton
-            v-if="again(ticket.episode_id, ticket.target_id)"
+            v-if="!ticket.shared && again(ticket.episode_id, ticket.target_id)"
             variant="outline"
             size="sm"
             class="max-md:h-11"

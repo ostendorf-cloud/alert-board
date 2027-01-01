@@ -4,7 +4,7 @@ import { useQueryCache } from '@pinia/colada'
 
 /** The reads that an event of the stream makes stale. */
 export const staleRoots = {
-  alerts: ['alerts', 'sources'],
+  alerts: ['alerts', 'sources', 'automation'],
   heartbeats: ['heartbeats', 'sources'],
 } as const
 

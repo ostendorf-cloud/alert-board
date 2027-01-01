@@ -52,6 +52,10 @@ const { dateTime } = useFormat()
                 t('board.flapping')
               }}</UiBadge>
             </div>
+            <p v-if="judgment.fixable !== undefined" class="break-words">
+              {{ judgment.fixable ? t('automation.fixable') : t('automation.unfixable') }}
+              {{ judgment.fix_reason }}
+            </p>
             <div class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
               <h3>{{ t(`alert.judgments.judge.${judgment.judge.kind}`, { name: judgment.judge.name }) }}</h3>
               <time :datetime="judgment.judged_at">{{ dateTime(judgment.judged_at) }}</time>
