@@ -38,6 +38,26 @@ const hexValue = "9f86d081884c7d659a2feaa0c55ad015"
 
 func TestTaskDataCredentials(t *testing.T) {
 	t.Parallel()
+	for name, tc := range map[string]struct{ reason, labels string }{
+		"Passwort":         {"Das Passwort hunter2 in values.yaml ist falsch.", ""},
+		"Kennwort":         {"Kennwort: hunter2 ist abgelaufen.", ""},
+		"DB_PASSWORT":      {"DB_PASSWORT=hunter2 ist falsch.", ""},
+		"Zugangsschlüssel": {"Zugangsschlüssel: hunter2 ist abgelaufen.", ""},
+		"API-Schlüssel":    {"Der API-Schlüssel ist hunter2.", ""},
+		"German label":     {"Ersetze hunter2.", `{"kennwort":"hunter2"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := candidate{AlertID: uuid.New(), Title: "Anmeldung fehlgeschlagen", Name: "Cluster", FixReason: &tc.reason, Labels: []byte(tc.labels)}
+			if tc.labels != "" {
+				m.Title += " mit hunter2"
+			}
+			body := dispatch{members: []candidate{m}}.draft("").Body
+			if strings.Contains(body, "hunter2") || !strings.Contains(body, `\[redacted\]`) {
+				t.Error("expected a redacted credential")
+			}
+		})
+	}
 	for name, tc := range map[string]struct{ title, secret, kept string }{
 		"database URL":     {"cannot reach postgres://app:hunter2@db:5432/shop", "hunter2", `cannot reach postgres\:\/\/`},
 		"slash in URL":     {"cannot reach amqp://app:hun/ter2@mq:5672", "ter2", "cannot reach"},
@@ -55,6 +75,7 @@ func TestTaskDataCredentials(t *testing.T) {
 		"GitHub":           {"denied for ghp_" + "hunter2", "hunter2", "denied for"},
 		"Slack":            {"denied for xoxb-" + "123456-hunter2", "hunter2", "denied for"},
 		"Slack address":    {"post https://hooks.slack.com/" + "services/T0/B0/hunter2 failed", "hunter2", "failed"},
+		"Slack with port":  {"post https://hooks.slack.com:443/" + "services/T0/B0/hunter2 failed", "hunter2", "failed"},
 		"GovSlack address": {"post https://hooks.slack-gov.com/" + "services/T0/B0/hunter2 failed", "hunter2", "failed"},
 		"Google":           {"denied for AIza" + "SyA1234567890abcdefghijklmnopqrstuv", "SyA123", "denied for"},
 		"Telegram":         {"bot 123456789:" + "AAhunter2AAhunter2AAhunter2 failed", "hunter2", "failed"},
@@ -173,6 +194,7 @@ func TestTaskDataFoldsCase(t *testing.T) {
 func TestTaskDataKeepsNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
+		"Passwort falsch", "Der Port 8080 ist falsch",
 		"KubePersistentVolumeFillingUp", "KubernetesJobFailedV2Exporter", "KubeHpaV2MaxReplicas", "alert-board-7d9f8b6c5d-x2x4z", "http_5xx_p99_5m_rate_1h_avg",
 		"disk-pressure on node-12", "task-runner-abcdefgh", "compass=north", "author: example", "Bearer token missing", "Token refresh failed",
 		"registry.example/shop:1.25", "nginx:1.25@sha256:45b23dee08af", "0192f0a0-0000-7000-8000-000000000910", "https://runbooks.example/KubePodCrashLooping",

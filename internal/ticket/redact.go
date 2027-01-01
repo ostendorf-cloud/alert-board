@@ -16,6 +16,9 @@ import (
 
 const redacted = "[redacted]"
 
+const proseName = `passw(?:or)?d|passphrase|pwd|secret|token|api[ _-]?key|passwort|kennwort|(?:zugangs|api)[ _-]?schl(?:ü|ue)ssel`
+const credentialName = proseName + `|access[_-]?key|private[_-]?key|signature|credential`
+
 // credentials match secret values. Each group is a value to remove. A nested group is the part that
 // can also appear without its prefix.
 var credentials = []*regexp.Regexp{
@@ -24,14 +27,14 @@ var credentials = []*regexp.Regexp{
 	// A data source name without a scheme, for example app:value@tcp(db:3306).
 	regexp.MustCompile(`(?i)(?:^|[\s"'=(])[\w.-]+:([^\s/:@]+)@(?:(?:tcp|udp|unix)\(|[a-z0-9.-]+:[0-9]{2,5}\b)`),
 	regexp.MustCompile(`(?i)(/v1/pings/([^\s/?#"'<>]+)\S*)`),
-	regexp.MustCompile(`(?i)hooks\.slack[\w.-]*/(?:services|workflows|triggers)/(\S+)`),
+	regexp.MustCompile(`(?i)hooks\.slack[\w.-]*(?::[0-9]+)?/(?:services|workflows|triggers)/(\S+)`),
 	regexp.MustCompile(`(?i)/api/webhooks/(\S+)`),
 	regexp.MustCompile(`(?i)[?&](?:key|code|sig|k)=([^\s&#]+)`),
 	// A name that holds one of these words, as in DB_PASSWORD, clientSecret or X-Api-Key.
-	regexp.MustCompile(`(?i)(?:passw(?:or)?d|passphrase|pwd|secret|token|api[ _-]?key|access[_-]?key|private[_-]?key|signature|credential)[\w.-]*` + assigned),
+	regexp.MustCompile(`(?i)(?:` + credentialName + `)[\w.-]*` + assigned),
 	// Shorter words count only on their own: compass and author are harmless.
 	regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:` + shortName + `|auth|authorization|cookie|sig)` + assigned),
-	regexp.MustCompile(`(?i)(?:password|passwd|passphrase|pwd|secret|token|api[ _-]?key)\s+(?:is\s+)?["']?([^\s"']*[0-9][^\s"']{3,}|[^\s"']{5,}[0-9][^\s"']*)`),
+	regexp.MustCompile(`(?i)(?:` + proseName + `)\s+(?:(?:is|ist)\s+)?["']?([^\s"']*[0-9][^\s"']{3,}|[^\s"']{5,}[0-9][^\s"']*)`),
 	regexp.MustCompile(`(?i)\bbearer\s+([^\s"']+)`),
 	regexp.MustCompile(`(?i)authorization["'\\]*\s*[:=]\s*["'\\]*(?:basic|digest|token)\s+([^\s"']+)`),
 	// Options of command line tools: curl -u user:value, mysql -pvalue, sshpass -p value.
@@ -58,7 +61,7 @@ const argument = `(?:\\?"([^"]+)|\\?'([^']+)|([^\s"']+))`
 const shortName = `(?:pg|db|my|mysql|redis|mongo|smtp|mail|ssh|ldap|user|root|admin)?pass`
 
 var (
-	sensitiveName = regexp.MustCompile(`(?i)passw(?:or)?d|passphrase|pwd|secret|token|api[ _-]?key|access[_-]?key|private[_-]?key|signature|credential|(?:^|[^a-z0-9])` + shortName + `$|^(?:auth|authorization|cookie|sig)$`)
+	sensitiveName = regexp.MustCompile(`(?i)` + credentialName + `|(?:^|[^a-z0-9])` + shortName + `$|^(?:auth|authorization|cookie|sig)$`)
 	// A user name alone in a URL can be a token, but it is too often a plain word to look for it elsewhere.
 	userInfo  = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://([^\s/?#@]+)@`)
 	basic     = regexp.MustCompile(`(?i)\bbasic\s+([a-z0-9+/_-]{4,}=*)`)
