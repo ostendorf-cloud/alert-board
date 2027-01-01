@@ -12,6 +12,8 @@ const props = defineProps<{
   pages: number
 }>()
 const { t } = useI18n()
+const route = useRoute()
+const opened = computed(() => props.members.some((a) => a.id === (route.params as { id?: string }).id))
 const localePath = useLocalePath()
 const position = useBoardPosition()
 function rememberBoard(id: string) {
@@ -25,13 +27,17 @@ const acknowledged = computed(() => props.members.filter((a) => a.acknowledged_a
 const silent = computed(() => props.members.filter((a) => a.silenced_until).length)
 </script>
 <template>
-  <li class="relative flex items-start md:items-center gap-4 px-4 py-3 hover:bg-muted/50">
+  <li
+    class="relative grid grid-cols-[2.25rem_minmax(0,1fr)_1rem] items-start gap-4 px-4 py-3.5 lg:grid-cols-[2.25rem_minmax(0,1fr)_11.875rem_7.5rem_1rem] lg:items-center"
+    :class="opened ? 'bg-primary/10' : 'hover:bg-muted/50'"
+  >
     <SeverityBadge :severity="alert.severity" compact />
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0">
       <NuxtLink
         :id="'alert-' + alert.id"
         :to="localePath({ path: '/alerts/' + alert.id, query: boardQuery })"
-        class="font-semibold wrap-anywhere after:absolute after:inset-0"
+        :aria-current="opened ? 'true' : undefined"
+        class="text-[0.9375rem] font-semibold wrap-anywhere after:absolute after:inset-0"
         @click="rememberBoard(alert.id)"
         >{{ alert.title }}</NuxtLink
       >
@@ -40,7 +46,7 @@ const silent = computed(() => props.members.filter((a) => a.silenced_until).leng
       }}</UiBadge>
       <UiBadge v-if="current?.auto_resolvable" class="ml-2" variant="outline">{{ t('board.auto') }}</UiBadge>
       <UiBadge v-if="current?.flapping" class="ml-2" variant="outline">{{ t('board.flapping') }}</UiBadge>
-      <p class="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+      <p class="line-clamp-4 text-sm lg:line-clamp-2 wrap-anywhere text-muted-foreground">
         <Sparkles aria-hidden="true" class="mr-1 inline size-3 text-primary" />{{
           current?.reason ?? t('board.absent')
         }}
@@ -55,16 +61,14 @@ const silent = computed(() => props.members.filter((a) => a.silenced_until).leng
             : t('board.silent', { count: silent, total: members.length })
         }}
       </p>
-      <span class="text-sm wrap-anywhere text-muted-foreground md:hidden"
+      <span class="text-sm wrap-anywhere text-muted-foreground lg:hidden"
         >{{ alert.source.name }} · {{ since && relative(since, now) }}</span
       >
     </div>
-    <span class="hidden max-w-56 text-sm wrap-anywhere text-muted-foreground md:block">{{
-      alert.source.name
-    }}</span>
+    <span class="hidden text-sm wrap-anywhere text-muted-foreground lg:block">{{ alert.source.name }}</span>
     <time
       v-if="since"
-      class="hidden w-28 text-sm text-muted-foreground md:block"
+      class="hidden text-sm text-muted-foreground lg:block"
       :datetime="since"
       :title="t(`board.row.${alert.state}`) + ' · ' + dateTime(since)"
       >{{ relative(since, now) }}</time

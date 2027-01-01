@@ -42,13 +42,12 @@ const count = computed(() =>
   groups.value.reduce((n, g) => n + g.rows.reduce((sum, row) => sum + row.length, 0), 0),
 )
 const attention = computed(() => groups.value.find((g) => g.key === 'attention')?.rows.length ?? 0)
+const openId = computed(() => (route.params as { id?: string }).id)
 const members = computed(() =>
   alerts.status.value === 'success' && sorting.status.value === 'success'
     ? (groups.value
         .flatMap((g) => g.rows)
-        .find((row) =>
-          row.some((a) => a.id === (route.params as { id?: string }).id && a.state === 'open'),
-        ) ?? [])
+        .find((row) => row.some((a) => a.id === openId.value && a.state === 'open')) ?? [])
     : [],
 )
 async function refresh(remaining?: Alert[]) {
@@ -203,11 +202,15 @@ const sourceOptions = computed(() => [
 
     <div class="flex flex-col gap-6">
       <section v-for="group in groups" :key="group.key" :aria-labelledby="'group-' + group.key">
-        <component :is="group.key === 'irrelevant' ? 'details' : 'div'">
+        <component
+          :is="group.key === 'irrelevant' ? 'details' : 'div'"
+          :open="(group.key === 'irrelevant' && group.rows.flat().some((a) => a.id === openId)) || undefined"
+        >
           <component
             :is="group.key === 'irrelevant' ? 'summary' : 'h2'"
             :id="'group-' + group.key"
             class="mb-2 font-semibold"
+            :class="{ 'text-muted-foreground': group.key === 'irrelevant' }"
             >{{ t(`board.groups.${group.key}`) }}
             <span class="ml-2 font-normal text-muted-foreground">{{ group.rows.length }}</span></component
           >

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Sparkles } from '@lucide/vue'
 import type { Alert } from '@alert-board/api-client'
 
 // What the models say about an alert, one entry for each judge. Reasons are text of a model and
@@ -17,12 +18,16 @@ const { dateTime } = useFormat()
         <summary v-if="part" class="my-2">
           {{ t('board.others', { count: alert.judgments.length - 1 }) }}
         </summary>
-        <ul class="divide-y rounded-xl border text-sm">
+        <ul class="flex flex-col gap-2 text-sm">
           <li
             v-for="(judgment, index) in alert.judgments.slice(part, part ? undefined : 1)"
             :key="index"
-            class="flex flex-col gap-2 p-4 wrap-anywhere"
-            :class="judgment.needs_person ? 'bg-destructive/5' : 'bg-success/10'"
+            class="flex flex-col gap-2 rounded-xl border p-4 wrap-anywhere"
+            :class="
+              judgment.needs_person
+                ? 'border-destructive/40 bg-destructive/5'
+                : 'border-success/40 bg-success/10'
+            "
           >
             <p
               class="text-lg font-semibold"
@@ -33,15 +38,21 @@ const { dateTime } = useFormat()
             <p v-if="judgment.revision < alert.revision" class="text-muted-foreground">
               {{ t('alert.judgments.older') }}
             </p>
-            <p class="whitespace-pre-line">{{ judgment.reason }}</p>
+            <p class="whitespace-pre-line">
+              <Sparkles aria-hidden="true" class="mr-1.5 inline size-3.5 text-primary" />{{ judgment.reason }}
+            </p>
             <div class="flex flex-wrap gap-2">
-              <UiBadge v-if="!judgment.relevant" variant="outline">{{
+              <UiBadge v-if="!judgment.relevant" variant="outline" class="border-foreground/25">{{
                 t('alert.judgments.relevant.no')
               }}</UiBadge>
-              <UiBadge v-if="judgment.auto_resolvable" variant="outline">{{ t('board.auto') }}</UiBadge>
-              <UiBadge v-if="judgment.flapping" variant="outline">{{ t('board.flapping') }}</UiBadge>
+              <UiBadge v-if="judgment.auto_resolvable" variant="outline" class="border-foreground/25">{{
+                t('board.auto')
+              }}</UiBadge>
+              <UiBadge v-if="judgment.flapping" variant="outline" class="border-foreground/25">{{
+                t('board.flapping')
+              }}</UiBadge>
             </div>
-            <div class="flex flex-wrap gap-2 text-muted-foreground">
+            <div class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
               <h3>{{ t(`alert.judgments.judge.${judgment.judge.kind}`, { name: judgment.judge.name }) }}</h3>
               <time :datetime="judgment.judged_at">{{ dateTime(judgment.judged_at) }}</time>
             </div>

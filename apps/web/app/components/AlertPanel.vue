@@ -128,23 +128,22 @@ function count(n: number) {
 }
 </script>
 <template>
-  <UiSheetHeader class="p-0 pr-7">
-    <div class="flex items-center gap-3">
-      <SeverityBadge v-if="alert" :severity="alert.severity" compact /><UiSheetTitle
-        as="h1"
-        class="wrap-anywhere"
-        >{{ alert?.title ?? t('alert.title') }}</UiSheetTitle
-      >
+  <UiSheetHeader class="flex-row items-center gap-3 p-0 pr-7">
+    <SeverityBadge v-if="alert" :severity="alert.severity" compact />
+    <div class="min-w-0">
+      <UiSheetTitle as="h1" tabindex="-1" class="text-lg leading-snug wrap-anywhere outline-none">{{
+        alert?.title ?? t('alert.title')
+      }}</UiSheetTitle>
+      <UiSheetDescription>{{
+        alert
+          ? t(`severity.${alert.severity}`) +
+            ' · ' +
+            t(`alertState.${alert.state}`) +
+            ' · ' +
+            relative(alert.started_at, now)
+          : t('states.loading')
+      }}</UiSheetDescription>
     </div>
-    <UiSheetDescription>{{
-      alert
-        ? t(`severity.${alert.severity}`) +
-          ' · ' +
-          t(`alertState.${alert.state}`) +
-          ' · ' +
-          relative(alert.started_at, now)
-        : t('states.loading')
-    }}</UiSheetDescription>
   </UiSheetHeader>
   <ViewStates
     :status="status"
@@ -214,55 +213,59 @@ function count(n: number) {
           v-for="member in members"
           :key="member.id"
           :to="localePath({ path: '/alerts/' + member.id, query: boardQuery })"
-          class="flex justify-between gap-2 border-b py-3 text-sm wrap-anywhere"
+          class="flex justify-between gap-2 border-b py-3 last:border-b-0 last:pb-0 text-sm wrap-anywhere"
           ><span>{{ member.title }}</span
           ><span class="shrink-0 text-muted-foreground"
             >{{ relative(member.started_at, now) }} ›</span
           ></NuxtLink
         >
       </section>
-      <h2 class="border-t pt-4 font-semibold">{{ t('board.message') }}</h2>
-      <p v-if="alert.description" class="wrap-anywhere whitespace-pre-line">
-        {{ alert.description }}
-      </p>
-      <p v-if="alert.link">
-        <a
-          v-if="link"
-          :href="link"
-          target="_blank"
-          rel="noopener noreferrer nofollow"
-          class="inline-flex items-center gap-1.5 rounded-sm break-all text-primary underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      <section class="flex flex-col gap-3 border-t pt-4 text-sm">
+        <h2 class="text-base font-semibold">{{ t('board.message') }}</h2>
+        <p v-if="alert.description" class="text-muted-foreground wrap-anywhere whitespace-pre-line">
+          {{ alert.description }}
+        </p>
+
+        <dl
+          class="grid gap-x-3 gap-y-2 tabular-nums grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[9.375rem_minmax(0,1fr)]"
         >
-          {{ t('alert.link') }}
-          <ExternalLink class="size-4 shrink-0" aria-hidden="true" />
-          <span class="sr-only">{{ t('legal.newTab') }}</span>
-        </a>
-        <span v-else class="break-all text-muted-foreground">{{ alert.link }}</span>
-      </p>
+          <dt class="text-muted-foreground">{{ t('board.filter.source') }}</dt>
+          <dd class="wrap-anywhere">{{ alert.source.name }}</dd>
+          <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
+          <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
+          <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
+          <dd>{{ dateTime(alert.started_at) }}</dd>
+          <template v-if="alert.ended_at">
+            <dt class="text-muted-foreground">{{ t('alert.ended') }}</dt>
+            <dd>{{ dateTime(alert.ended_at) }}</dd>
+          </template>
+          <template v-if="alert.acknowledged_at">
+            <dt class="text-muted-foreground">{{ t('alert.acknowledged') }}</dt>
+            <dd>{{ dateTime(alert.acknowledged_at) }}</dd>
+          </template>
+          <template v-if="alert.silenced_until">
+            <dt class="text-muted-foreground">{{ t('alert.silencedUntil') }}</dt>
+            <dd>{{ dateTime(alert.silenced_until) }}</dd>
+          </template>
+        </dl>
+        <p v-if="alert.link">
+          <a
+            v-if="link"
+            :href="link"
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            class="inline-flex items-center gap-1.5 rounded-sm break-all text-primary underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            {{ t('alert.link') }}
+            <ExternalLink class="size-4 shrink-0" aria-hidden="true" />
+            <span class="sr-only">{{ t('legal.newTab') }}</span>
+          </a>
+          <span v-else class="break-all text-muted-foreground">{{ alert.link }}</span>
+        </p>
+      </section>
 
-      <dl class="grid gap-x-6 gap-y-2 text-sm tabular-nums grid-cols-[auto_minmax(0,1fr)]">
-        <dt class="text-muted-foreground">{{ t('board.filter.source') }}</dt>
-        <dd class="wrap-anywhere">{{ alert.source.name }}</dd>
-        <dt class="text-muted-foreground">{{ t('alert.started') }}</dt>
-        <dd>{{ dateTime(alert.started_at) }}</dd>
-        <template v-if="alert.ended_at">
-          <dt class="text-muted-foreground">{{ t('alert.ended') }}</dt>
-          <dd>{{ dateTime(alert.ended_at) }}</dd>
-        </template>
-        <dt class="text-muted-foreground">{{ t('alert.lastSeen') }}</dt>
-        <dd>{{ dateTime(alert.last_seen_at) }} ({{ relative(alert.last_seen_at, now) }})</dd>
-        <template v-if="alert.acknowledged_at">
-          <dt class="text-muted-foreground">{{ t('alert.acknowledged') }}</dt>
-          <dd>{{ dateTime(alert.acknowledged_at) }}</dd>
-        </template>
-        <template v-if="alert.silenced_until">
-          <dt class="text-muted-foreground">{{ t('alert.silencedUntil') }}</dt>
-          <dd>{{ dateTime(alert.silenced_until) }}</dd>
-        </template>
-      </dl>
-
-      <details v-if="labels.length > 0" aria-labelledby="alert-labels">
-        <summary id="alert-labels" class="mb-2 font-semibold">
+      <details v-if="labels.length > 0" class="border-t pt-4" aria-labelledby="alert-labels">
+        <summary id="alert-labels" class="mb-2 text-sm font-semibold text-muted-foreground">
           {{ t('alert.labels') }} ({{ labels.length }})
         </summary>
         <dl class="divide-y rounded-lg border font-mono text-xs">
@@ -294,7 +297,9 @@ function count(n: number) {
       <TicketList v-if="alert.tickets.length > 0" :alert="alert" :offered="offered" @again="report" />
 
       <details>
-        <summary id="alert-history" class="mb-2 font-semibold">{{ t('alert.history.title') }}</summary>
+        <summary id="alert-history" class="mb-2 text-sm font-semibold text-muted-foreground">
+          {{ t('alert.history.title') }}
+        </summary>
         <ol class="divide-y rounded-lg border text-sm tabular-nums">
           <li
             v-for="episode in alert.episodes"
@@ -337,7 +342,4 @@ function count(n: number) {
       />
     </template>
   </ViewStates>
-  <NuxtLink class="text-sm text-primary" :to="localePath({ path: '/', query: boardQuery })">{{
-    t('alert.back')
-  }}</NuxtLink>
 </template>

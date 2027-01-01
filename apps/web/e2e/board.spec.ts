@@ -124,7 +124,7 @@ test.describe('board', () => {
     await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
 
     await page.reload()
-    const back = page.getByRole('link', { name: 'Back to the board' })
+    const back = page.getByRole('button', { name: 'Back to the board' })
     await back.focus()
     await page.keyboard.press('Enter')
 
@@ -186,7 +186,7 @@ test.describe('board', () => {
     await page.getByRole('button', { name: 'Acknowledge', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Remove acknowledgment' })).toBeVisible()
     await expect(page.getByRole('term').filter({ hasText: 'Acknowledged' })).toBeVisible()
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'requests fail' })
     await expect(row).toContainText('Acknowledged')
     await page.getByRole('link', { name: /requests fail/ }).click()
@@ -220,7 +220,7 @@ test.describe('board', () => {
     await dialog.getByRole('button', { name: 'Silence' }).click()
     await expect(dialog).toHaveCount(0)
 
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'requests fail' })
     await expect(row).toContainText('Silenced until')
     await expectNoSidewaysScroll(page)
@@ -267,7 +267,7 @@ test.describe('board', () => {
     await judgments.getByRole('link', { name: /85 percent full/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: /85 percent full/ })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Judgments' })).toHaveCount(0)
-    await page.getByRole('link', { name: 'Back to the board' }).click()
+    await page.getByRole('button', { name: 'Back to the board' }).click()
     await expect(page.getByLabel('Source')).toHaveValue(id(10))
   })
 
@@ -552,3 +552,57 @@ for (const close of ['Escape', 'Back']) {
     await expect(page.getByRole('searchbox')).toHaveValue('Disk')
   })
 }
+
+test('lines up the sources, marks the opened cause and focuses its heading', async ({ context, page }) => {
+  await signIn(context)
+  const items = seed(Date.now(), apiOrigin).alerts.slice(0, 3)
+  items[2]!.source = { ...items[2]!.source, name: 'alertmanager.example.com' }
+  for (const alert of items)
+    alert.grouping = {
+      external: true,
+      disputed: false,
+      needs_person: false,
+      relevant: true,
+      related_alert_ids: alert.id === id(101) ? [id(102)] : [],
+    }
+  await page.route(
+    (url) => url.pathname.endsWith('/alerts'),
+    (route) => route.fulfill({ json: { items } }),
+  )
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/v1/**/alerts/' + id(102), async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/en-US')
+  const rows = page.getByRole('main').getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(page.locator('[aria-current=true]')).toHaveCount(0)
+  const left = async (row: number) => (await rows.nth(row).locator('> span').nth(1).boundingBox())!.x
+  expect(await left(0)).toBe(await left(1))
+
+  // The second member of the cause opens, and its alert arrives after the panel.
+  await page.goto('/en-US/alerts/' + id(102))
+  const heading = page.getByRole('dialog').locator('h1')
+  await expect(heading).toBeFocused()
+  await expect(heading).toHaveText('Alert')
+  release()
+  await expect(heading).toHaveText(/85 percent full/)
+  await expect(heading).toBeFocused()
+  const marked = page.locator('main li:has([aria-current=true])')
+  await expect(marked).toHaveCount(1)
+  await expect(marked).toContainText('requests fail')
+  const color = (row: import('@playwright/test').Locator) =>
+    row.evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(await color(marked)).not.toBe(await color(page.locator('main li:not(:has([aria-current]))')))
+
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: /requests fail/ })
+    .last()
+    .click()
+  await expect(heading).toHaveText(/requests fail/)
+  await expect(heading).toBeFocused()
+})

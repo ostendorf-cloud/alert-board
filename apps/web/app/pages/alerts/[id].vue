@@ -7,6 +7,11 @@ const { t } = useI18n()
 function close() {
   void router.replace(localePath({ path: '/', query: route.query }))
 }
+// The heading is there while the alert still loads, so the focus stays when the content arrives.
+function focusHeading(event: Event) {
+  event.preventDefault()
+  ;(event.target as HTMLElement).querySelector('h1')?.focus()
+}
 </script>
 <template>
   <AlertBoard>
@@ -21,7 +26,8 @@ function close() {
       >
         <CustomSheetContent
           :close-label="t('alert.back')"
-          class="w-full gap-5 overflow-y-auto p-6 sm:max-w-[560px]"
+          class="w-full gap-5 bg-card overflow-y-auto p-6 sm:max-w-[560px]"
+          @open-auto-focus="focusHeading"
           @close-auto-focus.prevent
         >
           <AlertPanel :key="route.path" :members="members" :refresh="refresh" />
