@@ -163,3 +163,45 @@ for (const [locale, heading] of [
     await expect(page.getByRole('switch', { name: /windkraft/i })).not.toBeChecked()
   })
 }
+
+test('saves an exception and restores default routing', async ({ page }) => {
+  const project = '0192f0a0-0000-7000-8000-000000000910'
+  await page.route('**/targets*', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: project, kind: 'windkraft', project_name: 'Billing', server_url: 'https://example.org' },
+        ],
+      },
+    }),
+  )
+  await page.goto('/en-US/sources')
+  const form = page.locator('form').filter({ hasText: 'Save task settings' })
+  const select = form.getByLabel('Cluster')
+  await expect(select).toHaveValue('')
+  for (const value of [project, '']) {
+    await select.selectOption(value)
+    await form.getByRole('button', { name: 'Save task settings' }).click()
+    await expect(page.getByText('Task settings saved.').first()).toBeVisible()
+    await page.reload()
+    await expect(select).toHaveValue(value)
+  }
+})
+
+test('members do not load automation settings', async ({ page }) => {
+  let requested = false
+  await page.route('**/v1/me', async (route) => {
+    const res = await route.fetch()
+    const data = await res.json()
+    data.organizations[0].role = 'member'
+    await route.fulfill({ response: res, json: data })
+  })
+  await page.route('**/windkraft-automation', (route) => {
+    requested = true
+    return route.fallback()
+  })
+  await page.goto('/en-US/issues')
+  await expect(page.getByRole('heading', { name: 'windkraft projects' })).toBeVisible()
+  await expect(page.getByText('Automatic windkraft tasks')).toHaveCount(0)
+  expect(requested).toBe(false)
+})

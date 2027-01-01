@@ -64,7 +64,6 @@ useLegalHead(
       >
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
-        <p v-if="section.id === 'model'">{{ t('privacy.automation') }}</p>
         <template v-if="section.id === 'model'">
           <p v-for="provider in providers" :key="provider" :data-ss-any="provider" data-model-scope>
             {{ t('privacy.sharedModel') }}
@@ -89,6 +88,10 @@ useLegalHead(
             </i18n-t>
           </p>
         </template>
+      </section>
+      <section id="windkraft" class="flex flex-col gap-3">
+        <h2 class="text-xl font-semibold">{{ t('privacy.tasks') }}</h2>
+        <p>{{ t('privacy.automation') }}</p>
       </section>
     </div>
     <LegalLocalStorage :locale="locale">

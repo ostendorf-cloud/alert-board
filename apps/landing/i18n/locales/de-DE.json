@@ -119,7 +119,8 @@
     "safeguard": "EU-Standardvertragsklauseln",
     "title": "Datenschutzerklärung",
     "description": "Welche Daten die Startseite, die App und die Dokumentation von {productName} speichern und wohin sie gehen.",
-    "automation": "Wenn der Inhaber oder ein Administrator automatische Aufgaben aktiviert, sendet Alert Board den Fehler, die Quelle, den Beginn, die Anzahl der Wiederholungen, den Link zum Alert und die Einschätzung des Modells an das eingestellte windkraft-Projekt. Alle mit Leserechten im Projekt können diese Daten sehen. Wenn Sie das Projekt aus Alert Board entfernen, bleiben die Aufgaben in windkraft."
+    "tasks": "Automatische windkraft-Aufgaben",
+    "automation": "Wenn der Inhaber oder ein Administrator automatische Aufgaben aktiviert, sendet Alert Board den Fehler, die Quelle, den Beginn, die Anzahl der Wiederholungen, den Link zum Alert und die Einschätzung des Modells an das eingestellte windkraft-Projekt. Alle mit Leserechten im Projekt können diese Daten sehen. Wenn du das Projekt aus Alert Board entfernst, bleiben die Aufgaben in windkraft."
   },
   "legal": {
     "missing": "Der Betreiber dieser Website hat seine Angaben noch nicht eingetragen."

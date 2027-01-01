@@ -27,6 +27,8 @@ let state: State = seed(Date.now(), publicUrl)
 let model: { name: string; country: string; protocol: string; endpoint: string } | undefined
 let judgmentLanguage = 'en-US'
 let enabled = false
+const defaults = () => ({ enabled: false, state: 'new', daily_limit: 5, overrides: [] })
+let automation: Record<string, unknown> = defaults()
 let counter = 1000
 let unclear = false
 let noApp = false
@@ -75,6 +77,7 @@ createServer(async (request, response) => {
       model = undefined
       judgmentLanguage = 'en-US'
       enabled = false
+      automation = defaults()
     }
     if (action === 'empty') state = { ...state, alerts: [], sources: [], heartbeats: [] }
     if (action === 'quiet') state.alerts = []
@@ -130,8 +133,11 @@ createServer(async (request, response) => {
   if (!path.startsWith(prefix)) return problem(response, 404, 'not_found')
   const [resource, item, action] = path.slice(prefix.length).split('/')
 
-  if (resource === 'windkraft-automation')
-    return send(response, 200, { enabled: false, state: 'new', daily_limit: 5, overrides: [] })
+  if (resource === 'windkraft-automation') {
+    if (method === 'GET') return send(response, 200, automation)
+    automation = await read(request)
+    return send(response, 204)
+  }
   if (resource === 'model-settings') {
     if (method === 'GET')
       return send(response, 200, {

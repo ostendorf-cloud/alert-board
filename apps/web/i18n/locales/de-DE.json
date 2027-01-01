@@ -762,9 +762,9 @@
   "automation": {
     "title": "Automatische windkraft-Aufgaben",
     "error": "Die Einstellungen für Aufgaben konnten nicht geladen werden.",
-    "disclosure": "Bei aktiver Sortierung kann Alert Board Fehler, Quellen, Zeiten, Wiederholungen, Links und Vermutungen des Modells an alle senden, die das Projekt lesen dürfen. Neu kann sofort einen Agenten starten. Unter Quellen wählen Sie für jede Quelle ein Projekt.",
+    "disclosure": "Bei aktiver Sortierung kann Alert Board Fehler, Quellen, Zeiten, Wiederholungen, Links und Vermutungen des Modells an alle senden, die das Projekt lesen dürfen. Neu kann sofort einen Agenten starten. Unter Quellen wählst du für jede Quelle ein Projekt.",
     "full": "Tageslimit erreicht. Ab Mitternacht UTC sind wieder neue Aufgaben möglich.",
-    "blocked": "Ein Projekt wurde entfernt. Wählen Sie unter Quellen für jede gesperrte Quelle ein Projekt oder den Standard.",
+    "blocked": "Ein Projekt wurde entfernt. Wähle unter Quellen für jede gesperrte Quelle ein Projekt oder den Standard.",
     "inherit": "Standardprojekt verwenden",
     "removed": "Bis zur Auswahl gesperrt",
     "enable": "windkraft-Aufgaben automatisch anlegen",
@@ -778,6 +778,6 @@
     "automatic": "Automatische Aufgabe",
     "shared": "Gemeinsame Aufgabe",
     "earlier": "Frühere Episode",
-    "refused": "windkraft hat die Aufgabe abgelehnt. Prüfen Sie vor dem nächsten Versuch Projekt und Token."
+    "refused": "windkraft hat die Aufgabe abgelehnt. Prüfe vor dem nächsten Versuch Projekt und Token."
   }
 }

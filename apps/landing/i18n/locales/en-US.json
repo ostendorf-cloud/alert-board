@@ -119,6 +119,7 @@
     "safeguard": "EU Standard Contractual Clauses",
     "title": "Privacy policy",
     "description": "What the landing page, the app and the documentation of {productName} store, and where data goes.",
+    "tasks": "Automatic windkraft tasks",
     "automation": "If an owner or admin enables automatic tasks, Alert Board sends the failure, source, start time, recurrence count, alert link and model assessment to the configured windkraft project. Everyone with read access to that project can see these data. Removing the project from Alert Board leaves the tasks in windkraft."
   },
   "legal": {
