@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.9.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.8.0...v0.9.0) (2027-01-01)
+
+### Features
+
+- create windkraft tasks for fixable alerts automatically ([#68](https://github.com/ostendorf-cloud/alert-board/pull/68))
+- group open alerts by cause and judgment ([#67](https://github.com/ostendorf-cloud/alert-board/pull/67))
+- create windkraft tasks from alerts ([#65](https://github.com/ostendorf-cloud/alert-board/pull/65))
+
+### Bug Fixes
+
+- show the note on consumer dispute resolution in the imprint ([#70](https://github.com/ostendorf-cloud/alert-board/pull/70))
+- disclose Telegram judgment reasons and bound the grouping query ([#69](https://github.com/ostendorf-cloud/alert-board/pull/69))
+
 ## [v0.8.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.7.0...v0.8.0) (2026-12-31)
 
 ### Features
