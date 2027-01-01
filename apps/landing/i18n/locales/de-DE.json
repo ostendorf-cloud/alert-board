@@ -39,7 +39,7 @@
     "intro": "{productName} sammelt, was dein Monitoring ohnehin schon meldet. Es wertet selbst keine Metriken aus und ersetzt auch den Alertmanager nicht.",
     "board": {
       "title": "Ein Board",
-      "text": "Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben. Sobald eine Lieferung ankommt, aktualisiert sich die Seite. Aus einem Alert kannst du eine windkraft-Aufgabe oder mit einer GitHub-App ein GitHub-Issue anlegen."
+      "text": "Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben. Sobald eine Lieferung ankommt, aktualisiert sich die Seite. Aus einem Alert kannst du eine Windkraft-Aufgabe oder mit einer GitHub-App ein GitHub-Issue anlegen."
     },
     "sources": {
       "title": "Anbindung per Webhook",
@@ -83,7 +83,7 @@
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
     "intro": "Du installierst {productName} mit Helm auf Kubernetes. Deine Daten bleiben in deiner PostgreSQL-Datenbank. Wenn der Eigentümer die Sortierung einschaltet, gehen Alertdaten auch an den von ihm bestätigten Anbieter.",
-    "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht, und zwar über deinen OpenID-Connect-Anbieter. Alert Board speichert von eigenen API-Tokens nur den Hash und verschlüsselt Telegram-Bot-Tokens und windkraft-Tokens.",
+    "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht, und zwar über deinen OpenID-Connect-Anbieter. Alert Board speichert von eigenen API-Tokens nur den Hash und verschlüsselt Telegram-Bot-Tokens und Windkraft-Tokens.",
     "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
   "cta": {
@@ -116,8 +116,8 @@
     "safeguard": "EU-Standardvertragsklauseln",
     "title": "Datenschutzerklärung",
     "description": "Welche Daten die Startseite, die App und die Dokumentation von {productName} speichern und wohin sie gehen.",
-    "tasks": "Automatische windkraft-Aufgaben",
-    "automation": "Wenn der Inhaber oder ein Administrator automatische Aufgaben aktiviert, sendet Alert Board den Fehler, die Quelle, den Beginn, die Anzahl der Wiederholungen, den Link zum Alert und die Einschätzung des Modells an das eingestellte windkraft-Projekt. Alle mit Leserechten im Projekt können diese Daten sehen. Wenn du das Projekt aus Alert Board entfernst, bleiben die Aufgaben in windkraft."
+    "tasks": "Automatische Windkraft-Aufgaben",
+    "automation": "Wenn der Inhaber oder ein Administrator automatische Aufgaben aktiviert, sendet Alert Board den Fehler, die Quelle, den Beginn, die Anzahl der Wiederholungen, den Link zum Alert und die Einschätzung des Modells an das eingestellte Windkraft-Projekt. Alle mit Leserechten im Projekt können diese Daten sehen. Wenn du das Projekt aus Alert Board entfernst, bleiben die Aufgaben in Windkraft."
   },
   "legal": {
     "missing": "Der Betreiber dieser Website hat seine Angaben noch nicht eingetragen."
