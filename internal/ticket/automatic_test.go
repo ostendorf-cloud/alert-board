@@ -55,6 +55,7 @@ func TestTaskDataCredentials(t *testing.T) {
 		"GitHub":           {"denied for ghp_" + "hunter2", "hunter2", "denied for"},
 		"Slack":            {"denied for xoxb-" + "123456-hunter2", "hunter2", "denied for"},
 		"Slack address":    {"post https://hooks.slack.com/" + "services/T0/B0/hunter2 failed", "hunter2", "failed"},
+		"GovSlack address": {"post https://hooks.slack-gov.com/" + "services/T0/B0/hunter2 failed", "hunter2", "failed"},
 		"Google":           {"denied for AIza" + "SyA1234567890abcdefghijklmnopqrstuv", "SyA123", "denied for"},
 		"Telegram":         {"bot 123456789:" + "AAhunter2AAhunter2AAhunter2 failed", "hunter2", "failed"},
 		"JWT":              {"denied eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxIn0.c2lnbmF0dXJl now", "eyJ", "now"},

@@ -24,7 +24,7 @@ var credentials = []*regexp.Regexp{
 	// A data source name without a scheme, for example app:value@tcp(db:3306).
 	regexp.MustCompile(`(?i)(?:^|[\s"'=(])[\w.-]+:([^\s/:@]+)@(?:(?:tcp|udp|unix)\(|[a-z0-9.-]+:[0-9]{2,5}\b)`),
 	regexp.MustCompile(`(?i)(/v1/pings/([^\s/?#"'<>]+)\S*)`),
-	regexp.MustCompile(`(?i)hooks\.slack\.com/(?:services|workflows|triggers)/(\S+)`),
+	regexp.MustCompile(`(?i)hooks\.slack[\w.-]*/(?:services|workflows|triggers)/(\S+)`),
 	regexp.MustCompile(`(?i)/api/webhooks/(\S+)`),
 	regexp.MustCompile(`(?i)[?&](?:key|code|sig|k)=([^\s&#]+)`),
 	// A name that holds one of these words, as in DB_PASSWORD, clientSecret or X-Api-Key.
