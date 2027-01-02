@@ -83,7 +83,7 @@
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
     "intro": "Du installierst {productName} mit Helm auf Kubernetes. Deine Daten bleiben in deiner PostgreSQL-Datenbank. Wenn der Eigentümer die Sortierung einschaltet, gehen Alertdaten auch an den von ihm bestätigten Anbieter.",
-    "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht, und zwar über deinen OpenID-Connect-Anbieter. Alert Board speichert von eigenen API-Tokens nur den Hash und verschlüsselt Telegram-Bot-Tokens und Windkraft-Tokens.",
+    "security": "Anmelden kann sich nur, wessen E-Mail-Adresse auf deiner Erlaubnisliste steht. Die erste Anmeldung läuft über deinen OpenID-Connect-Anbieter. Alert Board speichert von eigenen API-Tokens nur den Hash und verschlüsselt Telegram-Bot-Tokens und Windkraft-Tokens.",
     "license": "Der Quellcode steht unter der Elastic License 2.0"
   },
   "cta": {
