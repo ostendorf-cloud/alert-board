@@ -19,6 +19,9 @@
   "commit-subjects": [
     "**"
   ],
+  "dependency-review": [
+    "**"
+  ],
   "gitignore": [
     ".gitignore"
   ],
