@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.10.1](https://github.com/ostendorf-cloud/alert-board/compare/v0.10.0...v0.10.1) (2027-01-02)
+
+### Bug Fixes
+
+- ask before edits are lost and sort ended alerts by their end ([#74](https://github.com/ostendorf-cloud/alert-board/pull/74))
+
 ## [v0.10.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.9.0...v0.10.0) (2027-01-02)
 
 ### Features
