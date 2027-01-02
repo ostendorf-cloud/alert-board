@@ -273,9 +273,59 @@ test.describe('when the settings cannot be read', () => {
     const panel = page.getByRole('dialog')
     await expect(panel.getByRole('alert')).toContainText('Could not load automatic task settings.')
     await expect(panel.getByRole('button', { name: 'Disconnect' })).toBeVisible()
+    await expectAccessible(page)
     broken = false
     await panel.getByRole('button', { name: 'Try again' }).click()
     await expect(panel.getByRole('switch', { name: 'Create automatically' })).toBeChecked()
+  })
+})
+
+test.describe('when the sources cannot be read', () => {
+  test.use({ allowStatuses: [401, 503] })
+  test('says so, tries again and still turns the tasks off', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/integrations`)
+    await page.route('**/windkraft-automation', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const response = await route.fetch()
+      const json = await response.json()
+      json.overrides[0].blocked = true
+      await route.fulfill({ response, json })
+    })
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    let broken = true
+    await page.route('**/sources?*', async (route) => {
+      if (!broken) return route.fallback()
+      await held
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/problem+json',
+        json: { title: 'unavailable', status: 503, code: 'unavailable' },
+      })
+    })
+    await page.goto(serverPanel)
+    const panel = page.getByRole('dialog')
+    const save = panel.getByRole('button', { name: 'Save', exact: true })
+    const on = panel.getByRole('switch', { name: 'Create automatically' })
+    await expect(on).toBeChecked()
+    await expect(panel.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible()
+    answer()
+    const message = panel.getByRole('alert').filter({ hasText: 'Could not load the sources.' })
+    await expect(message).toBeVisible()
+    await expect(panel.getByRole('status').filter({ hasText: 'Loading' })).toHaveCount(0)
+    await expectAccessible(page)
+
+    await expect(save).toBeDisabled()
+    await on.click()
+    await expect(save).toBeEnabled()
+    await on.click()
+
+    broken = false
+    await message.getByRole('button', { name: 'Try again' }).click()
+    await expect(panel.getByLabel('Cluster')).toHaveValue('blocked')
+    await expect(message).toHaveCount(0)
+    await panel.getByLabel('Cluster').selectOption('No tasks')
+    await expect(save).toBeEnabled()
   })
 })
 

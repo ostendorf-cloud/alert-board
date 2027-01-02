@@ -88,7 +88,7 @@ async function submit() {
     <CircleAlert />
     <UiAlertDescription>
       <p>{{ t('automation.error') }}</p>
-      <UiButton variant="outline" size="sm" class="mt-3 max-md:h-11" @click="query.refetch()">
+      <UiButton variant="outline" size="sm" class="mt-3 text-foreground max-md:h-11" @click="query.refetch()">
         {{ t('states.error.retry') }}
       </UiButton>
     </UiAlertDescription>
@@ -161,6 +161,25 @@ async function submit() {
     </CustomSettingsRow>
 
     <h3 class="mt-6 mb-1 text-base font-semibold">{{ t('automation.sources') }}</h3>
+    <UiAlert v-if="sources.error.value" variant="destructive" role="alert" class="my-3">
+      <CircleAlert />
+      <UiAlertDescription>
+        <p>{{ t('automation.sourcesError') }}</p>
+        <UiButton
+          type="button"
+          variant="outline"
+          size="sm"
+          class="mt-3 text-foreground max-md:h-11"
+          @click="sources.refetch()"
+        >
+          {{ t('states.error.retry') }}
+        </UiButton>
+      </UiAlertDescription>
+    </UiAlert>
+    <div v-else-if="!sources.data.value" role="status" class="my-3 flex flex-col gap-3">
+      <span class="sr-only">{{ t('states.loading') }}</span>
+      <UiSkeleton v-for="n in 3" :key="n" class="h-9 max-md:h-11" />
+    </div>
     <p v-if="sources.data.value?.length === 0" class="text-sm text-muted-foreground">
       {{ t('automation.noSources') }}
     </p>

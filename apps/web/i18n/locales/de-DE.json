@@ -818,6 +818,7 @@
     "capHint": "Danach entscheidest du am Alert",
     "allServers": "Diese Einstellungen und das Tageslimit gelten für alle Windkraft-Server.",
     "sources": "Welche Quelle in welches Projekt",
+    "sourcesError": "Die Quellen konnten nicht geladen werden.",
     "noSources": "Noch keine Quellen. Lege unter Quellen die erste an.",
     "more": "Weitere Einstellungen",
     "needsProject": "Wähle unter „Weitere Einstellungen“ ein Standardprojekt, damit du speichern kannst.",

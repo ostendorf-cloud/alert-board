@@ -818,6 +818,7 @@
     "capHint": "After that, you decide at the alert",
     "allServers": "These settings and the daily limit apply to all Windkraft servers.",
     "sources": "Which source goes to which project",
+    "sourcesError": "Could not load the sources.",
     "noSources": "No sources yet. Create the first one under Sources.",
     "more": "More settings",
     "needsProject": "Choose a default project under \"More settings\" to save.",
