@@ -15,7 +15,7 @@ function focusHeading(event: Event) {
 </script>
 <template>
   <AlertBoard>
-    <template #default="{ members, refresh }">
+    <template #default="{ members, refresh, judged }">
       <UiSheet
         :open="true"
         @update:open="
@@ -30,7 +30,7 @@ function focusHeading(event: Event) {
           @open-auto-focus="focusHeading"
           @close-auto-focus.prevent
         >
-          <AlertPanel :key="route.path" :members="members" :refresh="refresh" />
+          <AlertPanel :key="route.path" :members="members" :refresh="refresh" :judged="judged" />
         </CustomSheetContent>
       </UiSheet>
     </template>

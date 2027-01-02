@@ -19,14 +19,35 @@ const status = computed<ViewStatus>(() => {
   return view === 'content' && allowed.value && automation.status.value === 'pending' ? 'loading' : view
 })
 
-// What GitHub came back with is in the address.
-const added = computed(() => route.query.added === '1')
 const failures: Record<string, string> = {
   denied: messageKey('integrations.github.failure.denied'),
   not_available: messageKey('integrations.github.failure.notAvailable'),
   failed: messageKey('integrations.github.failure.failed'),
 }
-const failed = computed(() => failures[String(route.query.error ?? '')])
+// What GitHub came back with is in the address. It is shown once: the address loses it at once, and
+// the next navigation takes the message away.
+const answer = ref<{ added: boolean; text: string }>()
+function readAnswer() {
+  const { added, error, ...query } = route.query
+  const failure = failures[String(error)]
+  answer.value =
+    added === '1'
+      ? { added: true, text: messageKey('integrations.github.added') }
+      : failure
+        ? { added: false, text: failure }
+        : undefined
+  if (added === undefined && error === undefined) return
+  void router.replace({ query, hash: route.hash })
+}
+onMounted(readAnswer)
+watch(
+  () => route.fullPath,
+  (_to, from) => {
+    const before = router.resolve(from).query
+    // This is the address that readAnswer cleaned.
+    if (before.added === undefined && before.error === undefined) readAnswer()
+  },
+)
 
 const guide = computed(
   () => `https://docs.alert-board.dev${locale.value === 'de-DE' ? '/de-DE' : ''}/guides/create-github-issues`,
@@ -36,9 +57,23 @@ const panel = computed(() =>
   status.value === 'content' ? openPanel(route.query.panel, servers.value) : null,
 )
 const open = (value: string) => router.push({ query: { ...route.query, panel: value } })
+const { dirty, asking, leave, guard, discard, forget } = useUnsavedChanges(
+  (to) => to.path === route.path && to.query.panel === route.query.panel,
+)
+// The server can disappear while its panel is open, and the form goes with it.
+watch(
+  () => panel.value === null && dirty.value,
+  (lost) => {
+    if (lost) forget()
+  },
+)
+onBeforeRouteUpdate(guard)
+onBeforeRouteLeave(guard)
 function close() {
-  const { panel: _, ...query } = route.query
-  void router.replace({ query })
+  leave(() => {
+    const { panel: _, ...query } = route.query
+    return router.replace({ query, hash: route.hash })
+  })
 }
 async function saved(server: string) {
   // The panel opens only for a server that is in the list.
@@ -64,13 +99,13 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] 
 
 <template>
   <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
-    <UiAlert v-if="added" role="status">
+    <UiAlert v-if="answer?.added" role="status">
       <CircleCheck />
-      <UiAlertDescription>{{ t('integrations.github.added') }}</UiAlertDescription>
+      <UiAlertDescription>{{ t(answer.text) }}</UiAlertDescription>
     </UiAlert>
-    <UiAlert v-else-if="failed" variant="destructive" role="alert">
+    <UiAlert v-else-if="answer" variant="destructive" role="alert">
       <CircleAlert />
-      <UiAlertDescription>{{ t(failed) }}</UiAlertDescription>
+      <UiAlertDescription>{{ t(answer.text) }}</UiAlertDescription>
     </UiAlert>
 
     <ViewFrame
@@ -149,6 +184,8 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] 
 
       <template #dialogs>
         <IntegrationPanel
+          v-model:dirty="dirty"
+          v-model:asking="asking"
           :panel="panel"
           :servers="servers"
           :repositories="repositories"
@@ -156,6 +193,7 @@ const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] 
           :install-url="installUrl"
           :guide="guide"
           @close="close"
+          @discard="discard"
           @saved="saved"
         />
       </template>

@@ -23,6 +23,11 @@ export function useFormat() {
     return formatter.format(seconds, 'second')
   }
 
+  /** Like `relative` for something that happened. The clock of `useNow` can be a little behind it. */
+  function ago(value: string, now: number): string {
+    return relative(value, Math.max(now, Date.parse(value)))
+  }
+
   /** A length of time in its largest whole unit, for example "5 minutes". */
   function duration(seconds: number): string {
     const { value, unit } = splitDuration(seconds)
@@ -33,7 +38,7 @@ export function useFormat() {
     }).format(value)
   }
 
-  return { dateTime, relative, duration }
+  return { dateTime, relative, ago, duration }
 }
 
 /** The current time, renewed every 15 seconds, so that "3 minutes ago" stays true. */

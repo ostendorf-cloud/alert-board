@@ -28,7 +28,7 @@
     "lead": "All three send alerts to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
     "start": "Read the Helm guide",
     "source": "View the source",
-    "screenshot": "{productName} with example data. The open alerts are in one list, the critical ones first. Each alert shows its source and how long ago it started."
+    "screenshot": "{productName} with example data. The five open alerts are in one list, the critical ones first. Each alert shows its source and how long ago it started. One alert also shows the judgment of a model."
   },
   "run": {
     "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
@@ -39,7 +39,7 @@
     "intro": "{productName} collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
-      "text": "The board shows the open alerts of all sources, sorted by severity with the critical ones first. The page updates when a delivery arrives. Turn alerts into Windkraft tasks or connect a GitHub App to create GitHub issues."
+      "text": "The board shows the open alerts of all sources, the critical ones first. When a model judges them, the alerts that need a person move to the top and the others follow in groups. The page updates when a delivery arrives. Turn alerts into Windkraft tasks or connect a GitHub App to create GitHub issues."
     },
     "sources": {
       "title": "Sources push",

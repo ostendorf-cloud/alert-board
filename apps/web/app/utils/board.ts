@@ -52,6 +52,18 @@ export function compareAlerts(a: Alert, b: Alert): number {
   )
 }
 
+/** The newest end first. Alerts that ended together keep the order of open ones. */
+function compareEnded(a: Alert, b: Alert): number {
+  return (
+    Date.parse(b.ended_at ?? b.last_seen_at) - Date.parse(a.ended_at ?? a.last_seen_at) || compareAlerts(a, b)
+  )
+}
+
+/** Whether open alerts are grouped by judgment. `items` are the alerts before filtering. */
+export function usesJudgments(items: Alert[], enabled: boolean): boolean {
+  return enabled || items.some((a) => a.state === 'open' && a.grouping?.external)
+}
+
 export const openFilters: BoardFilters = { state: 'open', severity: null, source: null }
 export const buckets = ['all', 'attention', 'wait', 'unknown', 'irrelevant'] as const
 type Bucket = (typeof buckets)[number]
@@ -79,8 +91,9 @@ export function matches(a: Alert, f: BoardFilters) {
 
 // Construct the graph only from visible members. A contested alert cannot be a bridge.
 export function projectAlerts(items: Alert[], f: BoardFilters, enabled: boolean) {
-  const sorted = enabled || items.some((a) => a.state === 'open' && a.grouping?.external)
-  const visible = items.filter((a) => matches(a, f)).sort(compareAlerts)
+  const sorted = usesJudgments(items, enabled)
+  const compare = f.state === 'open' ? compareAlerts : compareEnded
+  const visible = items.filter((a) => matches(a, f)).sort(compare)
   const byId = new Map(visible.map((a) => [a.id, a]))
   const edges = new Map(visible.map((a) => [a.id, new Set<string>()]))
   for (const a of visible) {
@@ -105,7 +118,7 @@ export function projectAlerts(items: Alert[], f: BoardFilters, enabled: boolean)
       members.push(byId.get(id)!)
       for (const other of edges.get(id)!) pending.push(other)
     }
-    groups.find((g) => g.key === bucket(a, sorted))!.rows.push(members.sort(compareAlerts))
+    groups.find((g) => g.key === bucket(a, sorted))!.rows.push(members.sort(compare))
   }
   return groups.filter((g) => g.rows.length)
 }

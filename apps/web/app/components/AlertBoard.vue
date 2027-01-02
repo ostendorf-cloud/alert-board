@@ -16,6 +16,11 @@ const boardQuery = computed(() => filterQuery(filters.value))
 function change(part: Partial<BoardFilters>) {
   void router.replace({ query: filterQuery({ ...filters.value, ...part }) })
 }
+// The button goes away with the empty view, so the focus moves to the heading.
+async function clearFilters() {
+  await router.replace({ query: {} })
+  focusHeading()
+}
 const state = computed({
   get: () => filters.value.state as string,
   set: (value: string) => change({ state: value as AlertState }),
@@ -38,6 +43,8 @@ const heartbeats = useHeartbeatsQuery()
 const groups = computed(() =>
   projectAlerts(alerts.data.value?.items ?? [], filters.value, !!sorting.data.value),
 )
+// Without judgments, neither the count of causes nor an empty judgment means anything.
+const judged = computed(() => usesJudgments(alerts.data.value?.items ?? [], !!sorting.data.value))
 const count = computed(() =>
   groups.value.reduce((n, g) => n + g.rows.reduce((sum, row) => sum + row.length, 0), 0),
 )
@@ -115,7 +122,9 @@ const sourceOptions = computed(() => [
     :title="t('board.title')"
     :description="
       filters.state === 'open' && alerts.status.value === 'success' && sorting.status.value === 'success'
-        ? t('board.total', { count, attention })
+        ? judged
+          ? t('board.total', { count, attention })
+          : t('board.open', { count })
         : undefined
     "
     :status="status"
@@ -189,7 +198,7 @@ const sourceOptions = computed(() => [
             </span>
           </li>
         </ul>
-        <UiButton v-if="isFiltered(filters)" variant="outline" @click="router.replace({ query: {} })">
+        <UiButton v-if="isFiltered(filters)" variant="outline" @click="clearFilters">
           {{ t('board.empty.filtered.action') }}
         </UiButton>
         <UiButton v-else-if="!hasSenders" as-child>
@@ -221,6 +230,7 @@ const sourceOptions = computed(() => [
               :members="row"
               :alert="row[0]!"
               :now="now"
+              :judged="judged"
               :board-query="boardQuery"
               :pages="pages"
             />
@@ -232,7 +242,7 @@ const sourceOptions = computed(() => [
       <UiButton v-if="alerts.data.value?.more" variant="outline" @click="pages += 5">{{
         t('board.more')
       }}</UiButton>
-      <slot :members="members" :refresh="refresh" />
+      <slot :members="members" :refresh="refresh" :judged="judged" />
     </template>
   </ViewFrame>
 </template>

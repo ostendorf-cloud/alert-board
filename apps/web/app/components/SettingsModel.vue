@@ -21,6 +21,12 @@ const attempted = ref(false)
 const confirming = ref(false)
 const busy = computed(() => status.value?.result === 'pending')
 const own = computed(() => (view.value?.source === 'own' ? view.value : undefined))
+/** Why sorting cannot be switched on while no provider would receive the alerts. */
+const missing = computed(() => {
+  if (!view.value || (view.value.recipient && view.value.country)) return undefined
+  if (!view.value.edit) return t('model.none')
+  return view.value.allow_own ? t('model.needsModel') : t('model.needsOperator')
+})
 const countryOptions = computed(() => {
   const names = new Intl.DisplayNames(locale.value, { type: 'region', fallback: 'none' })
   return Object.entries(countries)
@@ -162,11 +168,13 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
         <template v-if="view.edit" #control
           ><UiSwitch
             :aria-label="view.enabled ? t('model.disable') : t('model.enable')"
+            :aria-describedby="missing ? `${id}-missing` : undefined"
             :disabled="busy || (!view.enabled && !canActivate(view))"
             :model-value="view.enabled"
             @update:model-value="activate(view.enabled ? undefined : view.selection)"
         /></template>
       </CustomSettingsRow>
+      <p v-if="missing" :id="`${id}-missing`">{{ missing }}</p>
       <CustomSettingsRow>
         <p>{{ t('model.language') }}</p>
         <p class="text-sm text-muted-foreground">{{ t('model.future') }}</p>
@@ -187,7 +195,6 @@ const messages = computed<Record<ModelDiagnostic | 'pending' | 'updated' | 'fail
         </template>
       </CustomSettingsRow>
       <p class="text-sm">{{ t('model.data') }}</p>
-      <p v-if="!view.recipient || !view.country">{{ t('model.none') }}</p>
       <div class="grid gap-3 sm:grid-cols-2" data-layout-group>
         <UiCard class="min-w-0 gap-2 p-4">
           <h3>{{ t('model.operator') }}</h3>

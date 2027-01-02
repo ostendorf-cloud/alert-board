@@ -131,7 +131,8 @@
       "open": "Started",
       "resolved": "Resolved",
       "stale": "Ended"
-    }
+    },
+    "open": "Open alerts: {count}"
   },
   "alert": {
     "title": "Alert",
@@ -373,7 +374,7 @@
   "channels": {
     "title": "Notifications",
     "text": "These Telegram chats receive messages when alerts open or resolve. For alerts from a source, turn on Send notifications for that source. With sorting on, alerts that can wait go into the daily summary. Heartbeats and alerts without a judgment bypass sorting. You can silence any alert.",
-    "summary": "Telegram chat {chat}, messages in {language}",
+    "summary": "Telegram chat {chat}",
     "lastError": "A message failed {time}:",
     "empty": {
       "title": "No channels yet",
@@ -532,6 +533,10 @@
         "sources": "Sources whose project you remove stay blocked until someone chooses again.",
         "done": "The server is disconnected.",
         "failed": "{count} project is still connected. Disconnect again. | {count} projects are still connected. Disconnect again."
+      },
+      "discard": {
+        "title": "Discard the changes?",
+        "action": "Discard changes"
       }
     },
     "github": {
@@ -627,7 +632,9 @@
     "keyInvalid": "Enter a valid API key without spaces.",
     "testLimited": "Too many model tests. Wait a minute before trying again.",
     "language": "Judgment language",
-    "future": "The model uses this language for future reasons in this organization."
+    "future": "The model uses this language for future reasons in this organization.",
+    "needsModel": "Sorting needs a model. Set up an organization model below, then you can switch it on.",
+    "needsOperator": "Sorting needs a model. Ask the operator for a shared model, then you can switch it on."
   },
   "accounts": {
     "back": "Go back",
@@ -754,7 +761,16 @@
       "factor": "Two-step verification",
       "linked": "Linked sign-ins",
       "devices": "Devices",
-      "delete": "Manage deletion"
+      "delete": "Manage deletion",
+      "editProfile": "Edit profile",
+      "set": "Set",
+      "unset": "Not set",
+      "appCode": "Code from an app",
+      "noneLinked": "None linked",
+      "active": "{count} active",
+      "noKeys": "None created",
+      "asFile": "Everything as a file",
+      "byEmail": "With confirmation by email"
     }
   },
   "windkraft": {

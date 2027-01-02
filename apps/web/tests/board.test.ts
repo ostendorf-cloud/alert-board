@@ -7,6 +7,7 @@ import {
   projectAlerts,
   openFilters,
   snapshot,
+  usesJudgments,
   isFiltered,
   parseFilters,
 } from '../app/utils/board'
@@ -92,6 +93,48 @@ describe('board projection', () => {
     ])
     expect(projectAlerts([c], openFilters, false)[0]?.key).toBe('all')
     expect(projectAlerts([c], openFilters, true)[0]?.key).toBe('unknown')
+  })
+  it('shows the newest end first and keeps ties in the order of open alerts', () => {
+    const ended = (id: string, severity: Severity, started: string, end: string): Alert => ({
+      ...alert(id, source, severity, started),
+      state: 'resolved',
+      ended_at: end,
+    })
+    const items = [
+      ended('old', 'critical', '2025-01-01', '2025-01-02'),
+      ended('tie-b', 'warning', '2025-06-01', '2025-12-01'),
+      ended('tie-a', 'warning', '2025-06-01', '2025-12-01'),
+      ended('tie-critical', 'critical', '2025-07-01', '2025-12-01'),
+      ended('new', 'info', '2025-02-01', '2026-01-01'),
+    ]
+    const order = (list: Alert[]) =>
+      projectAlerts(list, { ...openFilters, state: 'resolved' }, true)[0]!
+        .rows.flat()
+        .map((a) => a.id)
+    const expected = ['new', 'tie-critical', 'tie-a', 'tie-b', 'old']
+    expect(order(items)).toEqual(expected)
+    expect(order([...items].reverse())).toEqual(expected)
+  })
+  it('keeps severity, earliest start and ID for open causes and their members', () => {
+    const a = make('a', 'b', 'c'),
+      b = make('b'),
+      c = make('c'),
+      d = make('d')
+    b.started_at = '2025-06-01'
+    c.severity = 'critical'
+    d.started_at = '2025-01-01'
+    const rows = projectAlerts([a, b, c, d], openFilters, false)[0]!.rows
+    expect(rows.map((row) => row.map((item) => item.id))).toEqual([['c', 'b', 'a'], ['d']])
+  })
+  it('uses judgments with sorting on or an open external one, whatever the filters hide', () => {
+    const external = make('a')
+    const plain = alert('b', source, 'critical', '2026-01-01')
+    expect(usesJudgments([plain], false)).toBe(false)
+    expect(usesJudgments([plain], true)).toBe(true)
+    expect(usesJudgments([plain, external], false)).toBe(true)
+    expect(usesJudgments([plain, { ...external, state: 'resolved' }], false)).toBe(false)
+    const hidden = projectAlerts([plain, external], { ...openFilters, severity: 'critical' }, false)
+    expect(hidden.map((g) => g.key)).toEqual(['unknown'])
   })
   it('connects members across more than 25 pages', async () => {
     let page = 0

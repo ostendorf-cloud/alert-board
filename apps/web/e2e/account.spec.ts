@@ -351,3 +351,69 @@ test('the organization keeps its judgment language across locales', async ({ con
   await page.goto('/en-US/settings?tab=ai')
   await expect(field).toHaveValue('de-DE')
 })
+
+test('the rows of the account say what is set', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US/account')
+  const row = (name: string) => page.getByRole('main').getByRole('button', { name })
+  await expect(page.getByRole('button', { name: 'Edit profile' })).toBeVisible()
+  await expect(row('Password')).toContainText('Not set')
+  await expect(page.getByText('Code from an app')).toBeVisible()
+  await expect(row('Linked sign-ins')).toContainText('Example Login')
+  await expect(row('Personal keys')).toContainText('None created')
+  await expect(row('Your data')).toContainText('Everything as a file')
+  await expectAccessible(page)
+})
+
+for (const [locale, allowed, text] of [
+  ['en-US', true, 'Set up an organization model below'],
+  ['de-DE', true, 'Richte unten ein eigenes ein'],
+  ['en-US', false, 'Ask the operator for a shared model'],
+] as const) {
+  test(`says why sorting cannot be switched on: ${text}`, async ({ context, page }) => {
+    await signIn(context)
+    await page.route('**/model-settings', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), allow_own: allowed } })
+    })
+    await page.goto(`/${locale}/settings?tab=ai`)
+    const on = page.getByRole('switch')
+    await expect(on).toBeDisabled()
+    await expect(on).toHaveAccessibleDescription(new RegExp(text))
+  })
+}
+
+test('a channel names its language once', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/de-DE/settings?tab=channels')
+  await expect(page.getByText('Telegram-Chat -1001234567890', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Sprache der Nachrichten für On call')).toHaveValue('en-US')
+})
+
+for (const [address, button, heading] of [
+  ['/en-US/settings?tab=channels', 'Delete On call', 'Settings'],
+  ['/en-US/settings?tab=tokens', 'Revoke Model', 'Settings'],
+  ['/en-US/sources', 'Delete Cluster', 'Sources'],
+] as const) {
+  test(`the focus stays on the page after ${button}`, async ({ context, page }) => {
+    await signIn(context)
+    await page.goto(address)
+    await page.getByRole('button', { name: button }).press('Enter')
+    const question = page.getByRole('alertdialog')
+    await question.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await expect(page.getByRole('button', { name: button })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await question.getByRole('button').last().press('Enter')
+    await expect(page.getByRole('button', { name: button })).toHaveCount(0)
+    await expect(question).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeFocused()
+  })
+}
+
+test('the focus stays on the button when a confirmed action keeps it', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US/heartbeats')
+  await page.getByRole('button', { name: 'Pause Nightly backup' }).press('Enter')
+  await page.getByRole('alertdialog').getByRole('button').last().press('Enter')
+  await expect(page.getByRole('button', { name: 'Resume Nightly backup' })).toBeFocused()
+})

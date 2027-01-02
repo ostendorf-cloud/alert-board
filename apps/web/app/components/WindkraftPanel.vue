@@ -12,7 +12,7 @@ const notify = useNotify()
 const { deleteTarget } = useMutations()
 const { allowed, query } = useAutomation()
 
-const dirty = ref(false)
+const dirty = defineModel<boolean>('dirty', { required: true })
 const listed = ref(false)
 const adding = ref(false)
 const left = ref(0)
@@ -21,6 +21,12 @@ const left = ref(0)
 async function reload() {
   dirty.value = false
   if (allowed.value) await query.refetch()
+}
+
+/** The person agreed to lose the settings together with the server. */
+function gone() {
+  dirty.value = false
+  emit('gone')
 }
 
 const removing = ref<Target | null>(null)
@@ -38,7 +44,7 @@ async function remove() {
   try {
     await deleteTarget.mutateAsync(target.id)
     notify.success(t('windkraft.removed'))
-    if (last) emit('gone')
+    if (last) gone()
     else await reload()
   } catch (error) {
     notify.failure(error)
@@ -70,7 +76,7 @@ async function disconnect() {
   busy.value = false
   if (failed.length === 0) {
     notify.success(t('integrations.windkraft.disconnect.done'))
-    emit('gone')
+    gone()
     return
   }
   left.value = failed.length
