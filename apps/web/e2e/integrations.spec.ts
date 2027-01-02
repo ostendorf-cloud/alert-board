@@ -542,4 +542,33 @@ test.describe('unsaved settings', () => {
     await page.goto(serverPanel)
     await expect(limit).toHaveValue('9')
   })
+  for (const asked of [false, true]) {
+    test(`do not hold the page when the server is gone${asked ? ' while the question is open' : ''}`, async ({
+      page,
+      request,
+    }) => {
+      await request.post(`${apiOrigin}/__mock/integrations`)
+      await page.clock.install()
+      await page.goto(serverPanel)
+      const panel = page.getByRole('dialog')
+      const question = page.getByRole('alertdialog')
+      await panel.getByLabel('At most per day').fill('9')
+      if (asked) {
+        await page.keyboard.press('Escape')
+        await expect(question).toBeVisible()
+      }
+
+      // Someone else disconnects the server. The list is read again when the person returns to the tab.
+      await request.post(`${apiOrigin}/__mock/no-targets`)
+      await page.clock.fastForward(11_000)
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await expect(panel).toHaveCount(0)
+      await expect(question).toHaveCount(0)
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+
+      await page.getByRole('link', { name: 'Heartbeats' }).click()
+      await expect(page).toHaveURL(/\/heartbeats$/)
+      await expect(question).toHaveCount(0)
+    })
+  }
 })

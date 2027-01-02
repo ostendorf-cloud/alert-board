@@ -57,8 +57,15 @@ const panel = computed(() =>
   status.value === 'content' ? openPanel(route.query.panel, servers.value) : null,
 )
 const open = (value: string) => router.push({ query: { ...route.query, panel: value } })
-const { dirty, asking, leave, guard, discard } = useUnsavedChanges(
+const { dirty, asking, leave, guard, discard, forget } = useUnsavedChanges(
   (to) => to.path === route.path && to.query.panel === route.query.panel,
+)
+// The server can disappear while its panel is open, and the form goes with it.
+watch(
+  () => panel.value === null && dirty.value,
+  (lost) => {
+    if (lost) forget()
+  },
 )
 onBeforeRouteUpdate(guard)
 onBeforeRouteLeave(guard)

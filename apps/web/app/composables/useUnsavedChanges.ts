@@ -4,7 +4,8 @@ import type { RouteLocationNormalized } from 'vue-router'
 
 /**
  * Asks before a page loses changes that are not saved. `leave` runs a step that loses them, at once
- * or after the person agreed. The page passes its navigations to `guard`, which covers Back.
+ * or after the person agreed. The page passes its navigations to `guard`, which covers Back. It calls
+ * `forget` when the changes are gone without a decision.
  */
 export function useUnsavedChanges(keeps: (to: RouteLocationNormalized) => boolean) {
   const router = useRouter()
@@ -38,10 +39,13 @@ export function useUnsavedChanges(keeps: (to: RouteLocationNormalized) => boolea
     wanted.value = () => (distance ? router.go(distance) : router.push(to))
     return false
   }
-  function discard() {
-    const step = wanted.value
+  function forget() {
     wanted.value = undefined
     dirty.value = false
+  }
+  function discard() {
+    const step = wanted.value
+    forget()
     void step?.()
   }
 
@@ -52,5 +56,5 @@ export function useUnsavedChanges(keeps: (to: RouteLocationNormalized) => boolea
   window.addEventListener('beforeunload', unload)
   onScopeDispose(() => window.removeEventListener('beforeunload', unload))
 
-  return { dirty, asking, leave, guard, discard }
+  return { dirty, asking, leave, guard, discard, forget }
 }
