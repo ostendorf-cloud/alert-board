@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.10.2](https://github.com/ostendorf-cloud/alert-board/compare/v0.10.1...v0.10.2) (2027-01-02)
+
+### Bug Fixes
+
+- count the recurrences of one alert in automatic tasks ([#79](https://github.com/ostendorf-cloud/alert-board/pull/79))
+- accept an account cleanup that another worker finished ([#76](https://github.com/ostendorf-cloud/alert-board/pull/76))
+
 ## [v0.10.1](https://github.com/ostendorf-cloud/alert-board/compare/v0.10.0...v0.10.1) (2027-01-02)
 
 ### Bug Fixes
