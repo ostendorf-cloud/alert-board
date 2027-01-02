@@ -374,7 +374,7 @@
   "channels": {
     "title": "Benachrichtigungen",
     "text": "In diesen Telegram-Chats kommen Nachrichten an, wenn Alerts auftreten oder behoben werden. Schalte dafür bei der jeweiligen Quelle Benachrichtigungen senden ein. Wenn die Sortierung an ist, kommen Alerts, die laut Modell warten können, in die tägliche Übersicht. Heartbeats und Alerts ohne Einschätzung werden nicht sortiert. Du kannst jeden Alert stummschalten.",
-    "summary": "Telegram-Chat {chat}, Nachrichten auf {language}",
+    "summary": "Telegram-Chat {chat}",
     "lastError": "Am {time} konnte eine Nachricht nicht gesendet werden:",
     "empty": {
       "title": "Noch keine Kanäle",
@@ -632,7 +632,9 @@
     "keyInvalid": "Gib einen gültigen API-Schlüssel ohne Leerzeichen ein.",
     "testLimited": "Es wurden zu viele Tests gestartet. Warte eine Minute und versuche es erneut.",
     "language": "Sprache der Einschätzungen",
-    "future": "Das Modell schreibt künftige Begründungen für diese Organisation in dieser Sprache."
+    "future": "Das Modell schreibt künftige Begründungen für diese Organisation in dieser Sprache.",
+    "needsModel": "Die Sortierung braucht ein Modell. Richte unten ein eigenes ein, dann kannst du sie einschalten.",
+    "needsOperator": "Die Sortierung braucht ein Modell. Bitte den Betreiber um ein gemeinsames, dann kannst du sie einschalten."
   },
   "accounts": {
     "back": "Zurück",
@@ -759,7 +761,16 @@
       "factor": "Bestätigung in zwei Schritten",
       "linked": "Verknüpfte Anmeldungen",
       "devices": "Geräte",
-      "delete": "Kontolöschung verwalten"
+      "delete": "Kontolöschung verwalten",
+      "editProfile": "Profil bearbeiten",
+      "set": "Festgelegt",
+      "unset": "Nicht festgelegt",
+      "appCode": "Code aus einer App",
+      "noneLinked": "Keine verknüpft",
+      "active": "{count} aktiv",
+      "noKeys": "Keine angelegt",
+      "asFile": "Alles als Datei",
+      "byEmail": "Mit Bestätigung per E-Mail"
     }
   },
   "windkraft": {

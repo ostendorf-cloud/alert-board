@@ -132,8 +132,6 @@ const editOpen = computed({
 const languageOptions = computed(() =>
   locales.value.map((item) => ({ value: item.code as string, label: item.name ?? item.code })),
 )
-const languageName = (code: string) =>
-  languageOptions.value.find((item) => item.value === code)?.label ?? code
 watch(
   () => props.active,
   (active) => {
@@ -168,9 +166,7 @@ watch(
               <div class="min-w-0">
                 <h3 class="font-semibold break-words">{{ channel.name }}</h3>
                 <p class="text-sm break-words text-muted-foreground">
-                  {{
-                    t('channels.summary', { chat: channel.chat_id, language: languageName(channel.language) })
-                  }}
+                  {{ t('channels.summary', { chat: channel.chat_id }) }}
                 </p>
               </div>
               <template #control>

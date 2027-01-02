@@ -102,6 +102,21 @@ const security = computed(() =>
     (c) => !ofKeys(c) && c.action !== 'sendMail' && c.action !== 'deletion' && c.action !== 'link_oidc',
   ),
 )
+// The second line of each row says what is set now.
+const summaries = computed(() => {
+  const active = state.snapshot?.keys.length ?? 0
+  const providers = methods.value?.identities.items.map(
+    (identity) => identity.provider?.display_name ?? labels.value.unknownProvider,
+  )
+  return {
+    password: methods.value?.password_set ? t('accounts.page.set') : t('accounts.page.unset'),
+    linked: providers?.length
+      ? new Intl.ListFormat(locale.value).format(new Set(providers))
+      : t('accounts.page.noneLinked'),
+    keys: active ? t('accounts.page.active', { count: active }) : t('accounts.page.noKeys'),
+    deletion: state.snapshot?.deletion?.email_confirmation_required ? t('accounts.page.byEmail') : undefined,
+  }
+})
 const keys = computed(() => visible.value.filter(ofKeys))
 const secret = computed(() => state.result.secret)
 const codes = computed(() => state.result.codes?.join('\n'))
@@ -204,14 +219,14 @@ function keepValue(event: Event) {
         }
       "
       :panels="{
-        profile: { label: labels.profile },
+        profile: { label: t('accounts.page.editProfile') },
         passkeys: { label: t('accounts.page.passkeys') },
-        password: { label: labels.password },
-        'second-factor': { label: t('accounts.page.factor') },
-        'linked-sign-ins': { label: t('accounts.page.linked') },
-        'api-keys': { label: labels.apiKeys },
-        export: { label: t('settings.account.export.title') },
-        delete: { label: t('accounts.page.delete') },
+        password: { label: labels.password, summary: summaries.password },
+        'second-factor': { label: t('accounts.page.factor'), summary: t('accounts.page.appCode') },
+        'linked-sign-ins': { label: t('accounts.page.linked'), summary: summaries.linked },
+        'api-keys': { label: labels.apiKeys, summary: summaries.keys },
+        export: { label: t('settings.account.export.title'), summary: t('accounts.page.asFile') },
+        delete: { label: t('accounts.page.delete'), summary: summaries.deletion },
       }"
       :second-factor-enabled="methods?.totp_enabled"
     >
