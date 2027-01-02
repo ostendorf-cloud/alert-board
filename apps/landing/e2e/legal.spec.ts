@@ -180,6 +180,9 @@ for (const locale of locales) {
         ? 'Die Begründung kann Angaben aus dem Alert wiedergeben, etwa seine Beschreibung oder Labels.'
         : 'The reason may repeat information from the alert, such as its description or labels.',
     )
+    await expect(page.locator('section#windkraft').getByRole('heading')).toHaveText(
+      locale === 'de-DE' ? 'Automatische Windkraft-Aufgaben' : 'Automatic Windkraft tasks',
+    )
     await expect(page.locator('section#windkraft')).toContainText(
       locale === 'de-DE' ? 'Leserechten' : 'read access',
     )

@@ -25,8 +25,8 @@ const (
 
 	badRepository       = "repository needs to be owner/name."
 	badTicket           = "title needs 1 to 256 characters, body at most 60000."
-	badTicketState      = "For windkraft choose new or backlog and use at most 200 title characters. Omit state for GitHub."
-	badWindkraftProject = "Choose a windkraft project and send its project_id."
+	badTicketState      = "For Windkraft choose new or backlog and use at most 200 title characters. Omit state for GitHub."
+	badWindkraftProject = "Choose a Windkraft project and send its project_id."
 )
 
 func caller(ctx context.Context) ticket.Caller {
@@ -146,14 +146,14 @@ func (s *server) finishGitHubTarget(w http.ResponseWriter, r *http.Request) {
 	if done.Result == ticket.Added {
 		result = url.Values{"added": {"1"}}
 	}
-	http.Redirect(w, r, s.AppURL+"/"+locale(done.Locale)+"/issues?"+result.Encode(), http.StatusFound) //nolint:gosec // The configured web app; locale is one of two.
+	http.Redirect(w, r, s.AppURL+"/"+locale(done.Locale)+"/integrations?"+result.Encode(), http.StatusFound) //nolint:gosec // The configured web app; locale is one of two.
 }
 
 func targetOf(r ticket.Target) gen.Target {
 	return gen.Target{Id: r.ID, Kind: gen.TargetKind(r.Kind), Repository: r.Repository, ProjectId: r.ProjectID, ProjectName: r.ProjectName, ServerUrl: r.ServerURL, CreatedAt: r.CreatedAt.UTC()}
 }
 
-const badWindkraftInput = "Use an HTTPS API address and a personal windkraft token."
+const badWindkraftInput = "Use an HTTPS API address and a personal Windkraft token."
 
 func targetProblem(f *ticket.FailedError) gen.Problem {
 	p := problem(http.StatusBadGateway, gen.TargetFailed, "Cannot connect the project", f.Reason)

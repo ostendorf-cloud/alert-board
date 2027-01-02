@@ -96,12 +96,12 @@ export interface paths {
         };
         /**
          * Read automatic task settings
-         * @description Owners and admins use a session. Omit a source to inherit the default project.
+         * @description Owners and admins use a session. A source that is neither in overrides nor in excluded_source_ids inherits the default project.
          */
         get: operations["getWindkraftAutomation"];
         /**
          * Replace automatic task settings
-         * @description Owners and admins use a session. Omit a source to inherit the default project.
+         * @description Owners and admins use a session. A source that is neither in overrides nor in excluded_source_ids inherits the default project.
          */
         put: operations["putWindkraftAutomation"];
         post?: never;
@@ -2707,8 +2707,25 @@ export interface components {
             daily_limit: number;
             /** @example false */
             readonly limit_reached?: boolean;
+            /**
+             * @description The lowest severity that creates a task. info lets every alert through, also one of unknown severity. Always returned. Omit on PUT to keep the stored value.
+             * @example info
+             * @enum {string}
+             */
+            minimum_severity?: "critical" | "warning" | "info";
+            /**
+             * Format: int64
+             * @description Automatic attempts since midnight UTC in all projects together.
+             * @example 2
+             */
+            readonly tasks_today?: number;
             /** @example [] */
             overrides: components["schemas"]["WindkraftRoute"][];
+            /**
+             * @description Sources that create no automatic tasks. Always returned. Omit on PUT to keep the stored list. A source cannot be here and in overrides.
+             * @example []
+             */
+            excluded_source_ids?: string[];
         };
         WindkraftRoute: {
             /**

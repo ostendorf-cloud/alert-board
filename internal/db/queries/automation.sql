@@ -1,11 +1,11 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: LockAutomation :one
-SELECT task_enabled, task_state, task_limit, default_target_id FROM organizations WHERE id = @id FOR NO KEY UPDATE;
+SELECT task_enabled, task_state, task_limit, task_severity, default_target_id FROM organizations WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetAutomation :exec
 UPDATE organizations SET task_enabled = @task_enabled, task_state = @task_state,
-    task_limit = @task_limit, default_target_id = @default_target_id, updated_at = now()
+    task_limit = @task_limit, task_severity = @task_severity, default_target_id = @default_target_id, updated_at = now()
 WHERE id = @id;
 
 -- name: CountReservations :one

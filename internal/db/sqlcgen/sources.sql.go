@@ -70,6 +70,24 @@ func (q *Queries) DeleteSource(ctx context.Context, arg DeleteSourceParams) (int
 	return result.RowsAffected(), nil
 }
 
+const excludeSources = `-- name: ExcludeSources :execrows
+UPDATE sources SET tasks_excluded = true, updated_at = now()
+WHERE organization_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+`
+
+type ExcludeSourcesParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+func (q *Queries) ExcludeSources(ctx context.Context, arg ExcludeSourcesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, excludeSources, arg.OrganizationID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findSourceByName = `-- name: FindSourceByName :one
 SELECT id FROM sources
 WHERE organization_id = $1 AND name = $2 AND deleted_at IS NULL
@@ -207,6 +225,30 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) (Ins
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listExcludedSources = `-- name: ListExcludedSources :many
+SELECT id FROM sources WHERE organization_id = $1 AND deleted_at IS NULL AND tasks_excluded ORDER BY id
+`
+
+func (q *Queries) ListExcludedSources(ctx context.Context, organizationID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listExcludedSources, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRoutes = `-- name: ListRoutes :many
@@ -374,8 +416,8 @@ func (q *Queries) ReplaceSourceToken(ctx context.Context, arg ReplaceSourceToken
 }
 
 const resetRoutes = `-- name: ResetRoutes :exec
-UPDATE sources SET override_target_id = NULL, route_blocked = false, updated_at = now()
-WHERE organization_id = $1 AND override_target_id IS NOT NULL AND deleted_at IS NULL
+UPDATE sources SET override_target_id = NULL, route_blocked = false, tasks_excluded = false, updated_at = now()
+WHERE organization_id = $1 AND (override_target_id IS NOT NULL OR tasks_excluded) AND deleted_at IS NULL
 `
 
 func (q *Queries) ResetRoutes(ctx context.Context, organizationID uuid.UUID) error {

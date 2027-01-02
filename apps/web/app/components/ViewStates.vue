@@ -5,8 +5,9 @@ import { CircleAlert, RefreshCw } from '@lucide/vue'
 const props = defineProps<{
   status: ViewStatus
   error?: unknown
-  emptyTitle: string
-  emptyText: string
+  /** A view that is never empty needs no texts for it. */
+  emptyTitle?: string
+  emptyText?: string
 }>()
 
 const emit = defineEmits<{ retry: [] }>()

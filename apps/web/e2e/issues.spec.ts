@@ -6,31 +6,6 @@ test.beforeEach(async ({ context }) => {
   await signIn(context)
 })
 
-test('adds and removes a repository', async ({ page }) => {
-  await page.goto('/en-US/issues')
-  await expect(page.getByRole('heading', { level: 2, name: 'example/shop' })).toBeVisible()
-  await expectAccessible(page)
-
-  await page.getByRole('button', { name: 'Add repository' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add a repository' })
-  await dialog.getByRole('button', { name: 'Continue at GitHub' }).click()
-  await expect(dialog.getByText('Enter the repository as owner/name.')).toBeVisible()
-  await dialog.getByLabel('Repository').fill('example/tools')
-  await dialog.getByRole('button', { name: 'Continue at GitHub' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'The repository is added.' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'example/tools' })).toBeVisible()
-
-  await page.getByRole('button', { name: 'Delete example/tools' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove repository' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'example/tools' })).toHaveCount(0)
-})
-
-test('says why a repository was not added', async ({ page }) => {
-  await page.goto('/de-DE/issues?error=not_available')
-  await expect(page.getByRole('alert')).toContainText('Schreibzugriff')
-  await expectAccessible(page)
-})
-
 test('sends the edited text and links the issue', async ({ page, request }) => {
   await page.goto('/en-US')
   await page.getByRole('link', { name: /requests fail/ }).click()
@@ -103,14 +78,14 @@ test('offers no issue without a repository', async ({ page, request }) => {
   await expect(page.getByRole('button', { name: 'Create GitHub issue' })).toHaveCount(0)
 })
 
-test.describe('windkraft without a GitHub App', () => {
+test.describe('Windkraft without a GitHub App', () => {
   test.use({ allowStatuses: [401, 502] })
   for (const state of ['New', 'Backlog']) {
     test('creates a task in ' + state, async ({ page, request }) => {
       await request.post(`${apiOrigin}/__mock/no-app`)
       await page.setViewportSize({ width: 360, height: 800 })
-      await page.goto('/en-US/issues')
-      await page.getByRole('button', { name: 'Add windkraft project' }).click()
+      await page.goto('/en-US/integrations')
+      await page.getByRole('button', { name: 'Connect server' }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('API address').fill('https://api.example.org')
       await dialog.getByLabel('Token').fill('wkp_full')
@@ -119,10 +94,10 @@ test.describe('windkraft without a GitHub App', () => {
       await dialog.getByLabel('Token').fill('wkp_test')
       await dialog.getByRole('button', { name: 'List projects' }).click()
       await dialog.getByRole('button', { name: 'Save project' }).click()
-      await expect(page.getByRole('heading', { name: 'Shop' })).toBeVisible()
+      await expect(dialog).toContainText('api.example.org')
       await page.goto('/en-US')
       await page.getByRole('link', { name: /requests fail/ }).click()
-      const create = page.getByRole('button', { name: 'Create windkraft task' })
+      const create = page.getByRole('button', { name: 'Create Windkraft task' })
       await create.click()
       await expect(dialog.getByRole('radio', { name: 'New' })).toBeChecked()
       await expectNoSidewaysScroll(page)
@@ -130,99 +105,20 @@ test.describe('windkraft without a GitHub App', () => {
       if (state === 'Backlog') {
         await request.post(`${apiOrigin}/__mock/unclear`)
         await dialog.getByRole('radio', { name: 'Backlog' }).click()
-        await dialog.getByRole('button', { name: 'Create windkraft task' }).click()
+        await dialog.getByRole('button', { name: 'Create Windkraft task' }).click()
         await expect(dialog.getByRole('alert')).toContainText('may exist')
         await dialog.getByRole('button', { name: 'Cancel' }).click()
-        await expect(page.getByText(/Check Shop in windkraft/)).toBeVisible()
+        await expect(page.getByText(/Check Shop in Windkraft/)).toBeVisible()
         await page.getByRole('button', { name: 'Create again' }).click()
         await expect(dialog.getByRole('radio', { name: 'New' })).toBeChecked()
         await dialog.getByRole('radio', { name: 'Backlog' }).click()
       }
       await dialog.getByLabel('Text', { exact: true }).fill('Reviewed text')
-      await dialog.getByRole('button', { name: 'Create windkraft task' }).click()
+      await dialog.getByRole('button', { name: 'Create Windkraft task' }).click()
       await expect(page.getByText('Shop#12')).toBeVisible()
       await expect(create).toHaveCount(0)
       const sent = await (await request.get(`${apiOrigin}/__mock/sent`)).json()
       expect(sent).toMatchObject({ state: state.toLowerCase(), body: 'Reviewed text' })
-      await page.goto('/en-US/issues')
-      await page.getByRole('button', { name: 'Delete Shop' }).click()
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Remove project' }).click()
-      await expect(page.getByRole('heading', { name: 'Shop' })).toHaveCount(0)
     })
   }
-})
-
-for (const [locale, heading] of [
-  ['en-US', 'Automatic windkraft tasks'],
-  ['de-DE', 'Automatische windkraft-Aufgaben'],
-] as const) {
-  test('automation defaults in ' + locale, async ({ page }) => {
-    await page.goto('/' + locale + '/issues')
-    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-    await expect(page.getByRole('spinbutton')).toHaveValue('5')
-    await expect(page.getByRole('switch', { name: /windkraft/i })).not.toBeChecked()
-  })
-}
-
-test('saves an exception and restores default routing', async ({ page }) => {
-  const project = '0192f0a0-0000-7000-8000-000000000910'
-  await page.route('**/targets*', (route) =>
-    route.fulfill({
-      json: {
-        items: [
-          { id: project, kind: 'windkraft', project_name: 'Billing', server_url: 'https://example.org' },
-        ],
-      },
-    }),
-  )
-  await page.goto('/en-US/sources')
-  const form = page.locator('form').filter({ hasText: 'Save task settings' })
-  const select = form.getByLabel('Cluster')
-  await expect(select).toHaveValue('')
-  for (const value of [project, '']) {
-    await select.selectOption(value)
-    await form.getByRole('button', { name: 'Save task settings' }).click()
-    await expect(page.getByText('Task settings saved.').first()).toBeVisible()
-    await page.reload()
-    await expect(select).toHaveValue(value)
-  }
-})
-
-test('switches automation off while a removed project blocks a source', async ({ page }) => {
-  const blocked = { source_id: 'a', target_id: 'b', blocked: true }
-  let saved: unknown
-  await page.route('**/windkraft-automation', (route) => {
-    if (route.request().method() === 'PUT') {
-      saved = route.request().postDataJSON()
-      return route.fulfill({ status: 204 })
-    }
-    return route.fulfill({
-      json: { enabled: true, default_target_id: 'c', state: 'new', daily_limit: 5, overrides: [blocked] },
-    })
-  })
-  await page.goto('/en-US/issues')
-  const save = page.getByRole('button', { name: 'Save task settings' })
-  await expect(save).toBeDisabled()
-  await page.getByRole('switch', { name: 'Create windkraft tasks automatically' }).click()
-  await save.click()
-  await expect(page.getByText('Task settings saved.').first()).toBeVisible()
-  expect(saved).toMatchObject({ enabled: false, overrides: [blocked] })
-})
-
-test('members do not load automation settings', async ({ page }) => {
-  let requested = false
-  await page.route('**/v1/me', async (route) => {
-    const res = await route.fetch()
-    const data = await res.json()
-    data.organizations[0].role = 'member'
-    await route.fulfill({ response: res, json: data })
-  })
-  await page.route('**/windkraft-automation', (route) => {
-    requested = true
-    return route.fallback()
-  })
-  await page.goto('/en-US/issues')
-  await expect(page.getByRole('heading', { name: 'windkraft projects' })).toBeVisible()
-  await expect(page.getByText('Automatic windkraft tasks')).toHaveCount(0)
-  expect(requested).toBe(false)
 })

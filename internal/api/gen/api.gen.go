@@ -552,6 +552,27 @@ func (e TokenScope) Valid() bool {
 	}
 }
 
+// Defines values for WindkraftAutomationMinimumSeverity.
+const (
+	MinimumSeverityCritical WindkraftAutomationMinimumSeverity = "critical"
+	MinimumSeverityInfo     WindkraftAutomationMinimumSeverity = "info"
+	MinimumSeverityWarning  WindkraftAutomationMinimumSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the WindkraftAutomationMinimumSeverity enum.
+func (e WindkraftAutomationMinimumSeverity) Valid() bool {
+	switch e {
+	case MinimumSeverityCritical:
+		return true
+	case MinimumSeverityInfo:
+		return true
+	case MinimumSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WindkraftAutomationState.
 const (
 	WindkraftAutomationStateBacklog WindkraftAutomationState = "backlog"
@@ -1851,15 +1872,35 @@ type WindkraftAutomation struct {
 	// Enabled Example: false
 	Enabled bool `json:"enabled"`
 
+	// ExcludedSourceIds Sources that create no automatic tasks. Always returned. Omit on PUT to keep the stored list. A source cannot be here and in overrides.
+	//
+	// Example: []
+	ExcludedSourceIds *[]openapi_types.UUID `json:"excluded_source_ids,omitempty"`
+
 	// LimitReached Example: false
 	LimitReached *bool `json:"limit_reached,omitempty"`
+
+	// MinimumSeverity The lowest severity that creates a task. info lets every alert through, also one of unknown severity. Always returned. Omit on PUT to keep the stored value.
+	//
+	// Example: info
+	MinimumSeverity *WindkraftAutomationMinimumSeverity `json:"minimum_severity,omitempty"`
 
 	// Overrides Example: []
 	Overrides []WindkraftRoute `json:"overrides"`
 
 	// State Example: new
 	State WindkraftAutomationState `json:"state"`
+
+	// TasksToday Automatic attempts since midnight UTC in all projects together.
+	//
+	// Example: 2
+	TasksToday *int64 `json:"tasks_today,omitempty"`
 }
+
+// WindkraftAutomationMinimumSeverity The lowest severity that creates a task. info lets every alert through, also one of unknown severity. Always returned. Omit on PUT to keep the stored value.
+//
+// Example: info
+type WindkraftAutomationMinimumSeverity string
 
 // WindkraftAutomationState Example: new
 type WindkraftAutomationState string

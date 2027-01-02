@@ -89,7 +89,7 @@ func (p *person) fillOrganization(t *testing.T) {
 		want(t, f.deliver(t, src, named(title, "firing", "", f.clock.Now())), http.StatusNoContent)
 	}
 	f.judgeDue(t)
-	if got := p.add(t, "example/shop", "ada"); got != issuesPage+"added=1" {
+	if got := p.add(t, "example/shop", "ada"); got != integrationsPage+"added=1" {
 		t.Fatalf("adding a repository led to %q", got)
 	}
 	want(t, p.createIssue(t, p.alertNamed(t, "harmless 1").Id, p.targets(t)[0].Id), http.StatusCreated)

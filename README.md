@@ -27,7 +27,7 @@ Alert Board collects the alerts of Alertmanager, Uptime Kuma and Opsgenie on one
 - A Heartbeat opens an alert when a service stops calling.
 - Telegram gets a message when an alert opens and when it is resolved.
 - A person acknowledges an alert, or silences it until a time.
-- Create a windkraft task from an alert or connect a GitHub App to create a GitHub issue.
+- Create a Windkraft task from an alert or connect a GitHub App to create a GitHub issue.
 - A model reads alerts and Heartbeats with an API token, through the API or MCP.
 - With sorting enabled, the model can hold alerts for a daily summary. Heartbeats and alerts without a timely judgment still send messages.
 

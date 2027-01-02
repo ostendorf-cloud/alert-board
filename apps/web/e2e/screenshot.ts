@@ -3,7 +3,7 @@
 // Writes the screenshots of the board for the landing page, from the built web app against the mock
 // API with the example data of data.ts. Run `task build:web` first, then in apps/web:
 // `node e2e/screenshot.ts`. With `--all <folder>` it writes every page at review widths into the
-// folder instead, to look at them.
+// folder instead, to look at them. The page of the integrations comes with its panels too.
 import { layoutData, layouts, readyLayout } from './layout.ts'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -50,6 +50,38 @@ async function open(
   return { context, page: await context.newPage() }
 }
 
+/** The page of the integrations with the data of its draft, alone and with each panel open. */
+async function integrations(browser: Browser, folder: string) {
+  const server = encodeURIComponent('https://windkraft.example.com')
+  const pictures = [
+    ...[390, 1440, 2560].flatMap((width) =>
+      (['light', 'dark'] as const).flatMap((mode) => [
+        { name: 'draft-data', panel: '', width, mode },
+        { name: 'windkraft', panel: server, width, mode },
+      ]),
+    ),
+    { name: 'github', panel: 'github', width: 1440, mode: 'dark' as const },
+    { name: 'new-server', panel: 'windkraft-new', width: 1440, mode: 'dark' as const },
+  ]
+  await fetch(api + '/__mock/reset', { method: 'POST' })
+  await fetch(api + '/__mock/integrations', { method: 'POST' })
+  for (const { name, panel, width, mode } of pictures) {
+    const { context, page } = await open(browser, 'de-DE', mode, width, 1000, 1)
+    await page.goto(`${app}/de-DE/integrations${panel && '?panel=' + panel}`)
+    await page
+      .getByRole(panel ? 'dialog' : 'main')
+      .locator('h1,h2')
+      .first()
+      .waitFor()
+    await page.getByText('Server verbinden').waitFor()
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    // The panel slides in.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+    await page.screenshot({ path: `${folder}/integrations-${name}-${width}-${mode}.png` })
+    await context.close()
+  }
+}
+
 try {
   await ready(`${api}/health`)
   await ready(`${app}/config.json`)
@@ -57,6 +89,7 @@ try {
   const all = process.argv[2] === '--all' ? process.argv[3] : null
   if (all) {
     await mkdir(all, { recursive: true })
+    await integrations(browser, all)
 
     for (const width of [390, 1440, 1920, 2560]) {
       for (const mode of ['light', 'dark'] as const) {

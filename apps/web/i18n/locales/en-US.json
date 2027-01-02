@@ -14,7 +14,7 @@
     "heartbeats": "Heartbeats",
     "sources": "Sources",
     "settings": "Settings",
-    "issues": "Issues"
+    "integrations": "Integrations"
   },
   "userMenu": {
     "label": "Open your menu",
@@ -201,7 +201,7 @@
         "text": "Text"
       },
       "done": "The issue {name} is created.",
-      "section": "GitHub issues and windkraft tasks",
+      "section": "GitHub issues and Windkraft tasks",
       "requested": "Asked for {time}",
       "unconfirmed": "GitHub did not confirm an issue in {repository}. Look in the repository first. After one minute you can create it again.",
       "look": "Open the issues of {repository}",
@@ -498,40 +498,73 @@
       "text": "The address has no page in this app. Go to the board and continue from there."
     }
   },
-  "issues": {
-    "title": "Issues",
-    "text": "Choose where to create GitHub issues and windkraft tasks from alerts.",
-    "install": "Install the GitHub App",
-    "installHint": "Install the App on a repository at GitHub before you add it here.",
-    "added": "The repository is added.",
-    "failure": {
-      "denied": "You did not confirm at GitHub, so nothing was added. Add the repository again and confirm.",
-      "notAvailable": "The repository was not added. Install the GitHub App on it, and check that your GitHub account has write access to it.",
-      "failed": "GitHub did not finish adding the repository. Add it again."
+  "integrations": {
+    "title": "Integrations",
+    "text": "Where an alert becomes a task or an issue",
+    "connected": "Connected",
+    "add": "Add",
+    "remove": "Remove",
+    "state": {
+      "connected": "Connected",
+      "automatic": "Automatic on",
+      "manual": "Automatic off",
+      "blocked": "Source without a project",
+      "noApp": "GitHub App missing",
+      "unknown": "Status unknown"
     },
-    "empty": {
-      "title": "No repositories yet",
-      "text": "Install the GitHub App on a repository, then add the repository here."
+    "windkraft": {
+      "name": "Windkraft",
+      "another": "Another Windkraft server",
+      "text": "An agent looks at the alert and fixes the cause.",
+      "connect": "Connect server",
+      "projects": "{count} project | {count} projects",
+      "automatic": "Creates tasks by itself, {today} of at most {limit} today",
+      "manual": "You create tasks from the alert",
+      "list": "Projects",
+      "members": "Owners and admins manage the automatic tasks.",
+      "unsaved": "The settings in this panel are not saved yet and will be lost.",
+      "disconnect": {
+        "action": "Disconnect",
+        "title": "Disconnect {host}?",
+        "text": "This removes these projects: {names}. The board deletes their tokens and keeps the links to tasks.",
+        "stops": "Automatic tasks stop, because the default project is among them.",
+        "mayStop": "Automatic tasks stop if the default project is among them.",
+        "sources": "Sources whose project you remove stay blocked until someone chooses again.",
+        "done": "The server is disconnected.",
+        "failed": "{count} project is still connected. Disconnect again. | {count} projects are still connected. Disconnect again."
+      }
     },
-    "notSetUp": {
-      "title": "GitHub is not set up",
-      "text": "The operator of this installation has to register a GitHub App and set it on the server.",
-      "guide": "Read how to set it up"
-    },
-    "add": {
-      "action": "Add repository",
-      "title": "Add a repository",
-      "text": "GitHub asks you to confirm who you are. You need write access to the repository.",
-      "field": "Repository",
-      "hint": "Enter owner and name, for example example/shop.",
-      "invalid": "Enter the repository as owner/name.",
-      "submit": "Continue at GitHub"
-    },
-    "delete": {
-      "action": "Remove repository",
-      "title": "Remove the repository {name}?",
-      "text": "You can no longer create issues in it from here. The links of the alerts stay.",
-      "done": "The repository is removed."
+    "github": {
+      "name": "GitHub",
+      "text": "Create an issue from an alert in the repository it belongs to.",
+      "noApp": "No GitHub App is set up on this server.",
+      "guide": "Read the guide",
+      "repositories": "{count} repository | {count} repositories",
+      "manual": "You create issues from the alert",
+      "list": "Repositories",
+      "add": {
+        "action": "Add repository",
+        "text": "GitHub asks you to confirm who you are. You need write access to the repository.",
+        "field": "Repository",
+        "hint": "Enter owner and name, for example example/shop.",
+        "invalid": "Enter the repository as owner/name.",
+        "submit": "Continue at GitHub"
+      },
+      "install": "Install the GitHub App",
+      "installHint": "Install the App on a repository at GitHub before you add it here.",
+      "added": "The repository is added.",
+      "failure": {
+        "denied": "You did not confirm at GitHub, so nothing was added. Add the repository again and confirm.",
+        "notAvailable": "The repository was not added. Install the GitHub App on it, and check that your GitHub account has write access to it.",
+        "failed": "GitHub did not finish adding the repository. Add it again."
+      },
+      "notSetUp": "The operator of this installation has to register a GitHub App and set it on the server.",
+      "remove": {
+        "action": "Remove repository",
+        "title": "Remove the repository {name}?",
+        "text": "You can no longer create issues in it from here. The links of the alerts stay.",
+        "done": "The repository is removed."
+      }
     }
   },
   "model": {
@@ -619,7 +652,7 @@
       "owner": "You are the last owner of an organization with other members. Ask the operator to make another member an owner first.",
       "changed": "Your organizations changed. Check the list again and request deletion in Settings.",
       "address": "Confirm your email address before requesting deletion.",
-      "consequences": "Deletion removes your profile and picture, sign-ins, sessions, personal keys and memberships. Organizations without other active members lose their sources, alerts, Heartbeats, channels, tokens, model settings, queued messages and links to issues and tasks. Organizations with other owners stay with them. Telegram keeps its messages, GitHub keeps its issues, and windkraft keeps its tasks. The GitHub App belongs to the installation and stays connected. Backups remain until they expire. Your account ID and deletion times remain as proof. Revoke bot tokens at Telegram, model keys at the provider, and project tokens in windkraft. Removing them here leaves them valid there.",
+      "consequences": "Deletion removes your profile and picture, sign-ins, sessions, personal keys and memberships. Organizations without other active members lose their sources, alerts, Heartbeats, channels, tokens, model settings, queued messages and links to issues and tasks. Organizations with other owners stay with them. Telegram keeps its messages, GitHub keeps its issues, and Windkraft keeps its tasks. The GitHub App belongs to the installation and stays connected. Backups remain until they expire. Your account ID and deletion times remain as proof. Revoke bot tokens at Telegram, model keys at the provider, and project tokens in Windkraft. Removing them here leaves them valid there.",
       "invalid": "This link no longer works. Request another email in Settings.",
       "limited": "The server could not queue the request. If the mail queue was full, both deletion links may be invalid. Wait a few minutes and request a new link."
     },
@@ -725,9 +758,8 @@
     }
   },
   "windkraft": {
-    "projects": "windkraft projects",
-    "add": "Add windkraft project",
-    "hint": "Enter the public HTTPS address of the windkraft API and a Create tasks token. Add the same project again to replace its token.",
+    "add": "Add project",
+    "hint": "Enter the public HTTPS address of the Windkraft API and a Create tasks token. Add the same project again to replace its token.",
     "server": "API address",
     "token": "Token",
     "list": "List projects",
@@ -737,15 +769,15 @@
     "saved": "The project is connected.",
     "remove": "Remove project",
     "removeTitle": "Remove {name}?",
-    "removeText": "The board deletes the stored token and keeps the task links. Revoke the token in windkraft too.",
+    "removeText": "The board deletes the stored token and keeps the task links. Revoke the token in Windkraft too.",
     "removed": "The project is removed.",
-    "create": "Create windkraft task",
+    "create": "Create Windkraft task",
     "warning": "Review the text from other systems before you send it. Agents on this server can read it. A new task can start an agent immediately.",
     "state": "Initial state",
     "new": "New",
     "backlog": "Backlog",
     "created": "Created task {number}.",
-    "unconfirmed": "Check {name} in windkraft before trying again. The task may exist. You can try again after one minute.",
+    "unconfirmed": "Check {name} in Windkraft before trying again. The task may exist. You can try again after one minute.",
     "reason": {
       "access": "Use a token with Create tasks access.",
       "old": "Check the API address. The server may need an update.",
@@ -753,31 +785,43 @@
       "forbidden": "The token lacks permission for this action.",
       "limited": "Windkraft limits requests. Try again later.",
       "refused": "Windkraft refused the request. Check whether the project is archived.",
-      "unreachable": "Cannot reach windkraft. Use a public HTTPS address.",
-      "unclear": "The task may exist. Check windkraft before trying again.",
+      "unreachable": "Cannot reach Windkraft. Use a public HTTPS address.",
+      "unclear": "The task may exist. Check Windkraft before trying again.",
       "renew": "Add the project again with a new token.",
       "project": "Choose a project from the list."
     }
   },
   "automation": {
-    "title": "Automatic windkraft tasks",
+    "title": "Create tasks automatically",
     "error": "Could not load automatic task settings.",
-    "disclosure": "With sorting on, Alert Board can send failures, sources, times, recurrence counts, links and model guesses to project readers. New can start an agent immediately. Choose a project per source under Sources.",
+    "disclosure": "With sorting on, Alert Board can send failures, sources, times, recurrence counts, links and model guesses to project readers. New can start an agent immediately.",
     "full": "Daily limit reached. New tasks can start again at midnight UTC.",
-    "blocked": "A project was removed. Choose a project or the default for each blocked source under Sources.",
-    "inherit": "Use the default project",
+    "blocked": "A project was removed. Choose a project, the default or \"No tasks\" for each blocked source.",
+    "inherit": "Default project",
     "removed": "Blocked until reassigned",
-    "enable": "Create windkraft tasks automatically",
+    "enable": "Create automatically",
     "project": "Default project",
     "none": "No project",
-    "cap": "Daily limit across all projects (UTC)",
-    "save": "Save task settings",
+    "cap": "At most per day",
     "saved": "Task settings saved.",
     "fixable": "A code or configuration change may help.",
     "unfixable": "A code or configuration change is unlikely to help.",
     "automatic": "Automatic task",
     "shared": "Shared task",
     "earlier": "Earlier episode",
-    "refused": "Windkraft refused the task. Check the project and token before trying again."
+    "refused": "Windkraft refused the task. Check the project and token before trying again.",
+    "defaultOf": "{name} (default)",
+    "noTasks": "No tasks",
+    "enableHint": "Only when the AI considers the alert fixable",
+    "severity": "From severity",
+    "allSeverities": "All",
+    "capHint": "After that, you decide at the alert",
+    "allServers": "These settings and the daily limit apply to all Windkraft servers.",
+    "sources": "Which source goes to which project",
+    "sourcesError": "Could not load the sources.",
+    "noSources": "No sources yet. Create the first one under Sources.",
+    "more": "More settings",
+    "needsProject": "Choose a default project under \"More settings\" to save.",
+    "needsRoute": "Choose again for each blocked source to save."
   }
 }

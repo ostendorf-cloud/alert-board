@@ -143,7 +143,7 @@ paths:
       operationId: getWindkraftAutomation
       tags: [account]
       summary: Read automatic task settings
-      description: Owners and admins use a session. Omit a source to inherit the default project.
+      description: Owners and admins use a session. A source that is neither in overrides nor in excluded_source_ids inherits the default project.
       responses:
         "200":
           description: The current settings.
@@ -159,7 +159,7 @@ paths:
       operationId: putWindkraftAutomation
       tags: [account]
       summary: Replace automatic task settings
-      description: Owners and admins use a session. Omit a source to inherit the default project.
+      description: Owners and admins use a session. A source that is neither in overrides nor in excluded_source_ids inherits the default project.
       requestBody:
         required: true
         content:
@@ -3930,9 +3930,21 @@ components:
         state: { type: string, enum: [new, backlog], example: new }
         daily_limit: { type: integer, format: int32, minimum: 1, example: 5 }
         limit_reached: { type: boolean, readOnly: true, example: false }
+        minimum_severity:
+          type: string
+          enum: [critical, warning, info]
+          x-enum-varnames: [MinimumSeverityCritical, MinimumSeverityWarning, MinimumSeverityInfo]
+          description: The lowest severity that creates a task. info lets every alert through, also one of unknown severity. Always returned. Omit on PUT to keep the stored value.
+          example: info
+        tasks_today: { type: integer, format: int64, readOnly: true, description: Automatic attempts since midnight UTC in all projects together., example: 2 }
         overrides:
           type: array
           items: { $ref: "#/components/schemas/WindkraftRoute" }
+          example: []
+        excluded_source_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: Sources that create no automatic tasks. Always returned. Omit on PUT to keep the stored list. A source cannot be here and in overrides.
           example: []
     WindkraftRoute:
       type: object

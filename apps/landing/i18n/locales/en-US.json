@@ -28,7 +28,7 @@
     "lead": "All three send alerts to {productName}. A Heartbeat opens an alert when a service stops calling. Read alerts on the board or through the API. You can also set up Telegram messages.",
     "start": "Read the Helm guide",
     "source": "View the source",
-    "screenshot": "{productName} with example data: open alerts grouped by source, critical ones first. Each alert shows when it started and when it was last seen."
+    "screenshot": "{productName} with example data. The open alerts are in one list, the critical ones first. Each alert shows its source and how long ago it started."
   },
   "run": {
     "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
@@ -39,7 +39,7 @@
     "intro": "{productName} collects what your monitoring already reports. It does not evaluate metrics and does not replace Alertmanager.",
     "board": {
       "title": "One board",
-      "text": "Open alerts are grouped by source, the critical ones first. The page updates when a delivery arrives. Turn alerts into windkraft tasks or connect a GitHub App to create GitHub issues."
+      "text": "The board shows the open alerts of all sources, sorted by severity with the critical ones first. The page updates when a delivery arrives. Turn alerts into Windkraft tasks or connect a GitHub App to create GitHub issues."
     },
     "sources": {
       "title": "Sources push",
@@ -83,7 +83,7 @@
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
     "intro": "You install {productName} on Kubernetes with Helm. The data stays in your PostgreSQL database. When the owner enables sorting, alert data also goes to the provider the owner confirmed.",
-    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Alert Board stores hashes of its API tokens and encrypts Telegram bot tokens and windkraft tokens.",
+    "security": "Only the e-mail addresses on your allow list can sign in, through your OpenID Connect provider. Alert Board stores hashes of its API tokens and encrypts Telegram bot tokens and Windkraft tokens.",
     "license": "The source is available under the Elastic License 2.0"
   },
   "cta": {
@@ -116,8 +116,8 @@
     "safeguard": "EU Standard Contractual Clauses",
     "title": "Privacy policy",
     "description": "What the landing page, the app and the documentation of {productName} store, and where data goes.",
-    "tasks": "Automatic windkraft tasks",
-    "automation": "If an owner or admin enables automatic tasks, Alert Board sends the failure, source, start time, recurrence count, alert link and model assessment to the configured windkraft project. Everyone with read access to that project can see these data. Removing the project from Alert Board leaves the tasks in windkraft."
+    "tasks": "Automatic Windkraft tasks",
+    "automation": "If an owner or admin enables automatic tasks, Alert Board sends the failure, source, start time, recurrence count, alert link and model assessment to the configured Windkraft project. Everyone with read access to that project can see these data. Removing the project from Alert Board leaves the tasks in Windkraft."
   },
   "legal": {
     "missing": "The operator of this website has not entered their details yet."

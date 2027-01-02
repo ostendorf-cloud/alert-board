@@ -206,13 +206,14 @@ export function useMutations() {
   }
 
   async function addWindkraftTarget(input: Schemas['WindkraftTargetCreate']) {
-    body(
+    const target = body(
       await $api.POST('/v1/organizations/{organization_id}/targets/windkraft', {
         params: { path: path() },
         body: input,
       }),
     )
     refresh('targets', 'automation')
+    return target
   }
 
   const deleteTarget = useMutation({

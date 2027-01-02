@@ -10,7 +10,7 @@ export function layouts(locale: string) {
     ['', 'More than 5 percent of requests fail'],
     ['/alerts/' + id(101), 'api.example.com answered'],
     ['/heartbeats', 'Nightly backup'],
-    ['/issues', 'example/shop'],
+    ['/integrations', 'github.com'],
     ['/sources', longName],
     ['/account', 'alex@example.com'],
     ['/settings?tab=organization', orgId],

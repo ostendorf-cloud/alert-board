@@ -1,0 +1,164 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { CircleAlert, CircleCheck } from '@lucide/vue'
+
+const { t, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+useHead({ title: () => t('integrations.title') })
+
+const targets = useTargetsQuery()
+const { allowed, query: automation } = useAutomation()
+const repositories = computed(() => targets.data.value?.repositories ?? [])
+const projects = computed(() => targets.data.value?.projects ?? [])
+const installUrl = computed(() => targets.data.value?.installUrl ?? null)
+const servers = computed(() => windkraftServers(projects.value))
+
+const status = computed<ViewStatus>(() => {
+  const view = pickViewStatus(targets.status.value, targets.data.value ? 1 : 0)
+  return view === 'content' && allowed.value && automation.status.value === 'pending' ? 'loading' : view
+})
+
+// What GitHub came back with is in the address.
+const added = computed(() => route.query.added === '1')
+const failures: Record<string, string> = {
+  denied: messageKey('integrations.github.failure.denied'),
+  not_available: messageKey('integrations.github.failure.notAvailable'),
+  failed: messageKey('integrations.github.failure.failed'),
+}
+const failed = computed(() => failures[String(route.query.error ?? '')])
+
+const guide = computed(
+  () => `https://docs.alert-board.dev${locale.value === 'de-DE' ? '/de-DE' : ''}/guides/create-github-issues`,
+)
+
+const panel = computed(() =>
+  status.value === 'content' ? openPanel(route.query.panel, servers.value) : null,
+)
+const open = (value: string) => router.push({ query: { ...route.query, panel: value } })
+function close() {
+  const { panel: _, ...query } = route.query
+  void router.replace({ query })
+}
+async function saved(server: string) {
+  // The panel opens only for a server that is in the list.
+  await targets.refetch()
+  await router.replace({ query: { ...route.query, panel: server } })
+}
+
+const windkraftState = computed(() => {
+  if (!allowed.value) return { state: t('integrations.state.connected'), tone: 'success' as const }
+  const settings = automation.data.value
+  if (!settings) return { state: t('integrations.state.unknown') }
+  const text = settings.enabled
+    ? t('integrations.windkraft.automatic', { today: settings.tasks_today ?? 0, limit: settings.daily_limit })
+    : t('integrations.windkraft.manual')
+  if (settings.overrides.some((entry) => entry.blocked))
+    return { text, state: t('integrations.state.blocked'), tone: 'destructive' as const }
+  return settings.enabled
+    ? { text, state: t('integrations.state.automatic'), tone: 'success' as const }
+    : { text, state: t('integrations.state.manual') }
+})
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18.75rem),1fr))] gap-4 *:rounded-xl'
+</script>
+
+<template>
+  <div class="mx-auto flex w-full max-w-7xl flex-col gap-4">
+    <UiAlert v-if="added" role="status">
+      <CircleCheck />
+      <UiAlertDescription>{{ t('integrations.github.added') }}</UiAlertDescription>
+    </UiAlert>
+    <UiAlert v-else-if="failed" variant="destructive" role="alert">
+      <CircleAlert />
+      <UiAlertDescription>{{ t(failed) }}</UiAlertDescription>
+    </UiAlert>
+
+    <ViewFrame
+      :title="t('integrations.title')"
+      :description="t('integrations.text')"
+      :status="status"
+      :error="targets.error.value"
+      @retry="targets.refetch()"
+    >
+      <div class="flex flex-col gap-7 pt-1">
+        <section v-if="servers.length || repositories.length" class="flex flex-col gap-3">
+          <h2 class="text-base font-semibold">{{ t('integrations.connected') }}</h2>
+          <div :class="grid">
+            <CustomConnectionTile
+              v-for="server in servers"
+              :key="server.url"
+              :data-panel="server.url"
+              :title="t('integrations.windkraft.name')"
+              :access="server.host"
+              :accounts="
+                t(
+                  'integrations.windkraft.projects',
+                  { count: server.projects.length },
+                  server.projects.length,
+                )
+              "
+              :last-sync="windkraftState.text"
+              :state="windkraftState.state"
+              :tone="windkraftState.tone"
+              @open="open(server.url)"
+            >
+              <template #mark><IntegrationMark system="windkraft" /></template>
+            </CustomConnectionTile>
+            <CustomConnectionTile
+              v-if="repositories.length"
+              :data-panel="githubPanel"
+              :title="t('integrations.github.name')"
+              :access="githubHost"
+              :accounts="
+                t('integrations.github.repositories', { count: repositories.length }, repositories.length)
+              "
+              :last-sync="t('integrations.github.manual')"
+              :state="installUrl ? t('integrations.state.connected') : t('integrations.state.noApp')"
+              :tone="installUrl ? 'success' : 'destructive'"
+              @open="open(githubPanel)"
+            >
+              <template #mark><IntegrationMark system="github" /></template>
+            </CustomConnectionTile>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-3">
+          <h2 class="text-base font-semibold">{{ t('integrations.add') }}</h2>
+          <div :class="grid">
+            <IntegrationAddTile
+              v-if="!repositories.length"
+              system="github"
+              :data-panel="githubPanel"
+              :title="t('integrations.github.name')"
+              :text="installUrl ? t('integrations.github.text') : t('integrations.github.noApp')"
+              :action="installUrl ? t('integrations.github.add.action') : t('integrations.github.guide')"
+              :href="installUrl ? undefined : guide"
+              @open="open(githubPanel)"
+            />
+            <IntegrationAddTile
+              system="windkraft"
+              :data-panel="newServerPanel"
+              :title="servers.length ? t('integrations.windkraft.another') : t('integrations.windkraft.name')"
+              :text="t('integrations.windkraft.text')"
+              :action="t('integrations.windkraft.connect')"
+              @open="open(newServerPanel)"
+            />
+          </div>
+        </section>
+      </div>
+
+      <template #dialogs>
+        <IntegrationPanel
+          :panel="panel"
+          :servers="servers"
+          :repositories="repositories"
+          :projects="projects"
+          :install-url="installUrl"
+          :guide="guide"
+          @close="close"
+          @saved="saved"
+        />
+      </template>
+    </ViewFrame>
+  </div>
+</template>

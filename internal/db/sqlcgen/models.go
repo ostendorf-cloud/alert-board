@@ -339,6 +339,7 @@ type Organization struct {
 	DefaultTargetID *uuid.UUID
 	TaskState       string
 	TaskLimit       int32
+	TaskSeverity    string
 }
 
 type OrganizationModelSetting struct {
@@ -369,6 +370,7 @@ type Source struct {
 	DefaultSeverity  string
 	OverrideTargetID *uuid.UUID
 	RouteBlocked     bool
+	TasksExcluded    bool
 }
 
 type SummaryMessage struct {
