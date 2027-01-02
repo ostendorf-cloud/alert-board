@@ -12,7 +12,11 @@ const props = defineProps<{
   installUrl: string | null
   guide: string
 }>()
-const emit = defineEmits<{ close: []; saved: [server: string] }>()
+/** True while the panel holds changes that are not saved. */
+const dirty = defineModel<boolean>('dirty', { required: true })
+/** True while the person decides about them. */
+const asking = defineModel<boolean>('asking', { required: true })
+const emit = defineEmits<{ close: []; discard: []; saved: [server: string] }>()
 const { t } = useI18n()
 
 // The content stays while the panel slides out.
@@ -89,6 +93,7 @@ function focusTile(event: Event) {
       <WindkraftPanel
         v-else-if="server"
         :key="server.url"
+        v-model:dirty="dirty"
         :server="server"
         :projects="projects"
         :several-servers="servers.length > 1"
@@ -96,6 +101,13 @@ function focusTile(event: Event) {
         @gone="emit('close')"
       />
       <WindkraftProjectForm v-else class="mt-6" @saved="emit('saved', $event)" />
+      <ConfirmDialog
+        v-model:open="asking"
+        :title="t('integrations.windkraft.discard.title')"
+        :description="t('integrations.windkraft.unsaved')"
+        :confirm-label="t('integrations.windkraft.discard.action')"
+        @confirm="emit('discard')"
+      />
     </CustomSheetContent>
   </UiSheet>
 </template>

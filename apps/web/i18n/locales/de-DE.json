@@ -533,6 +533,10 @@
         "sources": "Quellen, deren Projekt du entfernst, bleiben gesperrt, bis jemand neu wählt.",
         "done": "Die Verbindung ist getrennt.",
         "failed": "{count} Projekt ist noch verbunden. Trenne die Verbindung erneut. | {count} Projekte sind noch verbunden. Trenne die Verbindung erneut."
+      },
+      "discard": {
+        "title": "Änderungen verwerfen?",
+        "action": "Änderungen verwerfen"
       }
     },
     "github": {

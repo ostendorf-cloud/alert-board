@@ -533,6 +533,10 @@
         "sources": "Sources whose project you remove stay blocked until someone chooses again.",
         "done": "The server is disconnected.",
         "failed": "{count} project is still connected. Disconnect again. | {count} projects are still connected. Disconnect again."
+      },
+      "discard": {
+        "title": "Discard the changes?",
+        "action": "Discard changes"
       }
     },
     "github": {
