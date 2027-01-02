@@ -351,3 +351,31 @@ test('the organization keeps its judgment language across locales', async ({ con
   await page.goto('/en-US/settings?tab=ai')
   await expect(field).toHaveValue('de-DE')
 })
+
+for (const [address, button, heading] of [
+  ['/en-US/settings?tab=channels', 'Delete On call', 'Settings'],
+  ['/en-US/settings?tab=tokens', 'Revoke Model', 'Settings'],
+  ['/en-US/sources', 'Delete Cluster', 'Sources'],
+] as const) {
+  test(`the focus stays on the page after ${button}`, async ({ context, page }) => {
+    await signIn(context)
+    await page.goto(address)
+    await page.getByRole('button', { name: button }).press('Enter')
+    const question = page.getByRole('alertdialog')
+    await question.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await expect(page.getByRole('button', { name: button })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await question.getByRole('button').last().press('Enter')
+    await expect(page.getByRole('button', { name: button })).toHaveCount(0)
+    await expect(question).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeFocused()
+  })
+}
+
+test('the focus stays on the button when a confirmed action keeps it', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US/heartbeats')
+  await page.getByRole('button', { name: 'Pause Nightly backup' }).press('Enter')
+  await page.getByRole('alertdialog').getByRole('button').last().press('Enter')
+  await expect(page.getByRole('button', { name: 'Resume Nightly backup' })).toBeFocused()
+})
