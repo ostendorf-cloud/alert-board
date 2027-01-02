@@ -302,7 +302,7 @@ func (d dispatch) draft(base string) Draft {
 		if described {
 			fmt.Fprintf(&part, "\nFailure and source\n%s\n%s\n", quoted(m.Title, known), quoted(m.Name, known))
 		}
-		fmt.Fprintf(&part, "\nStarted %s. Recurrences: %d.\n", m.StartedAt.UTC().Format(time.RFC3339), m.Sequence-1)
+		fmt.Fprintf(&part, "\nStarted %s. Recurrences: %d.\n", m.StartedAt.UTC().Format(time.RFC3339), m.Recurrences)
 		if safe {
 			fmt.Fprintf(&part, "%s/en-US/alerts/%s\n", strings.TrimSuffix(base, "/"), m.AlertID)
 		}

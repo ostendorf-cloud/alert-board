@@ -625,7 +625,9 @@ const taskCandidates = `-- name: TaskCandidates :many
 SELECT j.id, j.alert_id, j.episode_id,
     (j.task_pending AND (o.task_severity = 'info' OR a.severity = 'critical' OR (o.task_severity = 'warning' AND a.severity = 'warning')))::boolean AS task_pending,
     j.task_activation, j.fix_reason,
-    a.title, a.description, a.labels, a.link, s.name, e.started_at, e.sequence,
+    a.title, a.description, a.labels, a.link, s.name, e.started_at,
+    (SELECT count(*) FROM alert_episodes earlier
+        WHERE earlier.organization_id = e.organization_id AND earlier.alert_id = e.alert_id AND earlier.sequence < e.sequence) AS recurrences,
     coalesce(s.override_target_id,o.default_target_id)::uuid AS destination,
     coalesce((SELECT array_agg(r.alert_id) FROM judgment_related_alerts r
         JOIN alert_episodes other ON other.organization_id = r.organization_id AND other.alert_id = r.alert_id
@@ -664,7 +666,7 @@ type TaskCandidatesRow struct {
 	Link           string
 	Name           string
 	StartedAt      time.Time
-	Sequence       int64
+	Recurrences    int64
 	Destination    uuid.UUID
 	Related        []uuid.UUID
 	ContextSize    int32
@@ -693,7 +695,7 @@ func (q *Queries) TaskCandidates(ctx context.Context, arg TaskCandidatesParams) 
 			&i.Link,
 			&i.Name,
 			&i.StartedAt,
-			&i.Sequence,
+			&i.Recurrences,
 			&i.Destination,
 			&i.Related,
 			&i.ContextSize,

@@ -873,6 +873,26 @@ func TestAutomaticTaskNamesTheFailure(t *testing.T) {
 	}
 }
 
+func TestAutomaticTaskCountsTheRecurrencesOfItsAlert(t *testing.T) {
+	t.Parallel()
+	var body atomic.Value
+	a := newAutomation(t, func(w http.ResponseWriter, d windkraft.Draft) { body.Store(d.Description); taskCreated(w, 1) })
+	a.model.set(func(m *modelStub) { m.content = judgment(true, false) })
+	for range 2 {
+		a.resolve(t, a.open(t, "returning").Id)
+		a.clock.Advance(time.Hour)
+	}
+	a.model.set(func(m *modelStub) { m.content = judgment(true, true) })
+	for _, c := range []struct{ title, count string }{{"new", "Recurrences: 0."}, {"returning", "Recurrences: 2."}} {
+		a.open(t, c.title)
+		a.dispatch(t)
+		text, _ := body.Load().(string)
+		if !strings.Contains(text, "> "+c.title+"\n") || !strings.Contains(text, c.count) {
+			t.Errorf("the task of %q misses %q: %s", c.title, c.count, text)
+		}
+	}
+}
+
 func TestAutomaticTasksAfterAFailureOfAnotherOrganization(t *testing.T) {
 	t.Parallel()
 	var calls atomic.Int32
