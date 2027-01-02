@@ -151,12 +151,16 @@ func (d *Deletions) Check(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 // Cleanup removes a person whose deletion was accepted from the board. It can run again at any time.
 func (d *Deletions) Cleanup(ctx context.Context, userID uuid.UUID, _ time.Time) (bool, error) {
 	err := db.InTx(ctx, d.pool, func(q *sqlcgen.Queries) error {
-		pending, err := q.PendingDeletion(ctx, userID)
+		completedAt, err := q.LockDeletion(ctx, userID)
+		if db.IsNoRows(err) {
+			return errors.New("the deletion was not accepted")
+		}
 		if err != nil {
 			return fmt.Errorf("read the deletion: %w", err)
 		}
-		if !pending {
-			return errors.New("the deletion was not accepted")
+		// Another worker completed the request after this one listed it.
+		if completedAt != nil {
+			return nil
 		}
 		_, err = q.LockUser(ctx, userID)
 		if db.IsNoRows(err) {
