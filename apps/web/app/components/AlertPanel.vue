@@ -3,12 +3,16 @@
 import type { Alert } from '@alert-board/api-client'
 import { ExternalLink } from '@lucide/vue'
 
-const props = defineProps<{ members: Alert[]; refresh: (remaining?: Alert[]) => Promise<Alert[]> }>()
+const props = defineProps<{
+  members: Alert[]
+  refresh: (remaining?: Alert[]) => Promise<Alert[]>
+  judged: boolean
+}>()
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
 const boardQuery = computed(() => filterQuery(parseFilters(route.query)))
-const { dateTime, relative } = useFormat()
+const { dateTime, relative, ago } = useFormat()
 const now = useNow()
 const notify = useNotify()
 
@@ -17,6 +21,10 @@ const query = useAlertQuery(id)
 const alert = computed(() => query.data.value)
 useHead({ title: () => alert.value?.title ?? t('alert.title') })
 
+/** When an open alert started, or an ended one ended. */
+const since = computed(
+  () => (alert.value?.state !== 'open' && alert.value?.ended_at) || (alert.value?.started_at ?? ''),
+)
 const status = computed(() => pickViewStatus(query.status.value, alert.value ? 1 : 0))
 const link = computed(() => safeLink(alert.value?.link))
 const labels = computed(() =>
@@ -136,11 +144,7 @@ function count(n: number) {
       }}</UiSheetTitle>
       <UiSheetDescription>{{
         alert
-          ? t(`severity.${alert.severity}`) +
-            ' · ' +
-            t(`alertState.${alert.state}`) +
-            ' · ' +
-            relative(alert.started_at, now)
+          ? t(`severity.${alert.severity}`) + ' · ' + t(`alertState.${alert.state}`) + ' · ' + ago(since, now)
           : t('states.loading')
       }}</UiSheetDescription>
     </div>
@@ -154,7 +158,7 @@ function count(n: number) {
   >
     <template v-if="alert">
       <JudgmentList v-if="alert.judgments.length" :alert="alert" />
-      <p v-else>{{ t('board.absent') }}</p>
+      <p v-else-if="judged && alert.state === 'open'">{{ t('board.absent') }}</p>
       <div class="flex flex-wrap gap-2">
         <template v-if="alert.state === 'open'">
           <UiButton

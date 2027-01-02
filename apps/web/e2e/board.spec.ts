@@ -177,6 +177,7 @@ test.describe('board', () => {
     await expect(dialog).toContainText('The source is not told')
     await dialog.getByRole('button', { name: 'Resolve' }).click()
     await expect(page.getByText('Resolved by hand', { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog')).toContainText(/Critical · Resolved · (now|\d+ seconds? ago)/)
     await expect(page.getByRole('button', { name: 'Resolve' })).toHaveCount(0)
   })
 
@@ -605,4 +606,121 @@ test('lines up the sources, marks the opened cause and focuses its heading', asy
     .click()
   await expect(heading).toHaveText(/requests fail/)
   await expect(heading).toBeFocused()
+})
+
+test('says nothing about judgments when none will come', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US')
+  const main = page.getByRole('main')
+  await expect(main.getByText('Open alerts: 5', { exact: true })).toBeVisible()
+  // The one judgment that is there stays.
+  await expect(main.getByText('Customers get errors from the API right now.')).toBeVisible()
+  await expect(main.getByText('No judgment yet.')).toHaveCount(0)
+  // On a phone the source stays on a line of its own below the title.
+  await page.setViewportSize({ width: 390, height: 800 })
+  const row = main.getByRole('listitem').filter({ hasText: 'www.example.com' })
+  const title = (await row.getByRole('link').boundingBox())!
+  const source = (await row.getByText(/^Websites ·/).boundingBox())!
+  expect(source.y).toBeGreaterThanOrEqual(title.y + title.height)
+  await main.getByRole('link', { name: 'www.example.com' }).click()
+  const panel = page.getByRole('dialog')
+  await expect(panel.getByRole('button', { name: 'Acknowledge' })).toBeVisible()
+  await expect(panel.getByText('No judgment yet.')).toHaveCount(0)
+})
+
+for (const mode of ['sorting', 'an external judgment'] as const) {
+  test('shows pending judgments and a zero with ' + mode, async ({ context, page }) => {
+    await signIn(context)
+    if (mode === 'sorting')
+      await page.route('**/model-settings', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), enabled: true } })
+      })
+    else
+      await page.route('**/alerts?*', async (route) => {
+        const response = await route.fetch()
+        const json = await response.json()
+        json.items[0].grouping = {
+          external: true,
+          disputed: false,
+          needs_person: false,
+          relevant: true,
+          related_alert_ids: [],
+        }
+        await route.fulfill({ response, json })
+      })
+    await page.goto('/en-US')
+    const main = page.getByRole('main')
+    await expect(main.getByText('Open alerts: 5 · Needs a person: 0')).toBeVisible()
+    await expect(main.getByText('No judgment yet.')).toHaveCount(4)
+    // The filter hides the judged alert and keeps the mode.
+    await main.getByRole('searchbox').fill('www.example')
+    await expect(main.getByText('Open alerts: 1 · Needs a person: 0')).toBeVisible()
+    await expect(main.getByText('No judgment yet.')).toHaveCount(1)
+  })
+}
+
+test('lists ended alerts by their end and says when they ended', async ({ context, page }) => {
+  await signIn(context)
+  const day = 86_400_000
+  await page.route('**/alerts?*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (new URL(route.request().url()).searchParams.get('state') !== 'resolved')
+      return route.fulfill({ response, json })
+    json.items = [
+      ['critical', 360, 300],
+      ['info', 200, 1],
+      ['warning', 30, 20],
+    ].map(([severity, started, ended]) => ({
+      id: id(600 + Number(ended)),
+      source: { kind: 'alertmanager', id: id(10), name: 'Cluster' },
+      title: `Ended ${ended} days ago`,
+      description: '',
+      severity,
+      state: 'resolved',
+      labels: {},
+      started_at: new Date(Date.now() - Number(started) * day).toISOString(),
+      ended_at: new Date(Date.now() - Number(ended) * day - 1000).toISOString(),
+      last_seen_at: new Date().toISOString(),
+      revision: 1,
+      judgments: [],
+      tickets: [],
+      episodes: [],
+    }))
+    await route.fulfill({ response, json })
+  })
+  await page.route('**/alerts/' + id(620), async (route) =>
+    route.fulfill({
+      json: {
+        id: id(620),
+        source: { kind: 'alertmanager', id: id(10), name: 'Cluster' },
+        title: 'Ended 20 days ago',
+        description: '',
+        severity: 'warning',
+        state: 'resolved',
+        labels: {},
+        started_at: new Date(Date.now() - 30 * day).toISOString(),
+        ended_at: new Date(Date.now() - 20 * day - 1000).toISOString(),
+        last_seen_at: new Date().toISOString(),
+        revision: 1,
+        judgments: [],
+        tickets: [],
+        episodes: [],
+      },
+    }),
+  )
+  await page.goto('/en-US?state=resolved')
+  const rows = page.getByRole('main').getByRole('listitem')
+  await expect(rows).toContainText(['Ended 1 days ago', 'Ended 20 days ago', 'Ended 300 days ago'])
+  await rows.nth(1).getByRole('link').click()
+  await expect(page.getByRole('dialog')).toContainText('Warning · Resolved · 20 days ago')
+})
+
+test('clearing the filters moves the focus to the heading', async ({ context, page }) => {
+  await signIn(context)
+  await page.goto('/en-US?q=nothing')
+  await page.getByRole('button', { name: 'Clear filters' }).press('Enter')
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(5)
+  await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeFocused()
 })

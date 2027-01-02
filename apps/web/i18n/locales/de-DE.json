@@ -131,7 +131,8 @@
       "open": "Begonnen",
       "resolved": "Behoben",
       "stale": "Beendet"
-    }
+    },
+    "open": "Offene Alerts: {count}"
   },
   "alert": {
     "title": "Alert",

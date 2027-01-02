@@ -7,6 +7,8 @@ import type { Alert } from '@alert-board/api-client'
 const props = defineProps<{
   alert: Alert
   members: Alert[]
+  /** Whether open alerts get judgments, so that a missing one is still to come. */
+  judged: boolean
   now: number
   boardQuery: Record<string, string>
   pages: number
@@ -19,7 +21,7 @@ const position = useBoardPosition()
 function rememberBoard(id: string) {
   position.value = { id, top: window.scrollY, pages: props.pages }
 }
-const { dateTime, relative } = useFormat()
+const { dateTime, ago } = useFormat()
 
 const since = computed(() => (props.alert.state === 'open' ? props.alert.started_at : props.alert.ended_at))
 const current = computed(() => props.alert.judgments.find((j) => j.revision === props.alert.revision))
@@ -46,7 +48,10 @@ const silent = computed(() => props.members.filter((a) => a.silenced_until).leng
       }}</UiBadge>
       <UiBadge v-if="current?.auto_resolvable" class="ml-2" variant="outline">{{ t('board.auto') }}</UiBadge>
       <UiBadge v-if="current?.flapping" class="ml-2" variant="outline">{{ t('board.flapping') }}</UiBadge>
-      <p class="line-clamp-4 text-sm lg:line-clamp-2 wrap-anywhere text-muted-foreground">
+      <p
+        v-if="current || (judged && alert.state === 'open')"
+        class="line-clamp-4 text-sm lg:line-clamp-2 wrap-anywhere text-muted-foreground"
+      >
         <Sparkles aria-hidden="true" class="mr-1 inline size-3 text-primary" />{{
           current?.reason ?? t('board.absent')
         }}
@@ -61,8 +66,8 @@ const silent = computed(() => props.members.filter((a) => a.silenced_until).leng
             : t('board.silent', { count: silent, total: members.length })
         }}
       </p>
-      <span class="text-sm wrap-anywhere text-muted-foreground lg:hidden"
-        >{{ alert.source.name }} · {{ since && relative(since, now) }}</span
+      <span class="block text-sm wrap-anywhere text-muted-foreground lg:hidden"
+        >{{ alert.source.name }} · {{ since && ago(since, now) }}</span
       >
     </div>
     <span class="hidden text-sm wrap-anywhere text-muted-foreground lg:block">{{ alert.source.name }}</span>
@@ -71,7 +76,7 @@ const silent = computed(() => props.members.filter((a) => a.silenced_until).leng
       class="hidden text-sm text-muted-foreground lg:block"
       :datetime="since"
       :title="t(`board.row.${alert.state}`) + ' · ' + dateTime(since)"
-      >{{ relative(since, now) }}</time
+      >{{ ago(since, now) }}</time
     >
     <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
   </li>
