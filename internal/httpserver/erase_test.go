@@ -99,23 +99,35 @@ func (p *person) fillOrganization(t *testing.T) {
 	}
 }
 
-// A table that the deletion forgets, a wrong order or a missing right of the restricted login would
-// leave an accepted deletion pending forever.
-func TestDeletionErasesEveryTable(t *testing.T) {
-	t.Parallel()
+// restrictedDatabase returns a migrated database with the URL of its owner and the URL of the restricted
+// login that the server of an installation uses.
+func restrictedDatabase(t *testing.T) (owner, runtime string) {
+	t.Helper()
 	database, role := dbtest.NewForRoles(t), "runtime_"+strings.ReplaceAll(uuid.NewString(), "-", "")
-	owner, err := pgxpool.New(t.Context(), database)
+	pool, err := pgxpool.New(t.Context(), database)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(owner.Close)
-	if _, err := owner.Exec(t.Context(), "CREATE ROLE "+role+" LOGIN PASSWORD 'runtime_test'"); err != nil {
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(t.Context(), "CREATE ROLE "+role+" LOGIN PASSWORD 'runtime_test'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Install(t.Context(), database, role, false, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatal(err)
 	}
+	u, err := url.Parse(database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, "runtime_test")
+	return database, u.String()
+}
 
+// A table that the deletion forgets, a wrong order or a missing right of the restricted login would
+// leave an accepted deletion pending forever.
+func TestDeletionErasesEveryTable(t *testing.T) {
+	t.Parallel()
+	database, runtime := restrictedDatabase(t)
 	f := newSortingFixtureOn(t, database)
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
 	people := []*person{p, other}
@@ -156,16 +168,13 @@ func TestDeletionErasesEveryTable(t *testing.T) {
 	beforePersonal := f.contents(t, personal, keptID)
 
 	// From here on the server has the rights of an installation.
-	u, err := url.Parse(database)
+	superuser := f.pool
+	pool, err := pgxpool.New(t.Context(), runtime)
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.User = url.UserPassword(role, "runtime_test")
-	superuser := f.pool
-	if f.pool, err = pgxpool.New(t.Context(), u.String()); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(f.pool.Close)
+	t.Cleanup(pool.Close)
+	f.pool = pool
 	f.handler = f.build(ada, grace)
 	f.stub.SetClaims(claims(ada))
 	proof := p.proof(t, deletionStart, nil)

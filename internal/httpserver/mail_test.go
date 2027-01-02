@@ -13,7 +13,9 @@ import (
 	"github.com/google/uuid"
 	accounts "github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/alert-board/internal/account"
 	"github.com/ostendorf-cloud/alert-board/internal/api/gen"
+	"github.com/ostendorf-cloud/alert-board/internal/db"
 )
 
 const (
@@ -203,6 +205,155 @@ func TestNewMemberBeforeCleanup(t *testing.T) {
 	want(t, other.send(t, http.MethodGet, p.path("alerts"), nil), 200)
 	if !strings.Contains(f.log.String(), "without an owner") || !strings.Contains(f.log.String(), p.org.String()) {
 		t.Error("missing warning for the remaining organization")
+	}
+}
+
+// newRestrictedFixture is a server with the database rights of an installation.
+func newRestrictedFixture(t *testing.T) *fixture {
+	t.Helper()
+	_, runtime := restrictedDatabase(t)
+	f := newFixtureOn(t, runtime)
+	if err := db.CheckRuntime(t.Context(), f.pool); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (p *person) id(t *testing.T) uuid.UUID {
+	t.Helper()
+	return decode[gen.Me](t, p.send(t, http.MethodGet, "/v1/me", nil), http.StatusOK).Id
+}
+
+// boardRows counts the person and the organization that the board still holds.
+func (f *fixture) boardRows(t *testing.T, user, org uuid.UUID) int {
+	t.Helper()
+	return f.count(t, `SELECT (SELECT count(*) FROM users WHERE id = $1) + (SELECT count(*) FROM organizations WHERE id = $2)`, user, org)
+}
+
+// Both workers listed the same request before one of them completed it.
+func TestConcurrentDeletionCleanup(t *testing.T) {
+	t.Parallel()
+	f := newRestrictedFixture(t)
+	p := f.signIn(t, ada)
+	id := p.id(t)
+	p.requestDeletion(t, []uuid.UUID{p.org}, http.StatusAccepted)
+
+	store, err := db.Accounts.NewPostgres(f.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := accounts.New(accounts.Config{
+		Store: store, Clock: f.clock, Lifetime: time.Hour,
+		Admit: func(context.Context, accounts.Account) bool { return true },
+		Allow: func(context.Context, string) bool { return true },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	listed, release, result := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	board := account.NewDeletions(f.pool, f.logger, false)
+	second, err = second.WithDeletion(accounts.DeletionConfig{Cleanup: func(ctx context.Context, id uuid.UUID, at time.Time) (bool, error) {
+		close(listed)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+		return board.Cleanup(ctx, id, at)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { result <- second.RunPendingDeletions(ctx) }()
+	select {
+	case <-listed:
+	case err := <-result:
+		t.Fatalf("the second worker ended before its cleanup: %v", err)
+	}
+
+	if err := f.auth.Clean(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "SELECT count(*) FROM accounts_go.account_deletions WHERE account_id = $1 AND completed_at IS NOT NULL", id) != 1 {
+		t.Fatal("the first worker did not complete the deletion")
+	}
+	close(release)
+	if err := <-result; err != nil {
+		t.Errorf("the second worker failed: %v", err)
+	}
+	if n := f.boardRows(t, id, p.org); n != 0 {
+		t.Errorf("%d rows of the deleted person are left", n)
+	}
+}
+
+// The rows of the board stay here, which no real completion leaves behind. They show that the cleanup
+// decides on what it reads after the wait.
+func TestDeletionCleanupWaitsForCompletion(t *testing.T) {
+	t.Parallel()
+	f := newRestrictedFixture(t)
+	p := f.signIn(t, ada)
+	id := p.id(t)
+	p.requestDeletion(t, []uuid.UUID{p.org}, http.StatusAccepted)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	var holder int
+	if err := tx.QueryRow(ctx, "SELECT pg_backend_pid() FROM accounts_go.account_deletions WHERE account_id = $1 FOR UPDATE", id).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		complete bool
+		err      error
+	}
+	result := make(chan outcome, 1)
+	go func() {
+		complete, err := account.NewDeletions(f.pool, f.logger, false).Cleanup(ctx, id, f.clock.Now())
+		result <- outcome{complete, err}
+	}()
+	within(t, "the cleanup waits for the deletion", func() bool {
+		select {
+		case got := <-result:
+			t.Fatalf("the cleanup did not wait: %v, %v", got.complete, got.err)
+		default:
+		}
+		return f.count(t, `SELECT count(*) FROM pg_stat_activity
+			WHERE $1::int = ANY (pg_blocking_pids(pid)) AND query LIKE '-- name: LockDeletion %'`, holder) == 1
+	})
+	if _, err := tx.Exec(ctx, "UPDATE accounts_go.account_deletions SET completed_at = now() WHERE account_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-result; !got.complete || got.err != nil {
+		t.Errorf("cleanup = %v, %v", got.complete, got.err)
+	}
+	if n := f.boardRows(t, id, p.org); n != 2 {
+		t.Errorf("%d of 2 rows are left", n)
+	}
+}
+
+func TestUnacceptedDeletionCleanup(t *testing.T) {
+	t.Parallel()
+	f := newRestrictedFixture(t)
+	p := f.signIn(t, ada)
+	id := p.id(t)
+	board := account.NewDeletions(f.pool, f.logger, false)
+	for name, target := range map[string]uuid.UUID{"active": id, "unknown": uuid.New()} {
+		complete, err := board.Cleanup(t.Context(), target, f.clock.Now())
+		if complete || err == nil || err.Error() != "the deletion was not accepted" {
+			t.Errorf("%s: cleanup = %v, %v", name, complete, err)
+		}
+	}
+	if n := f.boardRows(t, id, p.org); n != 2 {
+		t.Errorf("%d of 2 rows are left", n)
 	}
 }
 

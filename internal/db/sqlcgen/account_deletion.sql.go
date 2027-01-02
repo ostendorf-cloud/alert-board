@@ -5,6 +5,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -280,6 +281,18 @@ func (q *Queries) LeaveOrganizations(ctx context.Context, userID uuid.UUID) erro
 	return err
 }
 
+const lockDeletion = `-- name: LockDeletion :one
+SELECT completed_at FROM accounts_go.account_deletions WHERE account_id = $1 FOR UPDATE
+`
+
+// Completion locks the same row, so two workers with the same request take turns.
+func (q *Queries) LockDeletion(ctx context.Context, accountID uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, lockDeletion, accountID)
+	var completed_at *time.Time
+	err := row.Scan(&completed_at)
+	return completed_at, err
+}
+
 const lockOrganizationsOfUser = `-- name: LockOrganizationsOfUser :many
 
 SELECT o.id FROM organizations o
@@ -319,17 +332,6 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
-}
-
-const pendingDeletion = `-- name: PendingDeletion :one
-SELECT EXISTS (SELECT 1 FROM accounts_go.account_deletions WHERE account_id = $1 AND completed_at IS NULL)
-`
-
-func (q *Queries) PendingDeletion(ctx context.Context, accountID uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, pendingDeletion, accountID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const saveDeletionConfirmation = `-- name: SaveDeletionConfirmation :exec

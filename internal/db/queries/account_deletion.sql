@@ -31,8 +31,9 @@ SELECT organization_ids FROM account_deletion_confirmations WHERE user_id = @use
 DELETE FROM account_deletion_confirmations c WHERE c.updated_at < now() - interval '1 hour'
   AND NOT EXISTS (SELECT 1 FROM accounts_go.account_deletions d WHERE d.account_id = c.user_id);
 
--- name: PendingDeletion :one
-SELECT EXISTS (SELECT 1 FROM accounts_go.account_deletions WHERE account_id = @account_id AND completed_at IS NULL);
+-- name: LockDeletion :one
+-- Completion locks the same row, so two workers with the same request take turns.
+SELECT completed_at FROM accounts_go.account_deletions WHERE account_id = @account_id FOR UPDATE;
 
 -- name: LockUser :one
 SELECT id FROM users WHERE id = @id FOR UPDATE;
