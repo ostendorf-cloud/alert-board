@@ -28,7 +28,7 @@
     "lead": "Alertmanager, Uptime Kuma und Opsgenie melden ihre Alerts an {productName}. Wenn sich ein Dienst bei seinem Heartbeat nicht mehr meldet, entsteht ebenfalls ein Alert. Alerts liest du auf dem Board oder über die API. Nachrichten in Telegram kannst du zusätzlich einrichten.",
     "start": "Zur Helm-Anleitung",
     "source": "Quellcode ansehen",
-    "screenshot": "{productName} mit Beispieldaten. Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben, und bei jedem siehst du, wann er begonnen hat und wann er zuletzt gesehen wurde."
+    "screenshot": "{productName} mit Beispieldaten. Die offenen Alerts stehen in einer Liste, die kritischen ganz oben. Bei jedem siehst du die Quelle und wie lange er schon besteht."
   },
   "run": {
     "helmNote": "Wie du values.yaml schreibst und die Secrets anlegst, steht in der Dokumentation."
@@ -39,7 +39,7 @@
     "intro": "{productName} sammelt, was dein Monitoring ohnehin schon meldet. Es wertet selbst keine Metriken aus und ersetzt auch den Alertmanager nicht.",
     "board": {
       "title": "Ein Board",
-      "text": "Die offenen Alerts sind nach Quelle gruppiert, die kritischen stehen oben. Sobald eine Lieferung ankommt, aktualisiert sich die Seite. Aus einem Alert kannst du eine Windkraft-Aufgabe oder mit einer GitHub-App ein GitHub-Issue anlegen."
+      "text": "Auf dem Board siehst du die offenen Alerts aller Quellen nach Schweregrad sortiert, die kritischen zuerst. Sobald eine Lieferung ankommt, aktualisiert sich die Seite. Aus einem Alert kannst du eine Windkraft-Aufgabe oder mit einer GitHub-App ein GitHub-Issue anlegen."
     },
     "sources": {
       "title": "Anbindung per Webhook",
