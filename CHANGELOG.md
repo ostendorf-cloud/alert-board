@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.10.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.9.0...v0.10.0) (2027-01-02)
+
+### Features
+
+- move Windkraft and GitHub to integrations page ([#71](https://github.com/ostendorf-cloud/alert-board/pull/71))
+
 ## [v0.9.0](https://github.com/ostendorf-cloud/alert-board/compare/v0.8.0...v0.9.0) (2027-01-01)
 
 ### Features
